@@ -1441,7 +1441,7 @@ void bleAtender() {
 // "b" por el cable: dibuja lo mismo en la memoria lenta (PSRAM) y en la rápida (interna) y dice cuánto tarda cada una.
 // Es para decidir si vale la pena dibujar por pedazos en la memoria rápida. Usa las primeras 60 columnas de la pantalla.
 void banco() {
-  const int N = 60; const size_t n = (size_t)N * dib::RW;
+  const int N = 50; const size_t n = (size_t)N * dib::RW;
   Serial.printf("interna libre %u, bloque mayor %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
   uint16_t *rap = (uint16_t *)heap_caps_malloc(n * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   if (!rap) { Serial.println("no cabe en la interna"); return; }
