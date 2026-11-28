@@ -1229,6 +1229,7 @@ static void haloEscucha(float u, const Entradas &e) {
 static void ambienteCanta(float u, const Entradas &e) {
   cambioRitmo(e, u);
   if (e.ritmo == R_VELA) return;                       // a oscuras: la luz es la vela
+  if (dib::radioPantalla() > 0) return;   // PRUEBA: sin ambiente en la redonda, para medir
   ConColor cc; dib::SinZoom sz;
   const float entra = tramo(tAhora - cambioEn, 0, 0.9f), g = expf(-e.pulso * 6);
   // la paleta del ritmo: los colores se van turnando, fundiéndose de uno al siguiente
