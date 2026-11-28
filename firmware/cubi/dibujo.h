@@ -156,6 +156,8 @@ void figura1(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d)
   marcar(x0, y0, x1, y1);
   const float inv = 1.f / fmaxf(1.f, p.y1 - p.y0);
   const bool opaco = p.alfa >= 0.996f;
+  const int st = giro ? 1 : -1;                           // de un pixel al de abajo, en la memoria (ver idx)
+  const int Atodo = (int)(lim(p.alfa, 0, 1) * 256 + 0.5f);
   constexpr int T = 8;
   for (int ty = y0; ty < y1; ty += T) {
     int ty1 = ty + T < y1 ? ty + T : y1;
@@ -166,16 +168,26 @@ void figura1(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d)
       if (dc > p.halo + rt + 2) continue;                 // todo afuera
       bool lleno = dc < -rt - 2;                           // todo adentro
       // en la memoria del panel las y seguidas quedan juntas: se recorre x por fuera e y por dentro
-      Col cs[T]; uint16_t vs[T];
+      // el color de cada fila (degradado) ya en 5-6-5, y sus partes para mezclar en enteros
+      uint16_t vs[T]; int vr[T], vg[T], vb[T];
       for (int y = ty; y < ty1; y++) {
-        cs[y - ty] = mezcla(p.arriba, p.abajo, lim((y + 0.5f - p.y0) * inv, 0, 1));
-        vs[y - ty] = empacar(cs[y - ty].r, cs[y - ty].g, cs[y - ty].b);
+        const Col cc = mezcla(p.arriba, p.abajo, lim((y + 0.5f - p.y0) * inv, 0, 1));
+        const uint16_t v = vs[y - ty] = empacar(cc.r, cc.g, cc.b);
+        vr[y - ty] = v >> 11; vg[y - ty] = (v >> 5) & 63; vb[y - ty] = v & 31;
       }
+      // mezcla en enteros: A de 0 a 256 (con decimales tardaba ~700 ns por pixel en el ESP32, medido con la "b")
+      auto mez = [&](uint16_t *q, int f, int A) {
+        const uint16_t o = *q; int r = o >> 11, g = (o >> 5) & 63, b = o & 31;
+        r += ((vr[f] - r) * A) >> 8; g += ((vg[f] - g) * A) >> 8; b += ((vb[f] - b) * A) >> 8;
+        *q = (uint16_t)((r << 11) | (g << 5) | b);
+      };
       const float nada = fmaxf(0.5f, p.halo), salto = p.exacta ? 0.7f : 0;   // nada: de aquí para afuera no se pinta
       for (int x = tx; x < tx1; x++) {
         float fx = x + 0.5f;
         if (lleno) {
-          for (int y = ty; y < ty1; y++) { uint32_t i = idx(x, y); if (opaco) fb[i] = vs[y - ty]; else mezclar(i, cs[y - ty], p.alfa); }
+          uint16_t *q = fb + idx(x, ty);
+          if (opaco) for (int y = ty; y < ty1; y++, q += st) *q = vs[y - ty];
+          else for (int y = ty; y < ty1; y++, q += st) mez(q, y - ty, Atodo);
           continue;
         }
         // la distancia dice cuántos pixeles seguidos faltan para llegar al borde: esos se saltan (afuera) o se rellenan
@@ -189,13 +201,15 @@ void figura1(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d)
             // la distancia de algunas figuras (elipses aplastadas) exagera hacia adentro: si el último pixel del
             // tramo no está adentro del todo, se va de a uno
             if (y1 > y + 1 && d(fx, y1 - 0.5f) > -0.5f) y1 = y + 1;
-            for (; y < y1; y++) { uint32_t i = idx(x, y); if (opaco) fb[i] = vs[y - ty]; else mezclar(i, cs[y - ty], p.alfa); }
+            uint16_t *q = fb + idx(x, y);
+            if (opaco) for (; y < y1; y++, q += st) *q = vs[y - ty];
+            else for (; y < y1; y++, q += st) mez(q, y - ty, Atodo);
             continue;
           }
           uint32_t i = idx(x, y);
           if (dd < 0.5f) {
             if (p.halo > 0) mezclar(i, p.haloCol, p.haloA * p.alfa);
-            mezclar(i, cs[y - ty], lim(0.5f - dd, 0, 1) * p.alfa);
+            mez(fb + i, y - ty, (int)(lim(0.5f - dd, 0, 1) * Atodo));
           } else {
             float k = 1.f - dd / p.halo;
             mezclar(i, p.haloCol, k * k * p.haloA * p.alfa);
@@ -243,7 +257,9 @@ void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float
   marcar(x0, y0, x1, y1);
   const int ny = (y1 - y0 + P - 1) / P + 1;
   const int cr = (int)lim(c.r, 0, 255) >> 3, cg = (int)lim(c.g, 0, 255) >> 2, cz = (int)lim(c.b, 0, 255) >> 3;   // el color, ya en 5-6-5
-  const float a64 = alfa * 64;
+  const float a64 = alfa * 64 * 256;                       // en 1/256 de los 64 niveles
+  const int st = giro ? 1 : -1;
+  auto kk = [&](float dd) { const float k = 1 - fmaxf(0, dd) * ih; return k <= 0 ? 0 : (int)(k * k * a64); };
   float ca[MAXD / P + 2], cb[MAXD / P + 2], *izq = ca, *der = cb;                       // las distancias de dos columnas vecinas
   auto columna = [&](float *v, int x) { for (int j = 0; j < ny; j++) v[j] = d(ox + x * iz, oy + (y0 + j * P) * iz) * z; };
   columna(izq, x0);
@@ -253,24 +269,25 @@ void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float
       const float d00 = izq[j], d01 = izq[j + 1], d10 = der[j], d11 = der[j + 1];
       if (fminf(fminf(d00, d01), fminf(d10, d11)) >= halo) continue;               // este cuadrito queda fuera de la luz
       if (tapado && fmaxf(fmaxf(d00, d01), fmaxf(d10, d11)) < -1) continue;       // todo adentro: la figura lo tapa
+      // la luz (k²) en las cuatro esquinas; adentro se interpola en enteros (con decimales por pixel pesaba ~500 ns)
+      const int v00 = kk(d00), v01 = kk(d01), v10 = kk(d10), v11 = kk(d11);
+      const int yb = y0 + j * P;
       for (int px = 0; px < P && tx + px < x1; px++) {
-        const float fx = px * (1.f / P), da = d00 + (d10 - d00) * fx, db = d01 + (d11 - d01) * fx;
-        for (int py = 0; py < P; py++) {
-          const int y = y0 + j * P + py;
+        const int va = v00 + (((v10 - v00) * px) >> 2), vb = v01 + (((v11 - v01) * px) >> 2);
+        uint16_t *q = fb + idx(tx + px, yb);
+        for (int py = 0; py < P; py++, q += st) {
+          const int y = yb + py;
           if (y >= y1) break;
-          const float k = 1 - fmaxf(0, da + (db - da) * (py * (1.f / P))) * ih;
-          if (k <= 0.04f) continue;
-          // tramado fino (4x4): la pantalla tiene pocos tonos por color y sin esto el degradado se ve en anillos.
-          // La mezcla va en enteros sobre el 5-6-5 (64 niveles): en el ESP32 pesa mucho menos que con decimales.
-          static const float TRAMA[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-          int a = (int)(k * k * a64 + (TRAMA[(px & 3) | ((y & 3) << 2)] - 7.5f) * 0.21f);
+          // tramado fino (4x4): la pantalla tiene pocos tonos por color y sin esto el degradado se ve en anillos
+          // (±1,6 niveles de 64, en 1/256)
+          static const int16_t TRAMA[16] = {-403, 27, -296, 134, 242, -188, 349, -81, -242, 188, -349, 81, 403, -27, 296, -134};
+          int a = (va + (((vb - va) * py) >> 2) + TRAMA[(px & 3) | ((y & 3) << 2)]) >> 8;
           if (a <= 0) continue;
           if (a > 64) a = 64;
-          const uint32_t i = idx(tx + px, y);
-          const uint16_t q = fb[i];
-          int r = (q >> 11) & 31, g = (q >> 5) & 63, b = q & 31;
+          const uint16_t o = *q;
+          int r = (o >> 11) & 31, g = (o >> 5) & 63, b = o & 31;
           r += ((cr - r) * a) >> 6; g += ((cg - g) * a) >> 6; b += ((cz - b) * a) >> 6;
-          fb[i] = (uint16_t)((r << 11) | (g << 5) | b);
+          *q = (uint16_t)((r << 11) | (g << 5) | b);
         }
       }
     }
