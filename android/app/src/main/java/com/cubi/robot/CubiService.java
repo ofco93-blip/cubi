@@ -1936,6 +1936,9 @@ public class CubiService extends Service {
         anotarMaps(t + (lado < 0 ? " [dibujo: izquierda]" : lado == 1 ? " [dibujo: derecha]" : lado == 2 ? " [dibujo: derecho]" : ""));
         String s = t.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
         long ahora = System.currentTimeMillis();
+        // Si el Google de Mascota Auto está guiando, los giros salen de él (CubiGoogle.giro): los avisos de Maps / Waze
+        // del celular son de OTRA ruta (o de una vieja) y pisaban la flecha y lo que ve Mapi. Se anotan y nada más.
+        if (CubiGoogle.guiando()) { navUltima = s.length() > 70 ? s.substring(0, 70) + "…" : s; navDecision = "ignorado: guía el Google de Mascota Auto"; return; }
         navUltima = s.length() > 70 ? s.substring(0, 70) + "…" : s; navCuando = ahora;
         if ((s.contains("llegaste") || s.contains("has llegado") || s.contains("you have arrived") || s.contains("arrived at"))
                 && ahora - llegadaAvisada > 60000) {
