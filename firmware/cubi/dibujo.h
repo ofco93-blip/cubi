@@ -193,14 +193,14 @@ void figura1(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d)
 }
 
 template <typename F>
-void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float alfa, float halo, F d);
+void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float alfa, float halo, F d, bool tapado = false);
 template <typename F>
 void figura(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d) {
   // El brillo de alrededor va aparte, con resplandor (la distancia cada 4 pixeles y en enteros): calculado pixel por
   // pixel aquí, el de los ojos solos se llevaba ~19 ms por cuadro en el ESP32. Con sube (algo entrando) va como antes.
   if (p0.halo > 0 && sube == 0) {
     if (p0.alfa <= 0.01f) return;
-    resplandor(bx0, by0, bx1, by1, p0.haloCol, p0.haloA * p0.alfa, p0.halo, d);
+    resplandor(bx0, by0, bx1, by1, p0.haloCol, p0.haloA * p0.alfa, p0.halo, d, p0.alfa >= 0.996f);   // opaca: lo de adentro lo tapa ella
     Pintura p = p0; p.halo = 0;
     figura(bx0, by0, bx1, by1, p, d);
     return;
@@ -216,7 +216,7 @@ void figura(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d) 
 // resplandor: solo la luz difuminada alrededor de una figura, sin pintar la figura. Va barato porque es una mancha suave:
 // la distancia se calcula cada 4 pixeles y adentro se interpola. halo en pixeles de pantalla (no crece con el zoom).
 template <typename F>
-void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float alfa, float halo, F d) {
+void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float alfa, float halo, F d, bool tapado) {   // tapado: lo de adentro se va a pintar encima
   if (alfa <= 0.01f || halo < 1) return;
   const Col c = blanco ? sinColor(c0) : c0;
   const float z = zoom, iz = 1.f / z, ox = zx - zx * iz, oy = zy - zy * iz, ih = 1.f / halo;
@@ -237,6 +237,7 @@ void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float
     for (int j = 0; j + 1 < ny; j++) {
       const float d00 = izq[j], d01 = izq[j + 1], d10 = der[j], d11 = der[j + 1];
       if (fminf(fminf(d00, d01), fminf(d10, d11)) >= halo) continue;               // este cuadrito queda fuera de la luz
+      if (tapado && fmaxf(fmaxf(d00, d01), fmaxf(d10, d11)) < -1) continue;       // todo adentro: la figura lo tapa
       for (int px = 0; px < P && tx + px < x1; px++) {
         const float fx = px * (1.f / P), da = d00 + (d10 - d00) * fx, db = d01 + (d11 - d01) * fx;
         for (int py = 0; py < P; py++) {
