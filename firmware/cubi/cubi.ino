@@ -764,13 +764,14 @@ uint16_t *memorias[2];
 struct Envio { uint16_t *mem; dib::Rects rs; };
 QueueHandle_t colaPantalla = nullptr;
 SemaphoreHandle_t pantallaLibre = nullptr;
-volatile uint32_t envioUs = 0, envioMax = 0, envioPx = 0;   // cuánto tarda mandar un cuadro al panel (sale en el "t" del cable)
+volatile uint32_t envioUs = 0, envioMax = 0, envioPx = 0;
+volatile bool envioPausa = false;   // "p" por el cable: no manda nada al panel (para medir si el envío frena el dibujo)   // cuánto tarda mandar un cuadro al panel (sale en el "t" del cable)
 void tareaPantalla(void *) {
   Envio e;
   for (;;) {
     if (xQueueReceive(colaPantalla, &e, portMAX_DELAY) != pdTRUE) continue;
     const uint32_t t0 = micros(); uint32_t px = 0;
-    for (int k = 0; k < e.rs.n; k++) {                // cada pedazo que cambió (dib::terminar ya los deja en pares)
+    for (int k = 0; k < (envioPausa ? 0 : e.rs.n); k++) {   // cada pedazo que cambió (dib::terminar ya los deja en pares)
       const dib::Rect &r = e.rs.r[k];
       const int w = r.x1 - r.x0, h = r.y1 - r.y0;
       if (w <= 0 || h <= 0) continue;
@@ -1445,6 +1446,7 @@ void serialDebug() {
       Serial.write("FB"); Serial.write((uint8_t *)dim, 4); Serial.write((uint8_t *)memorias[dib::cual ^ 1], dib::RW * dib::RH * 2); Serial.flush();
     } else if (ch >= '0' && ch <= '8') { emoBase = NEUTRAL; demoHasta = 0; setEmo(Emo(ch - '0'), 8000); emoForzada = true; }
     else if (ch == 's' || ch == 'm') { emoHasta = 0; demo(ch == 's'); }
+    else if (ch == 'p') envioPausa = !envioPausa;
     else if (ch == 't') Serial.printf("cuadro %lu us (animar %lu, dibujar %lu, flush %lu)  ble=%d\n", (unsigned long)frameUs,
       (unsigned long)tAnim, (unsigned long)tDib, (unsigned long)tFlush, (int)bleOn),
       Serial.printf("  envio %lu us (%lu px, max %lu)\n", (unsigned long)envioUs, (unsigned long)envioPx, (unsigned long)envioMax), Serial.printf("  borra %lu  cara %lu\n", (unsigned long)tBorra, (unsigned long)tCara), envioMax = 0;
