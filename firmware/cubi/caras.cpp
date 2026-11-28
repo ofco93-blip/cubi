@@ -338,7 +338,13 @@ static Marco marco(float x, float y, float ang, float e = 1) { return {x, y, cos
 // Las manos y los instrumentos son siempre iguales; solo cambian dónde van, cuánto giran y su tamaño. Calcularlos punto
 // por punto en cada cuadro se llevaba 30 a 80 ms en el ESP32 (cantando iba a ~13 cuadros/s). Ahora se dibujan UNA vez,
 // sin girar, como calcomanía (color y transparencia, como la gata) y en cada cuadro solo se pegan girados y movidos.
-void *gMem(size_t n);
+static void *calcoMem(size_t n) {
+#ifdef ESP32
+  return ps_malloc(n);                                               // en la memoria grande (PSRAM)
+#else
+  return malloc(n);
+#endif
+}
 struct Calco { int w = 0, h = 0; float ax = 0, ay = 0, esc = 1; uint32_t clave = 0, uso = 0; uint16_t *col = nullptr; uint8_t *al = nullptr; };
 static Calco calcos[10];
 static uint16_t *calcoTmp = nullptr;
@@ -364,9 +370,9 @@ template <class F> static Calco *calco(uint32_t tipo, uint32_t extra, float esc,
   const int sx0 = (int)floorf(cx + (a0 - 2) * esc), sy0 = (int)floorf(cy + (b0 - 2) * esc);
   const int w = (int)ceilf(cx + (a1 + 2) * esc) - sx0, h = (int)ceilf(cy + (b1 + 2) * esc) - sy0;
   if (w <= 0 || h <= 0 || sx0 < X0 || sy0 < Y0 || sx0 + w > X1 || sy0 + h > Y1) return nullptr;
-  if (!calcoTmp) calcoTmp = (uint16_t *)gMem(dib::RW * dib::RH * 2);
+  if (!calcoTmp) calcoTmp = (uint16_t *)calcoMem(dib::RW * dib::RH * 2);
   Calco &c = *viejo;
-  if (c.w * c.h < w * h) { free(c.col); free(c.al); c.col = (uint16_t *)gMem(w * h * 2); c.al = (uint8_t *)gMem(w * h); }
+  if (c.w * c.h < w * h) { free(c.col); free(c.al); c.col = (uint16_t *)calcoMem(w * h * 2); c.al = (uint8_t *)calcoMem(w * h); }
   if (!calcoTmp || !c.col || !c.al) { c.col = nullptr; return nullptr; }
   c.w = w; c.h = h; c.esc = esc; c.clave = clave; c.uso = calcoReloj;
   c.ax = cx - sx0 - 0.5f; c.ay = cy - sy0 - 0.5f;                          // dónde cae el punto de giro (en pixeles de la calcomanía)
