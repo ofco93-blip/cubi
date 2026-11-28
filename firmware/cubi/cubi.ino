@@ -1438,6 +1438,31 @@ void bleAtender() {
 
 // ---------- Depuración por el cable USB ----------
 // c = captura de pantalla (FB + ancho, alto + RGB565 crudo), 0..8 = emoción, s = simular canto, m = simular baile, t = tiempo por cuadro
+// "b" por el cable: dibuja lo mismo en la memoria lenta (PSRAM) y en la rápida (interna) y dice cuánto tarda cada una.
+// Es para decidir si vale la pena dibujar por pedazos en la memoria rápida. Usa las primeras 60 columnas de la pantalla.
+void banco() {
+  const int N = 60; const size_t n = (size_t)N * dib::RW;
+  Serial.printf("interna libre %u, bloque mayor %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+  uint16_t *rap = (uint16_t *)heap_caps_malloc(n * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!rap) { Serial.println("no cabe en la interna"); return; }
+  xSemaphoreTake(pantallaLibre, portMAX_DELAY);
+  uint16_t *fb0 = dib::fb; const float z0 = dib::zoom; dib::zoom = 1;
+  const float cx = dib::X0 + 30, cy = (dib::Y0 + dib::Y1) / 2.f;
+  for (int k = 0; k < 2; k++) {
+    dib::fb = k ? rap : memorias[dib::cual];
+    uint32_t t0 = micros();
+    for (int r = 0; r < 10; r++) dib::figura(dib::X0, dib::Y0, dib::X0 + N, dib::Y1, dib::solido(dib::Col{200, 120, 60}), [=](float px, float py) { return dib::dCaja(px, py, cx, cy, 24, 150, 22); });
+    uint32_t t1 = micros();
+    for (int r = 0; r < 10; r++) dib::figura(dib::X0, dib::Y0, dib::X0 + N, dib::Y1, dib::solido(dib::Col{90, 200, 255}, 0.6f), [=](float px, float py) { return dib::dCaja(px, py, cx, cy, 24, 150, 22); });
+    uint32_t t2 = micros();
+    for (int r = 0; r < 10; r++) dib::resplandor(dib::X0, dib::Y0, dib::X0 + N, dib::Y1, dib::Col{255, 255, 255}, 0.4f, 14, [=](float px, float py) { return dib::dCaja(px, py, cx, cy, 14, 140, 12); });
+    uint32_t t3 = micros();
+    Serial.printf("%s: opaca %lu us, transparente %lu us, brillo %lu us (cada una, %d x 300 px)\n", k ? "RAPIDA" : "LENTA ", (unsigned long)(t1 - t0) / 10, (unsigned long)(t2 - t1) / 10, (unsigned long)(t3 - t2) / 10, 48);
+  }
+  dib::fb = fb0; dib::zoom = z0; free(rap); dib::todo();
+  xSemaphoreGive(pantallaLibre);
+}
+
 void serialDebug() {
   while (Serial.available()) {
     char ch = Serial.read();
@@ -1447,6 +1472,7 @@ void serialDebug() {
     } else if (ch >= '0' && ch <= '8') { emoBase = NEUTRAL; demoHasta = 0; setEmo(Emo(ch - '0'), 8000); emoForzada = true; }
     else if (ch == 's' || ch == 'm') { emoHasta = 0; demo(ch == 's'); }
     else if (ch == 'p') envioPausa = !envioPausa;
+    else if (ch == 'b') banco();
     else if (ch == 't') Serial.printf("cuadro %lu us (animar %lu, dibujar %lu, flush %lu)  ble=%d\n", (unsigned long)frameUs,
       (unsigned long)tAnim, (unsigned long)tDib, (unsigned long)tFlush, (int)bleOn),
       Serial.printf("  envio %lu us (%lu px, max %lu)\n", (unsigned long)envioUs, (unsigned long)envioPx, (unsigned long)envioMax), Serial.printf("  borra %lu  cara %lu (detras %lu ojos %lu boca %lu delante %lu manos %lu)\n", (unsigned long)tBorra, (unsigned long)tCara,
