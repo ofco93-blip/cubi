@@ -29,7 +29,6 @@ inline float lim(float v, float a, float b) { return v < a ? a : (v > b ? b : v)
 // lo tocado en este cuadro (para mandar a la pantalla solo lo que cambió): varios rectángulos, no uno solo. Con uno
 // solo, dos lucecitas en orillas opuestas marcaban el círculo entero y cada cuadro de la música tardaba ~80 ms en llegar.
 void marcar(int x0, int y0, int x1, int y1);
-extern bool sinMarcar;   // mientras se hace una calcomanía (caras.cpp) lo que se pinta no cuenta para la pantalla
 
 inline uint32_t idx(int x, int y) {
   x -= X0; y -= Y0;
