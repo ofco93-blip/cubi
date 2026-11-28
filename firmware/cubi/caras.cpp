@@ -3016,8 +3016,10 @@ static void cuadroGato(float t, const Entradas &e, float u) {
         texto(b, CX, 108 + DY * 0.6f, tam, LETRA[tm]);
       }
     }
-    if (gFondo) { memcpy(gFondo, dib::fb, dib::RW * dib::RH * 2); gClave = clave; }
-  } else memcpy(dib::fb, gFondo, dib::RW * dib::RH * 2);
+    if (gFondo) { memcpy(gFondo, dib::fb, dib::RW * dib::RH * 2); gClave = clave; dib::fondoImg = gFondo; dib::todo(); }   // la otra memoria también se pone al día
+  }
+  // con el fondo quieto no se copia ni se manda entero en cada cuadro: al borrar, lo que tapó la gata se repone desde
+  // gFondo (dib::fondoImg) y solo se manda lo que ella ocupa. Antes la pantalla entera iba en cada cuadro (~8 cuadros/s).
   gVenia = true;
   if (musica) {
     // El baile cambia cada 8 golpes: salta, se mece, cabecea con la mano arriba, da pasos de lado. En las partes suaves
@@ -3051,7 +3053,8 @@ void cuadro(float t, float dt, const Entradas &e0) {
   dib::blanco = elPaquete == TRAZO || elPaquete == BOLITA;   // Lino y Mochi: todo en un solo color, el de "Color de los ojos" (blanco de fábrica)
   // las caras nuevas van más contenidas: con el tamaño de fábrica nada se sale de la pantalla
   const bool nueva = elPaquete >= CARICATURA;
-  dib::zoom = nueva ? elTamano * 0.75f : elTamano;   // en la redonda no se agranda más: con 1,18 cada cuadro de la música tardaba 80 ms en vez de 60 (el tamaño lo escoge la app) dib::zx = CX; dib::zy = nueva ? 176 : 250;   // de fábrica quedan un poco más chicas que la pantalla   // crece hacia arriba y a los lados; abajo casi no se corta
+  // en la redonda no se agranda más: con 1,18 cada cuadro de la música tardaba 80 ms en vez de 60 (el tamaño lo escoge la app)
+  dib::zoom = nueva ? elTamano * 0.75f : elTamano; dib::zx = CX; dib::zy = nueva ? 176 : 250;   // de fábrica quedan un poco más chicas que la pantalla   // crece hacia arriba y a los lados; abajo casi no se corta
   // modo mapa (el celular va mandando la posición): la pantalla de navegación se queda fija; ni la música ni el
   // tiempo la quitan, solo otra reacción o que el celular deje de mandar
   if (esMaps(laReac) && t - mapaT < 8 && t - reacDesde - reacExtra > 2.5f) {
@@ -3064,7 +3067,7 @@ void cuadro(float t, float dt, const Entradas &e0) {
   const bool delCarro = laReac == GIRO_IZQ || laReac == GIRO_DER || laReac == BACHE || laReac == ACELERON || laReac == FRENAZO || laReac == ARRANQUE;
   if (elPaquete == GATO && (laReac == NINGUNA || delCarro)) { cuadroGato(t, e, delCarro ? t - reacDesde : -1); dib::zoom = 1; dib::blanco = false; return; }
   if (gVenia) {   // venía la gata (fondo de color en toda la pantalla): se borra todo y se manda la pantalla entera
-    gVenia = false; gClave = -1; memset(dib::fb, 0, dib::RW * dib::RH * 2); dib::marcar(X0, Y0, X1, Y1); dib::todo();
+    gVenia = false; gClave = -1; dib::fondoImg = nullptr; memset(dib::fb, 0, dib::RW * dib::RH * 2); dib::marcar(X0, Y0, X1, Y1); dib::todo();
   }
   float vel;
   float u = t - reacDesde;

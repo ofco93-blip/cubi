@@ -43,6 +43,7 @@ void redonda() {
 // el fondo ya ordenado como queda en memoria (una fila del panel), para cada giro
 static uint16_t fondoMem[2][MAXD];
 static bool hayFondo = false;
+uint16_t *fondoImg = nullptr;
 void ponerFondo(const Col &a, const Col &b) {
   const int n = Y1 - Y0;
   for (int y = 0; y < n; y++) {
@@ -61,7 +62,8 @@ static void borrar(const RL &r) {
   for (int x = max(X0, r.x0); x < min(X1, r.x1); x++) {
     // una fila del panel por cada x: las y seguidas quedan juntas en memoria
     uint32_t a = idx(x, giro ? ya : yb - 1);
-    if (hayFondo) memcpy(fb + a, &fondoMem[giro ? 1 : 0][giro ? ya - Y0 : RW - (yb - Y0)], (yb - ya) * 2);
+    if (fondoImg) memcpy(fb + a, fondoImg + a, (yb - ya) * 2);
+    else if (hayFondo) memcpy(fb + a, &fondoMem[giro ? 1 : 0][giro ? ya - Y0 : RW - (yb - Y0)], (yb - ya) * 2);
     else memset(fb + a, 0, (yb - ya) * 2);
   }
 }

@@ -116,6 +116,7 @@ inline Col sinColor(const Col &c) { float v = fmaxf(c.r, fmaxf(c.g, c.b)) * (1.f
 // fondo de color (degradado de arriba a abajo) en vez de negro: se pinta al borrar, así no cuesta más que el negro.
 // Después de cambiarlo hay que llamar todo() para que se pinte la pantalla entera una vez.
 void ponerFondo(const Col &arriba, const Col &abajo);
+extern uint16_t *fondoImg;   // un fondo dibujado (la escena de la gata): al borrar se repone de aquí; nullptr = negro o el degradado
 void sinFondo();
 // zoom de la cara (para el acrílico que la agranda): lo que se dibuja se escala alrededor de (zx, zy).
 // Las figuras se siguen describiendo en las medidas de siempre; figura() y texto() hacen la cuenta.
