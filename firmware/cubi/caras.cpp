@@ -7,6 +7,7 @@
 namespace caras {
 using namespace dib;
 
+uint32_t prof[4];
 const char *NOMBRE_BASE[N_BASE] = {"reposo", "escucha", "habla", "canta", "piensa", "duerme", "telefono"};
 const char *NOMBRE_REAC[N_REAC] = {"", "saludo", "bache", "frenazo", "aceleron", "arranque", "izq", "der", "caricia",
                                    "whatsapp", "llamada", "calor", "risa", "sorpresa", "amor", "mareo", "maps_izq", "maps_der",
@@ -3081,13 +3082,18 @@ void cuadro(float t, float dt, const Entradas &e0) {
   if (vel >= 14) { ahora.boca = meta.boca; }
   ahora.corazon = meta.corazon;
 
+  uint32_t m0 = micros();
   if (laReac != NINGUNA) extrasReac(u, false); else extrasBase(t, e, false);
+  prof[0] = micros() - m0; m0 = micros();
   if (!soloMapa()) {                                              // con el mapa completo no se dibuja la cara
     ojo(ahora, ahora.L, -1);
     ojo(ahora, ahora.R, 1);
+    prof[1] = micros() - m0; m0 = micros();
     boca(ahora);
+    prof[2] = micros() - m0; m0 = micros();
   }
   if (laReac != NINGUNA) extrasReac(u, true); else extrasBase(t, e, true);
+  prof[3] = micros() - m0;
   dib::zoom = 1;                                                  // lo de arriba (los grados) va sin zoom, pegado al borde
   if (t < gradosHasta && !(gradosM && esMaps(laReac))) {   // "24°" arriba, entra y sale suave (con la flecha de Maps los metros van en su pantalla)
     float a = fminf(lim((t - gradosDesde) / 0.3f, 0, 1), lim((gradosHasta - t) / 0.4f, 0, 1));

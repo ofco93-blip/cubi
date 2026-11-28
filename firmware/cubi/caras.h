@@ -55,6 +55,7 @@ void paquete(uint8_t p);
 uint8_t paqueteAhora();             // la cara que quedó puesta (una vieja cae en la minimalista)
 void tamano(float z);                   // qué tan grande se dibuja la cara (1 = como antes, hasta 1,5)
 
+extern uint32_t prof[4];   // cuánto tardó cada parte del último cuadro (us): detrás, ojos, boca, delante
 void iniciar(uint32_t semilla);
 void base(Base b);
 Base baseActual();
