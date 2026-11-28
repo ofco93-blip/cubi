@@ -3114,6 +3114,31 @@ void cuadro(float t, float dt, const Entradas &e0) {
   dib::blanco = false;
 }
 
+// prueba de velocidad (compilada como el resto de las caras): 48 x 300 pixeles en la memoria lenta y en la rápida
+void banco(uint16_t *lenta, uint16_t *rapida, uint32_t *t) {
+  uint16_t *fb0 = dib::fb; const float z0 = dib::zoom; dib::zoom = 1;
+  const float cx = X0 + 25, cy = (Y0 + Y1) / 2.f;
+  for (int k = 0; k < 2; k++) {
+    dib::fb = k ? rapida : lenta;
+    uint32_t a = micros();
+    for (int r = 0; r < 10; r++) figura(X0 + 1, cy - 150, X0 + 49, cy + 150, solido(Col{20, 40, 80}), [](float, float) { return -100.f; });
+    uint32_t b = micros();
+    for (int r = 0; r < 10; r++) figura(X0, Y0, X0 + 50, Y1, solido(Col{200, 120, 60}), [=](float px, float py) { return dCaja(px, py, cx, cy, 24, 150, 22); });
+    uint32_t c = micros();
+    for (int r = 0; r < 10; r++) figura(X0, Y0, X0 + 50, Y1, solido(Col{90, 200, 255}, 0.6f), [=](float px, float py) { return dCaja(px, py, cx, cy, 24, 150, 22); });
+    uint32_t d = micros();
+    for (int r = 0; r < 10; r++) resplandor(X0, Y0, X0 + 50, Y1, Col{255, 255, 255}, 0.4f, 14, [=](float px, float py) { return dCaja(px, py, cx, cy, 14, 140, 12); });
+    uint32_t e = micros();
+    t[k * 4] = (b - a) / 10; t[k * 4 + 1] = (c - b) / 10; t[k * 4 + 2] = (d - c) / 10; t[k * 4 + 3] = (e - d) / 10;
+  }
+  { uint32_t a = micros(); volatile float acc = 0; float v = 1.0001f;
+    for (int i = 0; i < 100000; i++) { v = v * 1.0000001f + 0.5f; v = sqrtf(v); }
+    acc = v; uint32_t b = micros(); float s2 = 0;
+    for (int i = 0; i < 100000; i++) s2 += dCaja(i * 0.01f, i * 0.003f, 30, 40, 20, 50, 8);
+    acc = s2; t[8] = b - a; t[9] = micros() - b; (void)acc; }
+  dib::fb = fb0; dib::zoom = z0;
+}
+
 void progreso(float t, float p) {
   // dos ojitos cerrados que respiran y un anillo que se va llenando
   dib::blanco = false;

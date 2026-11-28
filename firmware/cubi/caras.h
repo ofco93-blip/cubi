@@ -56,6 +56,7 @@ uint8_t paqueteAhora();             // la cara que quedó puesta (una vieja cae 
 void tamano(float z);                   // qué tan grande se dibuja la cara (1 = como antes, hasta 1,5)
 
 extern uint32_t prof[6];   // cuánto tardó cada parte del último cuadro (us): detrás, ojos, boca, delante
+void banco(uint16_t *lenta, uint16_t *rapida, uint32_t *t);   // prueba de velocidad del dibujo (la "b" del cable)
 void iniciar(uint32_t semilla);
 void base(Base b);
 Base baseActual();

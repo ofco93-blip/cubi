@@ -1441,34 +1441,17 @@ void bleAtender() {
 // "b" por el cable: dibuja lo mismo en la memoria lenta (PSRAM) y en la rápida (interna) y dice cuánto tarda cada una.
 // Es para decidir si vale la pena dibujar por pedazos en la memoria rápida. Usa las primeras 60 columnas de la pantalla.
 void banco() {
-  const int N = 50; const size_t n = (size_t)N * dib::RW;
-  Serial.printf("interna libre %u, bloque mayor %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-  uint16_t *rap = (uint16_t *)heap_caps_malloc(n * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  Serial.printf("interna libre %u, bloque mayor %u, CPU %lu MHz\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), (unsigned long)getCpuFrequencyMhz());
+  uint16_t *rap = (uint16_t *)heap_caps_malloc((size_t)50 * dib::RW * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   if (!rap) { Serial.println("no cabe en la interna"); return; }
   xSemaphoreTake(pantallaLibre, portMAX_DELAY);
-  uint16_t *fb0 = dib::fb; const float z0 = dib::zoom; dib::zoom = 1;
-  const float cx = dib::X0 + 30, cy = (dib::Y0 + dib::Y1) / 2.f;
-  for (int k = 0; k < 2; k++) {
-    dib::fb = k ? rap : memorias[dib::cual];
-    uint32_t t0 = micros();
-    for (int r = 0; r < 10; r++) dib::figura(dib::X0, dib::Y0, dib::X0 + N, dib::Y1, dib::solido(dib::Col{200, 120, 60}), [=](float px, float py) { return dib::dCaja(px, py, cx, cy, 24, 150, 22); });
-    uint32_t t1 = micros();
-    for (int r = 0; r < 10; r++) dib::figura(dib::X0, dib::Y0, dib::X0 + N, dib::Y1, dib::solido(dib::Col{90, 200, 255}, 0.6f), [=](float px, float py) { return dib::dCaja(px, py, cx, cy, 24, 150, 22); });
-    uint32_t t2 = micros();
-    for (int r = 0; r < 10; r++) dib::resplandor(dib::X0, dib::Y0, dib::X0 + N, dib::Y1, dib::Col{255, 255, 255}, 0.4f, 14, [=](float px, float py) { return dib::dCaja(px, py, cx, cy, 14, 140, 12); });
-    uint32_t t3 = micros();
-    Serial.printf("%s: opaca %lu us, transparente %lu us, brillo %lu us (cada una, %d x 300 px)\n", k ? "RAPIDA" : "LENTA ", (unsigned long)(t1 - t0) / 10, (unsigned long)(t2 - t1) / 10, (unsigned long)(t3 - t2) / 10, 48);
-  }
-  {   // lo más simple: escribir y leer pixeles seguidos, y cuentas con decimales
-    volatile uint16_t *p = rap; uint32_t t0 = micros();
-    for (int r = 0; r < 10; r++) for (int i = 0; i < 14400; i++) p[i] = (uint16_t)i;
-    uint32_t t1 = micros(); volatile float acc = 0; float a = 1.0001f;
-    for (int i = 0; i < 100000; i++) { a = a * 1.0000001f + 0.5f; a = sqrtf(a); }
-    acc = a; uint32_t t2 = micros();
-    Serial.printf("CPU %lu MHz; 14400 pixeles escritos: %lu us; 100k sqrt: %lu us\n", (unsigned long)getCpuFrequencyMhz(), (unsigned long)(t1 - t0) / 10, (unsigned long)(t2 - t1));
-  }
-  dib::fb = fb0; dib::zoom = z0; free(rap); dib::todo();
+  uint32_t t[10] = {0};
+  caras::banco(memorias[dib::cual], rap, t);
+  free(rap); dib::todo();
   xSemaphoreGive(pantallaLibre);
+  Serial.printf("LENTA : relleno %lu, opaca %lu, transparente %lu, brillo %lu us\n", (unsigned long)t[0], (unsigned long)t[1], (unsigned long)t[2], (unsigned long)t[3]);
+  Serial.printf("RAPIDA: relleno %lu, opaca %lu, transparente %lu, brillo %lu us\n", (unsigned long)t[4], (unsigned long)t[5], (unsigned long)t[6], (unsigned long)t[7]);
+  Serial.printf("100k sqrtf: %lu us; 100k distancias a caja: %lu us\n", (unsigned long)t[8], (unsigned long)t[9]);
 }
 
 void serialDebug() {
