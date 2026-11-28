@@ -333,6 +333,95 @@ struct Marco {
   }
 };
 static Marco marco(float x, float y, float ang, float e = 1) { return {x, y, cosf(ang), sinf(ang), e}; }
+
+// ---------------------------------------------------------------- calcomanías
+// Las manos y los instrumentos son siempre iguales; solo cambian dónde van, cuánto giran y su tamaño. Calcularlos punto
+// por punto en cada cuadro se llevaba 30 a 80 ms en el ESP32 (cantando iba a ~13 cuadros/s). Ahora se dibujan UNA vez,
+// sin girar, como calcomanía (color y transparencia, como la gata) y en cada cuadro solo se pegan girados y movidos.
+void *gMem(size_t n);
+struct Calco { int w = 0, h = 0; float ax = 0, ay = 0, esc = 1; uint32_t clave = 0, uso = 0; uint16_t *col = nullptr; uint8_t *al = nullptr; };
+static Calco calcos[10];
+static uint16_t *calcoTmp = nullptr;
+static uint32_t calcoReloj = 0;
+// la clave: qué es (tipo y sus opciones), el tamaño al que se hizo y los colores de ahora (Lino y Mochi lo pintan todo de un color)
+static uint32_t claveCalco(uint32_t tipo, uint32_t extra, float esc) {
+  const Col t = dib::tinte;
+  return tipo * 2654435761u ^ (extra + 1) * 40503u ^ (uint32_t)(esc * 20 + 0.5f) * 69069u ^ (dib::blanco ? 0x9e3779b9u : 0) ^
+         (((uint32_t)t.r << 16) | ((uint32_t)t.g << 8) | (uint32_t)t.b) * 97u;
+}
+// busca o hace la calcomanía. dibujar(x, y) pinta la cosa sin girar, a tamaño 1, con su punto de giro en (x, y);
+// (a0, b0)-(a1, b1) es la caja que ocupa alrededor de ese punto. Se hace al tamaño esc (redondeado a 0,05).
+template <class F> static Calco *calco(uint32_t tipo, uint32_t extra, float esc, float a0, float b0, float a1, float b1, F dibujar) {
+  esc = fmaxf(0.3f, roundf(esc * 20) / 20);
+  const uint32_t clave = claveCalco(tipo, extra, esc);
+  calcoReloj++;
+  Calco *viejo = &calcos[0];
+  for (auto &c : calcos) {
+    if (c.col && c.clave == clave) { c.uso = calcoReloj; return &c; }
+    if (c.uso < viejo->uso) viejo = &c;
+  }
+  const float cx = W / 2.f, cy = H / 2.f;                                   // se pinta en el centro de una memoria aparte
+  const int sx0 = (int)floorf(cx + (a0 - 2) * esc), sy0 = (int)floorf(cy + (b0 - 2) * esc);
+  const int w = (int)ceilf(cx + (a1 + 2) * esc) - sx0, h = (int)ceilf(cy + (b1 + 2) * esc) - sy0;
+  if (w <= 0 || h <= 0 || sx0 < X0 || sy0 < Y0 || sx0 + w > X1 || sy0 + h > Y1) return nullptr;
+  if (!calcoTmp) calcoTmp = (uint16_t *)gMem(dib::RW * dib::RH * 2);
+  Calco &c = *viejo;
+  if (c.w * c.h < w * h) { free(c.col); free(c.al); c.col = (uint16_t *)gMem(w * h * 2); c.al = (uint8_t *)gMem(w * h); }
+  if (!calcoTmp || !c.col || !c.al) { c.col = nullptr; return nullptr; }
+  c.w = w; c.h = h; c.esc = esc; c.clave = clave; c.uso = calcoReloj;
+  c.ax = cx - sx0 - 0.5f; c.ay = cy - sy0 - 0.5f;                          // dónde cae el punto de giro (en pixeles de la calcomanía)
+  uint16_t *fb0 = dib::fb; const float z0 = dib::zoom, zx0 = dib::zx, zy0 = dib::zy, sb0 = dib::sube;
+  dib::fb = calcoTmp; dib::zoom = esc; dib::zx = cx; dib::zy = cy; dib::sube = 0; dib::sinMarcar = true;
+  for (int pasada = 0; pasada < 2; pasada++) {                              // sobre negro y sobre blanco: la diferencia es la transparencia
+    memset(calcoTmp, pasada ? 0xFF : 0, dib::RW * dib::RH * 2);
+    dibujar(cx, cy);
+    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+      const uint16_t v = calcoTmp[dib::idx(sx0 + i, sy0 + j)];
+      if (!pasada) c.col[j * w + i] = v;
+      else c.al[j * w + i] = (uint8_t)lim(255 - (((v >> 5) & 63) - ((c.col[j * w + i] >> 5) & 63)) * 255 / 63, 0, 255);
+    }
+  }
+  dib::fb = fb0; dib::zoom = z0; dib::zx = zx0; dib::zy = zy0; dib::sube = sb0; dib::sinMarcar = false;
+  return &c;
+}
+// pega la calcomanía con su punto de giro en (x, y), girada ang y al tamaño e (con el zoom y lo que sube, como figura)
+static void pegar(const Calco *c, float x, float y, float ang, float e, float alfa) {
+  if (!c || alfa <= 0.01f) return;
+  const float z = dib::zoom, X = dib::zx + (x - dib::zx) * z, Y = dib::zy + (y - dib::zy) * z + dib::sube, s = e * z / c->esc;
+  const float cs = cosf(ang), sn = sinf(ang), is = 1 / s;
+  float bx0 = 1e9f, by0 = 1e9f, bx1 = -1e9f, by1 = -1e9f;                  // la caja girada, en pantalla
+  for (int k = 0; k < 4; k++) {
+    const float a = ((k & 1) ? c->w : 0) - c->ax - 0.5f, b = ((k & 2) ? c->h : 0) - c->ay - 0.5f;
+    const float px = X + (a * cs - b * sn) * s, py = Y + (a * sn + b * cs) * s;
+    bx0 = fminf(bx0, px); bx1 = fmaxf(bx1, px); by0 = fminf(by0, py); by1 = fmaxf(by1, py);
+  }
+  const int x0 = (int)fmaxf(X0, floorf(bx0)), x1 = (int)fminf(X1, ceilf(bx1)), y0 = (int)fmaxf(Y0, floorf(by0)), y1 = (int)fminf(Y1, ceilf(by1));
+  if (x0 >= x1 || y0 >= y1) return;
+  dib::marcar(x0, y0, x1, y1);
+  const int al8 = (int)(lim(alfa, 0, 1) * 256);
+  const float du = sn * is, dv = cs * is;                                   // lo que avanza en la calcomanía por cada pixel hacia abajo
+  for (int px = x0; px < x1; px++) {                                        // por columnas: así las y seguidas quedan juntas en memoria
+    float u = ((px + 0.5f - X) * cs + (y0 + 0.5f - Y) * sn) * is + c->ax, v = (-(px + 0.5f - X) * sn + (y0 + 0.5f - Y) * cs) * is + c->ay;
+    for (int py = y0; py < y1; py++, u += du, v += dv) {
+      if (u < -0.5f || v < -0.5f || u > c->w - 0.5f || v > c->h - 0.5f) continue;
+      const int i = (int)floorf(u), j = (int)floorf(v), fu = (int)((u - i) * 256), fv = (int)((v - j) * 256);
+      const int i0 = i < 0 ? 0 : i, j0 = j < 0 ? 0 : j, i1 = i + 1 < c->w ? i + 1 : c->w - 1, j1 = j + 1 < c->h ? j + 1 : c->h - 1;
+      const int k00 = j0 * c->w + i0, k01 = j0 * c->w + i1, k10 = j1 * c->w + i0, k11 = j1 * c->w + i1;
+      const int w00 = (256 - fu) * (256 - fv), w01 = fu * (256 - fv), w10 = (256 - fu) * fv, w11 = fu * fv;   // suman 65536
+      const int a = (c->al[k00] * w00 + c->al[k01] * w01 + c->al[k10] * w10 + c->al[k11] * w11) >> 16;
+      if (a <= 1) continue;
+      const uint16_t p00 = c->col[k00], p01 = c->col[k01], p10 = c->col[k10], p11 = c->col[k11];
+      const int r = ((p00 >> 11) * w00 + (p01 >> 11) * w01 + (p10 >> 11) * w10 + (p11 >> 11) * w11) >> 16;
+      const int g = (((p00 >> 5) & 63) * w00 + ((p01 >> 5) & 63) * w01 + ((p10 >> 5) & 63) * w10 + ((p11 >> 5) & 63) * w11) >> 16;
+      const int b = ((p00 & 31) * w00 + (p01 & 31) * w01 + (p10 & 31) * w10 + (p11 & 31) * w11) >> 16;
+      const int A = (a * al8) >> 8;                                         // 0..255 (el color ya viene multiplicado por su transparencia)
+      uint16_t &d = dib::fb[dib::idx(px, py)];
+      const int dr = d >> 11, dg = (d >> 5) & 63, db = d & 31;
+      const int nr = dr + ((((r * al8) >> 8) - ((dr * A) >> 8))), ng = dg + ((((g * al8) >> 8) - ((dg * A) >> 8))), nb = db + ((((b * al8) >> 8) - ((db * A) >> 8)));
+      d = (uint16_t)((nr < 0 ? 0 : nr > 31 ? 31 : nr) << 11 | (ng < 0 ? 0 : ng > 63 ? 63 : ng) << 5 | (nb < 0 ? 0 : nb > 31 ? 31 : nb));
+    }
+  }
+}
 template <typename F>
 static void pieza(const Marco &m, float a0, float b0, float a1, float b1, const Pintura &p, F d) {
   float x0, y0, x1, y1; m.caja(a0, b0, a1, b1, x0, y0, x1, y1);
@@ -736,7 +825,12 @@ static void arcoTrazo(float x, float y, float R, float a0, float a1, float g, fl
 // 3 la de siempre (minimalista)
 void estiloManos(int e) { manoEstilo = e; }
 static void manoBlancaX(float x, float y, float ang, float e, bool apunta, float alfa);
-static void manoBlanca(float x, float y, float ang, float e, bool apunta, float alfa = 1) { const uint32_t m0 = micros(); manoBlancaX(x, y, ang, e, apunta, alfa); prof[4] += micros() - m0; }
+static void manoBlanca(float x, float y, float ang, float e, bool apunta, float alfa = 1) {
+  const uint32_t m0 = micros();
+  Calco *c = calco(1, manoEstilo * 2 + apunta, e * dib::zoom, -27, -25, 45, 27, [&](float px, float py) { manoBlancaX(px, py, 0, 1, apunta, 1); });
+  if (c) pegar(c, x, y, ang, e, alfa); else manoBlancaX(x, y, ang, e, apunta, alfa);
+  prof[4] += micros() - m0;
+}
 static void manoBlancaX(float x, float y, float ang, float e, bool apunta, float alfa) {
   Marco m = marco(x, y, ang, e);
   const int est = manoEstilo;
@@ -812,7 +906,13 @@ static void disco(float x, float y, float R, float giro, float alfa) {
   circulo(x, y, R * 0.07f, Col{20, 20, 26}, alfa);
 }
 // guitarra rellena y de color, acostada sobre el eje del marco (cuerpo en 0, mástil hacia +a). vibra = cuánto vibran las cuerdas
+static void guitarraLineaX(float x, float y, float ang, float e, bool electrica, float vibra, float alfa);
+// ponytail: las cuerdas van quietas en la calcomanía (ya no vibran al rasguear); si se extraña, pintarlas encima con linea()
 static void guitarraLinea(float x, float y, float ang, float e, bool electrica, float vibra, float alfa) {
+  Calco *c = calco(2, electrica, e * dib::zoom, -42, -46, 162, 42, [&](float px, float py) { guitarraLineaX(px, py, 0, 1, electrica, 0, 1); });
+  if (c) pegar(c, x, y, ang, e, alfa); else guitarraLineaX(x, y, ang, e, electrica, vibra, alfa);
+}
+static void guitarraLineaX(float x, float y, float ang, float e, bool electrica, float vibra, float alfa) {
   Marco m = marco(x, y, ang, e);
   const float n0 = electrica ? 32 : 60;
   const Col cu = electrica ? Col{228, 54, 66} : Col{226, 152, 78}, bo = electrica ? Col{150, 22, 36} : Col{152, 92, 42}, mad{124, 84, 56};
@@ -843,7 +943,12 @@ static void guitarraLinea(float x, float y, float ang, float e, bool electrica, 
   }
 }
 // saxofón dorado, de pie: boquilla arriba, campana abajo que sube a la derecha
+static void saxoLineaX(float x, float y, float ang, float e, float alfa);
 static void saxoLinea(float x, float y, float ang, float e, float alfa) {
+  Calco *c = calco(3, 0, e * dib::zoom, -24, -92, 58, 54, [&](float px, float py) { saxoLineaX(px, py, 0, 1, 1); });
+  if (c) pegar(c, x, y, ang, e, alfa); else saxoLineaX(x, y, ang, e, alfa);
+}
+static void saxoLineaX(float x, float y, float ang, float e, float alfa) {
   Marco m = marco(x, y, ang, e);
   auto tubo = [=](float a, float b) { return smin(dCapsula2(a, b, -6, -70, 5, 0, 22, 13), dCapsula2(a, b, 6, 36, 13, 34, 4, 19), 10); };
   pieza(m, -24, -80, 58, 54, solido(Col{246, 196, 74}, alfa), tubo);
@@ -852,7 +957,12 @@ static void saxoLinea(float x, float y, float ang, float e, float alfa) {
   for (int i = 0; i < 3; i++) { float kx, ky; aPantalla(m, -3 + i * 1.5f, -40 + i * 18, kx, ky); circulo(kx, ky, 3.5f * e, Col{255, 244, 200}, alfa); }   // llaves
 }
 // micrófono de mano relleno: cabeza gris con rejilla en (x, y) y el mango hacia ang
+static void microLineaX(float x, float y, float ang, float e, float alfa, float largo);
 static void microLinea(float x, float y, float ang, float e, float alfa, float largo = 1) {   // largo < 1: mango corto, apunta a quien mira
+  Calco *c = calco(4, (uint32_t)(largo * 100), e * dib::zoom, -20, -20, 66, 20, [&](float px, float py) { microLineaX(px, py, 0, 1, 1, largo); });
+  if (c) pegar(c, x, y, ang, e, alfa); else microLineaX(x, y, ang, e, alfa, largo);
+}
+static void microLineaX(float x, float y, float ang, float e, float alfa, float largo) {
   Marco m = marco(x, y, ang, e);
   const Col gris{184, 186, 196}, osc{104, 106, 120}, mango{138, 140, 154};
   pieza(m, 12, -10, 66, 10, solido(mango, alfa), [=](float a, float b) { return dCapsula2(a, b, 17, 0, 8, 17 + 43 * largo, 0, 5.5f + 2.5f * (1 - largo)); });

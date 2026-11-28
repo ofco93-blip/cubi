@@ -29,7 +29,9 @@ static void meter(Lista &l, RL a) {
   for (int i = 0; i < l.n; i++) { const int c = area(unir(a, l.r[i])) - area(l.r[i]); if (c < crece) { crece = c; mejor = i; } }
   a = unir(a, l.r[mejor]); l.r[mejor] = l.r[--l.n]; meter(l, a);
 }
+bool sinMarcar = false;
 void marcar(int x0, int y0, int x1, int y1) {
+  if (sinMarcar) return;
   // lo que se pinta pegado a lo último que se marcó (las letras de un texto, las piezas de una mano) casi siempre cae
   // dentro: así no se recorre la lista por cada letra
   if (cur.n) { RL &u = cur.r[cur.n - 1]; if (x0 >= u.x0 && y0 >= u.y0 && x1 <= u.x1 && y1 <= u.y1) return; }
