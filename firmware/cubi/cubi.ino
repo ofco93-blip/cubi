@@ -1459,6 +1459,14 @@ void banco() {
     uint32_t t3 = micros();
     Serial.printf("%s: opaca %lu us, transparente %lu us, brillo %lu us (cada una, %d x 300 px)\n", k ? "RAPIDA" : "LENTA ", (unsigned long)(t1 - t0) / 10, (unsigned long)(t2 - t1) / 10, (unsigned long)(t3 - t2) / 10, 48);
   }
+  {   // lo más simple: escribir y leer pixeles seguidos, y cuentas con decimales
+    volatile uint16_t *p = rap; uint32_t t0 = micros();
+    for (int r = 0; r < 10; r++) for (int i = 0; i < 14400; i++) p[i] = (uint16_t)i;
+    uint32_t t1 = micros(); volatile float acc = 0; float a = 1.0001f;
+    for (int i = 0; i < 100000; i++) { a = a * 1.0000001f + 0.5f; a = sqrtf(a); }
+    acc = a; uint32_t t2 = micros();
+    Serial.printf("CPU %lu MHz; 14400 pixeles escritos: %lu us; 100k sqrt: %lu us\n", (unsigned long)getCpuFrequencyMhz(), (unsigned long)(t1 - t0) / 10, (unsigned long)(t2 - t1));
+  }
   dib::fb = fb0; dib::zoom = z0; free(rap); dib::todo();
   xSemaphoreGive(pantallaLibre);
 }
