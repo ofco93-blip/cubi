@@ -193,7 +193,18 @@ void figura1(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d)
 }
 
 template <typename F>
+void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float alfa, float halo, F d);
+template <typename F>
 void figura(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d) {
+  // El brillo de alrededor va aparte, con resplandor (la distancia cada 4 pixeles y en enteros): calculado pixel por
+  // pixel aquí, el de los ojos solos se llevaba ~19 ms por cuadro en el ESP32. Con sube (algo entrando) va como antes.
+  if (p0.halo > 0 && sube == 0) {
+    if (p0.alfa <= 0.01f) return;
+    resplandor(bx0, by0, bx1, by1, p0.haloCol, p0.haloA * p0.alfa, p0.halo, d);
+    Pintura p = p0; p.halo = 0;
+    figura(bx0, by0, bx1, by1, p, d);
+    return;
+  }
   if (zoom == 1 && sube == 0) { figura1(bx0, by0, bx1, by1, p0, d); return; }
   // el brillo no crece con el zoom (sale más barato y casi no se nota); la cuenta va con el inverso, sin dividir
   const float z = zoom, iz = 1.f / z, ox = zx - zx * iz, oy = zy - (zy + sube) * iz;
