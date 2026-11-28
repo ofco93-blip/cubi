@@ -7,7 +7,7 @@
 namespace caras {
 using namespace dib;
 
-uint32_t prof[4];
+uint32_t prof[6];   // detrás, ojos, boca, delante, de eso las manos, y cuántos pixeles revisó figura
 const char *NOMBRE_BASE[N_BASE] = {"reposo", "escucha", "habla", "canta", "piensa", "duerme", "telefono"};
 const char *NOMBRE_REAC[N_REAC] = {"", "saludo", "bache", "frenazo", "aceleron", "arranque", "izq", "der", "caricia",
                                    "whatsapp", "llamada", "calor", "risa", "sorpresa", "amor", "mareo", "maps_izq", "maps_der",
@@ -735,7 +735,9 @@ static void arcoTrazo(float x, float y, float R, float a0, float a1, float g, fl
 // manitos: cada cara tiene la suya. 0 guante gordito de tres dedos (Caricatura), 1 de pura línea (Trazo), 2 manopla lisa (Bolita),
 // 3 la de siempre (minimalista)
 void estiloManos(int e) { manoEstilo = e; }
-static void manoBlanca(float x, float y, float ang, float e, bool apunta, float alfa = 1) {
+static void manoBlancaX(float x, float y, float ang, float e, bool apunta, float alfa);
+static void manoBlanca(float x, float y, float ang, float e, bool apunta, float alfa = 1) { const uint32_t m0 = micros(); manoBlancaX(x, y, ang, e, apunta, alfa); prof[4] += micros() - m0; }
+static void manoBlancaX(float x, float y, float ang, float e, bool apunta, float alfa) {
   Marco m = marco(x, y, ang, e);
   const int est = manoEstilo;
   auto d = [=](float a, float b) {
@@ -3082,7 +3084,7 @@ void cuadro(float t, float dt, const Entradas &e0) {
   if (vel >= 14) { ahora.boca = meta.boca; }
   ahora.corazon = meta.corazon;
 
-  uint32_t m0 = micros();
+  uint32_t m0 = micros(); prof[4] = 0;
   if (laReac != NINGUNA) extrasReac(u, false); else extrasBase(t, e, false);
   prof[0] = micros() - m0; m0 = micros();
   if (!soloMapa()) {                                              // con el mapa completo no se dibuja la cara

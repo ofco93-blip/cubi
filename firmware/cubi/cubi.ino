@@ -1449,8 +1449,8 @@ void serialDebug() {
     else if (ch == 'p') envioPausa = !envioPausa;
     else if (ch == 't') Serial.printf("cuadro %lu us (animar %lu, dibujar %lu, flush %lu)  ble=%d\n", (unsigned long)frameUs,
       (unsigned long)tAnim, (unsigned long)tDib, (unsigned long)tFlush, (int)bleOn),
-      Serial.printf("  envio %lu us (%lu px, max %lu)\n", (unsigned long)envioUs, (unsigned long)envioPx, (unsigned long)envioMax), Serial.printf("  borra %lu  cara %lu (detras %lu ojos %lu boca %lu delante %lu)\n", (unsigned long)tBorra, (unsigned long)tCara,
-        (unsigned long)caras::prof[0], (unsigned long)caras::prof[1], (unsigned long)caras::prof[2], (unsigned long)caras::prof[3]), envioMax = 0;
+      Serial.printf("  envio %lu us (%lu px, max %lu)\n", (unsigned long)envioUs, (unsigned long)envioPx, (unsigned long)envioMax), Serial.printf("  borra %lu  cara %lu (detras %lu ojos %lu boca %lu delante %lu manos %lu)\n", (unsigned long)tBorra, (unsigned long)tCara,
+        (unsigned long)caras::prof[0], (unsigned long)caras::prof[1], (unsigned long)caras::prof[2], (unsigned long)caras::prof[3], (unsigned long)caras::prof[4]), envioMax = 0;
   }
 }
 
