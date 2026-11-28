@@ -36,7 +36,19 @@ Arduino_DataBus *bus; Arduino_OLED *panel;
 // esa placa. Allá cambian el reloj de la pantalla (GPIO11), el reset (por el expansor) y el táctil (FT3168 0x38 o CST816 0x15).
 // La imagen redonda de 466 se achica a 368 x 368 y va centrada; para dejarla acostada se gira desde la app (como siempre).
 // Allá se dibuja acostada (448 x 368): flecha y datos a la izquierda, mapa a la derecha (pintarCuadrada).
-bool placa18 = false; uint8_t tp18 = 0; uint16_t *chico;
+bool placa18 = false; uint8_t tp18 = 0; uint16_t *chico, *chicos[2];
+// En la cuadrada el cuadro se manda en otra tarea (núcleo 0) mientras se dibuja el siguiente, como en Gigi: mandar los
+// 368 x 448 tarda ~55 ms y dibujar ~50, así que uno tras otro iba a ~8 cuadros/s. Dos memorias: mientras una se
+// manda, la otra se llena. ponytail: en la redonda sigue uno tras otro (ahí en la 2.0.415 se dañaba la imagen).
+QueueHandle_t colaEnvio; SemaphoreHandle_t envioLibre;
+static void tareaEnvio(void *) {
+  uint16_t *m;
+  for (;;) {
+    if (xQueueReceive(colaEnvio, &m, portMAX_DELAY) != pdTRUE) continue;
+    panel->draw16bitRGBBitmap(0, 0, m, 368, 448);
+    xSemaphoreGive(envioLibre);
+  }
+}
 constexpr int CH = 368, CHY = (448 - CH) / 2;   // el cuadro achicado y dónde cae en el panel
 uint16_t *fb;                              // la memoria del cuadro (en la PSRAM)
 int FW = D, FH = D;                        // el cuadro: 466 x 466 en la redonda; 448 x 368 (acostado) en la cuadrada
@@ -604,6 +616,7 @@ static uint16_t *girar() {
 // la cuadrada: el cuadro acostado (448 x 368) se pasa al panel, que es vertical (368 x 448). Con la pantalla girada
 // más de 90° desde la app, se gira para el otro lado (por si Mapi queda montado de cabeza).
 static uint16_t *acostar() {
+  static int cual = 0; chico = chicos[cual]; cual ^= 1;   // la memoria que no se está mandando
   const bool otro = fabsf(giroPantalla) > 90;
   // por cuadritos de 16 x 16: saltar de fila en fila por la PSRAM pixel a pixel se llevaba ~120 ms del cuadro
   constexpr int T = 16;
@@ -989,7 +1002,8 @@ void setup() {
     i2cW(0x20, 0x01, 0x00); delay(300);
     i2cW(0x20, 0x01, 0x07); delay(100);
     for (uint8_t a : {0x38, 0x15}) { Wire.beginTransmission(a); if (Wire.endTransmission() == 0) { tp18 = a; break; } }
-    chico = (uint16_t *)ps_malloc(368 * 448 * 2); FW = 448; FH = 368;
+    chicos[0] = (uint16_t *)ps_malloc(368 * 448 * 2); chicos[1] = (uint16_t *)ps_malloc(368 * 448 * 2); FW = 448; FH = 368;
+    colaEnvio = xQueueCreate(1, sizeof(uint16_t *)); envioLibre = xSemaphoreCreateBinary(); xSemaphoreGive(envioLibre);
     bus = new Arduino_ESP32QSPI(P_CS, 11, P_D0, P_D1, P_D2, P_D3);
     if (tp18 == 0x38) panel = new Arduino_SH8601(bus, -1, 0, 368, 448);   // la V1 (FT3168) trae SH8601; la V2 (CST816), CO5300
     else panel = new Arduino_CO5300(bus, -1, 0, 368, 448, 16, 0, 0, 0);   // la V2 trae un margen de 16 columnas (V2_PANEL_X_GAP del ejemplo de Waveshare): sin él la imagen salía corrida
@@ -1000,6 +1014,7 @@ void setup() {
   if (!panel->begin()) Serial.println("Mapi: la pantalla no arrancó");
   panel->fillScreen(0); panel->setBrightness(200);
   if (placa18) { panel->startWrite(); panel->writeAddrWindow(0, 0, 480, 480); bus->writeRepeat(0, 480UL * 480UL); panel->endWrite(); }   // la franja fuera de los 368 x 448 (en Gigi salía una línea verde)
+  if (placa18) xTaskCreatePinnedToCore(tareaEnvio, "envio", 4096, nullptr, 3, nullptr, 0);
   Serial.printf("Mapi: placa %s (táctil 0x%02X)\n", placa18 ? "1.8 cuadrada" : "1.75 redonda", tp18);
   imuInit();
   portada = (uint16_t *)ps_malloc(POR * POR * 2);
@@ -1049,7 +1064,7 @@ void loop() {
   const uint32_t pintado = millis();
   // ponytail: dibujar y mandar en paralelo (dos memorias, otro núcleo) dañó la pantalla en la 2.0.415 (sin calles, fondo
   // en rayas): se volvió a uno tras otro. Reintentarlo solo con Mapi en el cable para ver qué dice.
-  if (placa18) panel->draw16bitRGBBitmap(0, 0, acostar(), 368, 448);
+  if (placa18) { uint16_t *m = acostar(); xSemaphoreTake(envioLibre, portMAX_DELAY); xQueueSend(colaEnvio, &m, portMAX_DELAY); }   // se manda mientras se dibuja el siguiente
   else panel->draw16bitRGBBitmap(0, 0, girar(), D, D);
   if (Serial.available() && Serial.read() == 't')
     Serial.printf("cuadro %lu ms (dibujo %lu: fondo %lu, calles %lu, velo %lu, letreros %lu; pantalla %lu, giro %d)\n", (unsigned long)(millis() - ahora), (unsigned long)(pintado - ahora),
