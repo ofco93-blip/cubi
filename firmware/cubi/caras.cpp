@@ -173,9 +173,9 @@ static inline float smax(float a, float b, float k) { float h = lim(0.5f - 0.5f 
 static float dArco(float px, float py, float cx, float cy, float R, float a0, float a1) {
   float dx = px - cx, dy = py - cy, mid = (a0 + a1) / 2, half = (a1 - a0) / 2;
   float da = remainderf(atan2f(dy, dx) - mid, 2 * PI);
-  if (fabsf(da) <= half) return fabsf(sqrtf(dx * dx + dy * dy) - R);
+  if (fabsf(da) <= half) return fabsf(raiz(dx * dx + dy * dy) - R);
   float a = mid + (da > 0 ? half : -half), ex = cx + cosf(a) * R - px, ey = cy + sinf(a) * R - py;
-  return sqrtf(ex * ex + ey * ey);
+  return raiz(ex * ex + ey * ey);
 }
 // píldora: lados rectos y las puntas redondas (parada o acostada)
 static float dPildora(float px, float py, float x, float y, float hw, float hh) { return dCaja(px, py, x, y, hw, hh, fminf(hw, hh)); }
@@ -311,10 +311,10 @@ static float dCapsula2(float px, float py, float ax, float ay, float ra, float b
   px -= ax; py -= ay; bx -= ax; by -= ay;
   float h = bx * bx + by * by;
   float qx = fabsf((px * by - py * bx) / h), qy = (px * bx + py * by) / h;
-  float b = ra - rb, cx = sqrtf(fmaxf(h - b * b, 1e-3f)), cy = b;
+  float b = ra - rb, cx = raiz(fmaxf(h - b * b, 1e-3f)), cy = b;
   float k = cx * qy - cy * qx, m = cx * qx + cy * qy, n = qx * qx + qy * qy;
-  if (k < 0) return sqrtf(h * n) - ra;
-  if (k > cx) return sqrtf(h * (n + 1 - 2 * qy)) - rb;
+  if (k < 0) return raiz(h * n) - ra;
+  if (k > cx) return raiz(h * (n + 1 - 2 * qy)) - rb;
   return m - ra;
 }
 // marco girado: coordenadas locales de un instrumento
@@ -382,7 +382,7 @@ static void cable(float x0, float y0, float cx, float cy, float x1, float y1, in
   for (int i = 1; i <= N; i++) {
     float t = (float)i / N, it = 1 - t;
     float px = it * it * x0 + 2 * it * t * cx + t * t * x1, py = it * it * y0 + 2 * it * t * cy + t * t * y1;
-    float dx = 2 * it * (cx - x0) + 2 * t * (x1 - cx), dy = 2 * it * (cy - y0) + 2 * t * (y1 - cy), n = sqrtf(dx * dx + dy * dy) + 1e-3f;
+    float dx = 2 * it * (cx - x0) + 2 * t * (x1 - cx), dy = 2 * it * (cy - y0) + 2 * t * (y1 - cy), n = raiz(dx * dx + dy * dy) + 1e-3f;
     float o = sinf(t * vueltas * 2 * PI) * ancho;
     px += -dy / n * o; py += dx / n * o;
     linea(ax, ay, px, py, 2.2f, c, alfa);
@@ -430,7 +430,7 @@ static void logoWhatsapp(float x, float y, float R, float alfa) {
 static float dTriangulo(float px, float py, float ax, float ay, float bx, float by, float cx, float cy) {
   // distancia a un triángulo (aprox. buena en el borde): el mayor de los tres semiplanos
   auto lado = [&](float x0, float y0, float x1, float y1) {
-    float ex = x1 - x0, ey = y1 - y0, n = sqrtf(ex * ex + ey * ey) + 1e-6f;
+    float ex = x1 - x0, ey = y1 - y0, n = raiz(ex * ex + ey * ey) + 1e-6f;
     return ((px - x0) * ey - (py - y0) * ex) / n;
   };
   float d = fmaxf(fmaxf(lado(ax, ay, bx, by), lado(bx, by, cx, cy)), lado(cx, cy, ax, ay));
@@ -1195,9 +1195,9 @@ static void luzBorde(int donde, const Col &c, float alfa, float ancho, float rad
   else if (donde == MARCO) resplandor(0, 0, W, H, c, alfa, ancho, [=](float px, float py) { return fabsf(dCaja(px, py, W / 2.f, H / 2.f, W / 2.f - 5, H / 2.f - 5, radio)); });   // un contorno redondeado que brilla hacia adentro y hacia afuera
   else if (donde == OVALO_LUZ) resplandor(X0, Y0, X1, Y1, c, alfa, ancho, [](float px, float py) {
     const float w = X1 - X0, h = Y1 - Y0, ax = (px - W / 2.f) / (w * 0.6f), ay = (py - H / 2.f) / (h * 0.6f);
-    return fmaxf(0, (1 - sqrtf(ax * ax + ay * ay)) * h * 0.6f); });
-  else if (donde == ABAJO) resplandor(X0, Y1, X1, Y1, c, alfa, ancho, [=](float, float py) { return ancho * (1 - sqrtf(fmaxf(0, 1 - (Y1 - py) / ancho))); });
-  else resplandor(X0, Y0, X1, Y0, c, alfa, ancho, [=](float, float py) { return ancho * (1 - sqrtf(fmaxf(0, 1 - (py - Y0) / ancho))); });
+    return fmaxf(0, (1 - raiz(ax * ax + ay * ay)) * h * 0.6f); });
+  else if (donde == ABAJO) resplandor(X0, Y1, X1, Y1, c, alfa, ancho, [=](float, float py) { return ancho * (1 - raiz(fmaxf(0, 1 - (Y1 - py) / ancho))); });
+  else resplandor(X0, Y0, X1, Y0, c, alfa, ancho, [=](float, float py) { return ancho * (1 - raiz(fmaxf(0, 1 - (py - Y0) / ancho))); });
 }
 
 static void haloEscucha(float u, const Entradas &e) {
@@ -1337,7 +1337,7 @@ static void lluviaVidrio(float u) {
   float emp = 0.42f * tramo(u, 0.6f, 3.0f) * (1 - fin);   // empañado: gris claro donde no ha pasado el limpiaparabrisas
   if (emp > 0.01f && limpio < 1.44f) figura(X0, Y0, X1, Y1, solido(Col{150, 162, 178}, emp), [=](float px, float py) {
     float dx = px - CX, dy = LP_Y - py;
-    return (limpio - atan2f(dx, dy)) * sqrtf(dx * dx + dy * dy);
+    return (limpio - atan2f(dx, dy)) * raiz(dx * dx + dy * dy);
   });
   for (int i = 0; i < 28; i++) {                           // gotas
     float x = X0 + 20 + hash(i, 21) * (X1 - X0 - 40), y0 = Y0 + 16 + hash(i, 22) * (Y1 - Y0 - 50), t0 = 0.15f + hash(i, 23) * 2.8f, sz = 3 + 5 * hash(i, 24);
@@ -2005,7 +2005,7 @@ void rellenar(const float *px, const float *py, int n, const Col &c, float a) { 
 void ovalo(float cx, float cy, float rx, float ry, const Col &c, float a) {
   for (int iy = (int)fmaxf(Y0, cy - ry); iy <= (int)fminf(Y1 - 1, cy + ry); iy++) {
     const float d = (iy + 0.5f - cy) / ry;
-    if (d > -1 && d < 1) { const float hw = rx * sqrtf(1 - d * d); fila(iy, cx - hw, cx + hw, c, a); }
+    if (d > -1 && d < 1) { const float hw = rx * raiz(1 - d * d); fila(iy, cx - hw, cx + hw, c, a); }
   }
 }
 float fijoX = 0, fijoY = 0, fijoR = 0, fijoT = -100, velX = 0, velY = 0, velR = 0;   // el último aviso del celular y a qué ritmo venía cambiando
@@ -2429,11 +2429,11 @@ static void extrasReac(float u, bool delante) {
         const float lx = ax + (bx - ax) * q, ly = ay + (by - ay) * q;
         // la correa: dos tramos con comba mientras la jala; con el clic se tensa y vibra hasta quedarse quieta
         const float comba = 18 * sinf(q * PI) * (1 - tramo(u, 2.4f, 2.5f)) + (dc > 0 ? 7 * expf(-dc * 6) * sinf(dc * 42) : 0);
-        const float dx = lx - sx, dy = ly - sy, L = sqrtf(dx * dx + dy * dy) + 0.01f, nx = -dy / L, ny = dx / L;
+        const float dx = lx - sx, dy = ly - sy, L = raiz(dx * dx + dy * dy) + 0.01f, nx = -dy / L, ny = dx / L;
         const float mx = (sx + lx) / 2 - nx * comba, my = (sy + ly) / 2 - ny * comba;   // la comba cuelga hacia abajo
         auto tramoCorrea = [&](float x0, float y0, float x1, float y1) {
           linea(x0, y0, x1, y1, 12.5f, sombra, a); linea(x0, y0, x1, y1, 10.5f, tela, a);
-          const float ex = x1 - x0, ey = y1 - y0, l = sqrtf(ex * ex + ey * ey) + 0.01f, px = -ey / l * 6.5f, py = ex / l * 6.5f;
+          const float ex = x1 - x0, ey = y1 - y0, l = raiz(ex * ex + ey * ey) + 0.01f, px = -ey / l * 6.5f, py = ex / l * 6.5f;
           for (float d = 6; d < l - 8; d += 13)                                        // las costuras, a cada lado
             for (int s2 = -1; s2 <= 1; s2 += 2)
               linea(x0 + ex * d / l + px * s2, y0 + ey * d / l + py * s2, x0 + ex * (d + 6) / l + px * s2, y0 + ey * (d + 6) / l + py * s2, 0.9f, hilo, a);
@@ -2451,7 +2451,7 @@ static void extrasReac(float u, bool delante) {
         figura(hx - 20, hyy - 10, hx + 6, hyy - 2, solido(rojaL, 0.7f * a), [=](float qx, float qy) { return dCaja(qx, qy, hx - 7, hyy - 6, 10, 1.6f, 1.6f); });
         figura(hx + 16, hyy - 10, hx + 32, hyy + 10, solido(NEG, a), [=](float qx, float qy) { return dCaja(qx, qy, hx + 25, hyy, 4, 7, 2); });   // la ranura
         // la lengüeta de metal con su ojal y la cabeza de plástico donde da la vuelta la correa
-        const float ux = (bx - ax), uy = (by - ay), ul = sqrtf(ux * ux + uy * uy), cx2 = ux / ul, sy2 = uy / ul;
+        const float ux = (bx - ax), uy = (by - ay), ul = raiz(ux * ux + uy * uy), cx2 = ux / ul, sy2 = uy / ul;
         if (q < 1) linea(lx, ly, lx + cx2 * 22, ly + sy2 * 22, 6.5f, metal, a), linea(lx + cx2 * 9, ly + sy2 * 9, lx + cx2 * 15, ly + sy2 * 15, 2.2f, metalO, a);
         linea(lx - cx2 * 10, ly - sy2 * 10, lx + cx2 * 2, ly + sy2 * 2, 11, caja, a);
         // la mano: sube a agarrarla, la lleva y después del clic la suelta
@@ -3132,7 +3132,7 @@ void banco(uint16_t *lenta, uint16_t *rapida, uint32_t *t) {
     t[k * 4] = (b - a) / 10; t[k * 4 + 1] = (c - b) / 10; t[k * 4 + 2] = (d - c) / 10; t[k * 4 + 3] = (e - d) / 10;
   }
   { uint32_t a = micros(); volatile float acc = 0; float v = 1.0001f;
-    for (int i = 0; i < 100000; i++) { v = v * 1.0000001f + 0.5f; v = sqrtf(v); }
+    for (int i = 0; i < 100000; i++) { v = v * 1.0000001f + 0.5f; v = raiz(v); }
     acc = v; uint32_t b = micros(); float s2 = 0;
     for (int i = 0; i < 100000; i++) s2 += dCaja(i * 0.01f, i * 0.003f, 30, 40, 20, 50, 8);
     acc = s2; t[8] = b - a; t[9] = micros() - b; (void)acc; }

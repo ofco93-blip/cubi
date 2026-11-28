@@ -25,6 +25,18 @@ inline Col mezcla(const Col &a, const Col &b, float t) { return {a.r + (b.r - a.
 constexpr Col BLANCO{255, 255, 255};
 
 inline float lim(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
+// Raíz cuadrada rápida. El ESP32-S3 no la tiene en su unidad de decimales: sqrtf iba por software (~380 ns, medido) y el
+// dibujo la pide en cada pixel de cada borde. Esta es la de los juegos (inversa con el número mágico) con dos vueltas de
+// Newton: error < 0,001 %, de sobra para medir distancias en pixeles. ~10 veces más rápida.
+inline float raiz(float x) {
+  if (x <= 0) return 0;
+  union { float f; uint32_t i; } u{x};
+  u.i = 0x5f3759dfu - (u.i >> 1);
+  float y = u.f;
+  y *= 1.5f - 0.5f * x * y * y;
+  y *= 1.5f - 0.5f * x * y * y;
+  return x * y;
+}
 
 // lo tocado en este cuadro (para mandar a la pantalla solo lo que cambió): varios rectángulos, no uno solo. Con uno
 // solo, dos lucecitas en orillas opuestas marcaban el círculo entero y cada cuadro de la música tardaba ~80 ms en llegar.
@@ -43,26 +55,29 @@ inline uint16_t empacar(float r, float g, float b) {
 inline void mezclar(uint32_t i, const Col &c, float a) {
   if (a <= 0.004f) return;
   if (a >= 0.996f) { fb[i] = empacar(c.r, c.g, c.b); return; }
-  uint16_t p = fb[i];
-  float r = ((p >> 11) & 31) * (255.f / 31), g = ((p >> 5) & 63) * (255.f / 63), b = (p & 31) * (255.f / 31);
-  fb[i] = empacar(r + (c.r - r) * a, g + (c.g - g) * a, b + (c.b - b) * a);
+  // en enteros sobre el 5-6-5 (con decimales tardaba ~770 ns por pixel en el ESP32, medido)
+  const int A = (int)(a * 256), cr = (int)lim(c.r, 0, 255) >> 3, cg = (int)lim(c.g, 0, 255) >> 2, cb = (int)lim(c.b, 0, 255) >> 3;
+  const uint16_t p = fb[i];
+  int r = p >> 11, g = (p >> 5) & 63, b = p & 31;
+  r += ((cr - r) * A) >> 8; g += ((cg - g) * A) >> 8; b += ((cb - b) * A) >> 8;
+  fb[i] = (uint16_t)((r << 11) | (g << 5) | b);
 }
 
 // ---------------------------------------------------------------- distancias a figuras (negativo = adentro)
 inline float dCaja(float px, float py, float cx, float cy, float hw, float hh, float r) {
   float qx = fabsf(px - cx) - hw + r, qy = fabsf(py - cy) - hh + r;
   float ax = fmaxf(qx, 0), ay = fmaxf(qy, 0);
-  return sqrtf(ax * ax + ay * ay) + fminf(fmaxf(qx, qy), 0) - r;
+  return raiz(ax * ax + ay * ay) + fminf(fmaxf(qx, qy), 0) - r;
 }
 inline float dCirculo(float px, float py, float cx, float cy, float r) {
   float dx = px - cx, dy = py - cy;
-  return sqrtf(dx * dx + dy * dy) - r;
+  return raiz(dx * dx + dy * dy) - r;
 }
 inline float dElipse(float px, float py, float cx, float cy, float rx, float ry) {
   float x = (px - cx) / rx, y = (py - cy) / ry;
-  float k0 = sqrtf(x * x + y * y);
+  float k0 = raiz(x * x + y * y);
   float x2 = x / rx, y2 = y / ry;
-  float k1 = sqrtf(x2 * x2 + y2 * y2);
+  float k1 = raiz(x2 * x2 + y2 * y2);
   if (k1 < 1e-6f) return -fminf(rx, ry);
   return k0 * (k0 - 1.f) / k1;
 }
@@ -70,7 +85,7 @@ inline float dSegmento(float px, float py, float ax, float ay, float bx, float b
   float pax = px - ax, pay = py - ay, bax = bx - ax, bay = by - ay;
   float h = lim((pax * bax + pay * bay) / (bax * bax + bay * bay + 1e-6f), 0, 1);
   float dx = pax - bax * h, dy = pay - bay * h;
-  return sqrtf(dx * dx + dy * dy) - r;
+  return raiz(dx * dx + dy * dy) - r;
 }
 // corazón (centro cx,cy; s = medio ancho aprox.)
 inline float dCorazon(float px, float py, float cx, float cy, float s) {
@@ -78,12 +93,12 @@ inline float dCorazon(float px, float py, float cx, float cy, float s) {
   float d;
   if (y + x > 1.f) {
     float dx = x - 0.25f, dy = y - 0.75f;
-    d = sqrtf(dx * dx + dy * dy) - 0.35355f;
+    d = raiz(dx * dx + dy * dy) - 0.35355f;
   } else {
     float dx1 = x, dy1 = y - 1.f;
     float m = 0.5f * fmaxf(x + y, 0.f);
     float dx2 = x - m, dy2 = y - m;
-    d = sqrtf(fminf(dx1 * dx1 + dy1 * dy1, dx2 * dx2 + dy2 * dy2)) * (x - y > 0 ? 1.f : -1.f);
+    d = raiz(fminf(dx1 * dx1 + dy1 * dy1, dx2 * dx2 + dy2 * dy2)) * (x - y > 0 ? 1.f : -1.f);
   }
   return d * s * 1.25f;
 }
@@ -92,10 +107,10 @@ inline float dGota(float px, float py, float cx, float cy, float s) {
   float x = fabsf(px - cx), y = py - cy;            // y hacia abajo
   float r1 = s, r2 = s * 0.12f, h = s * 1.6f;       // abajo grande, arriba punta
   float yy = -y;                                     // hacia arriba positivo
-  float b = (r1 - r2) / h, a = sqrtf(1.f - b * b);
+  float b = (r1 - r2) / h, a = raiz(1.f - b * b);
   float k = -x * b + yy * a;                         // (x,yy)·(-b,a)
-  if (k < 0) return sqrtf(x * x + yy * yy) - r1;
-  if (k > a * h) { float dy = yy - h; return sqrtf(x * x + dy * dy) - r2; }
+  if (k < 0) return raiz(x * x + yy * yy) - r1;
+  if (k > a * h) { float dy = yy - h; return raiz(x * x + dy * dy) - r2; }
   return x * a + yy * b - r1;
 }
 
@@ -146,7 +161,7 @@ void figura1(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d)
     int ty1 = ty + T < y1 ? ty + T : y1;
     for (int tx = x0; tx < x1; tx += T) {
       int tx1 = tx + T < x1 ? tx + T : x1;
-      float rt = 0.5f * sqrtf((float)((tx1 - tx) * (tx1 - tx) + (ty1 - ty) * (ty1 - ty)));
+      float rt = 0.5f * raiz((float)((tx1 - tx) * (tx1 - tx) + (ty1 - ty) * (ty1 - ty)));
       float dc = d((tx + tx1) * 0.5f, (ty + ty1) * 0.5f);
       if (dc > p.halo + rt + 2) continue;                 // todo afuera
       bool lleno = dc < -rt - 2;                           // todo adentro
