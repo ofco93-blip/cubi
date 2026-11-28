@@ -41,14 +41,7 @@ bool placa18 = false; uint8_t tp18 = 0; uint16_t *chico, *chicos[2];
 // 368 x 448 tarda ~55 ms y dibujar ~50, así que uno tras otro iba a ~8 cuadros/s. Dos memorias: mientras una se
 // manda, la otra se llena. ponytail: en la redonda sigue uno tras otro (ahí en la 2.0.415 se dañaba la imagen).
 QueueHandle_t colaEnvio; SemaphoreHandle_t envioLibre;
-static void tareaEnvio(void *) {
-  uint16_t *m;
-  for (;;) {
-    if (xQueueReceive(colaEnvio, &m, portMAX_DELAY) != pdTRUE) continue;
-    panel->draw16bitRGBBitmap(0, 0, m, 368, 448);
-    xSemaphoreGive(envioLibre);
-  }
-}
+
 constexpr int CH = 368, CHY = (448 - CH) / 2;   // el cuadro achicado y dónde cae en el panel
 uint16_t *fb;                              // la memoria del cuadro (en la PSRAM)
 int FW = D, FH = D;                        // el cuadro: 466 x 466 en la redonda; 448 x 368 (acostado) en la cuadrada
@@ -990,6 +983,15 @@ static void tactilTarea(void *) {
 }
 
 // ---------------------------------------------------------------- arranque y vuelta
+// (va aquí abajo: el Arduino pone las declaraciones antes de la primera función, y arriba aún no existe Col)
+static void tareaEnvio(void *) {
+  uint16_t *m;
+  for (;;) {
+    if (xQueueReceive(colaEnvio, &m, portMAX_DELAY) != pdTRUE) continue;
+    panel->draw16bitRGBBitmap(0, 0, m, 368, 448);
+    xSemaphoreGive(envioLibre);
+  }
+}
 void setup() {
   Serial.begin(115200);
   Wire.begin(P_SDA, P_SCL, 400000);
