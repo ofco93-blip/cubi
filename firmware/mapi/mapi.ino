@@ -5,6 +5,8 @@
 // Sin celular queda la hora y lo último que supo.
 // La letra (fuente.h) es la de Cubi: la copia el taller de GitHub antes de compilar.
 // ponytail: sin táctil ni actualización por Bluetooth todavía (se actualiza por el cable).
+// el dibujo es casi todo cuentas con decimales: más rápido que el -Os de Arduino (como las caras de Gigi)
+#pragma GCC optimize("O3", "fast-math")
 #include <Arduino_GFX_Library.h>
 #include <BLEDevice.h>
 #include <BLEServer.h>
@@ -54,18 +56,32 @@ static inline void mezclar(int x, int y, const Col &c, float a) {
   if (a <= 0.004f || x < 0 || y < 0 || x >= FW || y >= FH) return;
   uint16_t &p = fb[y * FW + x];
   if (a >= 0.996f) { p = empacar(c.r, c.g, c.b); return; }
-  float r = ((p >> 11) & 31) * (255.f / 31), g = ((p >> 5) & 63) * (255.f / 63), b = (p & 31) * (255.f / 31);
-  p = empacar(r + (c.r - r) * a, g + (c.g - g) * a, b + (c.b - b) * a);
+  // en enteros sobre el 5-6-5 (con decimales tardaba ~770 ns por pixel en el ESP32, medido en Gigi)
+  const int A = (int)(a * 256), cr = (int)lim(c.r, 0, 255) >> 3, cg = (int)lim(c.g, 0, 255) >> 2, cb = (int)lim(c.b, 0, 255) >> 3;
+  int r = p >> 11, g = (p >> 5) & 63, b = p & 31;
+  r += ((cr - r) * A) >> 8; g += ((cg - g) * A) >> 8; b += ((cb - b) * A) >> 8;
+  p = (uint16_t)((r << 11) | (g << 5) | b);
+}
+// raíz cuadrada rápida: el ESP32-S3 la hace por software (~380 ns); esta (la de los juegos, con dos vueltas de Newton)
+// tiene error < 0,001 % y es varias veces más rápida
+static inline float raiz(float x) {
+  if (x <= 0) return 0;
+  union { float f; uint32_t i; } u{x};
+  u.i = 0x5f3759dfu - (u.i >> 1);
+  float y = u.f;
+  y *= 1.5f - 0.5f * x * y * y;
+  y *= 1.5f - 0.5f * x * y * y;
+  return x * y;
 }
 // distancias a figuras (negativo = adentro)
 static inline float dCaja(float px, float py, float cx, float cy, float hw, float hh, float r) {
   float qx = fabsf(px - cx) - hw + r, qy = fabsf(py - cy) - hh + r, ax = fmaxf(qx, 0), ay = fmaxf(qy, 0);
-  return sqrtf(ax * ax + ay * ay) + fminf(fmaxf(qx, qy), 0) - r;
+  return raiz(ax * ax + ay * ay) + fminf(fmaxf(qx, qy), 0) - r;
 }
-static inline float dCirculo(float px, float py, float cx, float cy, float r) { return sqrtf((px - cx) * (px - cx) + (py - cy) * (py - cy)) - r; }
+static inline float dCirculo(float px, float py, float cx, float cy, float r) { return raiz((px - cx) * (px - cx) + (py - cy) * (py - cy)) - r; }
 static inline float dSegmento(float px, float py, float ax, float ay, float bx, float by, float r) {
   float pax = px - ax, pay = py - ay, bax = bx - ax, bay = by - ay, h = lim((pax * bax + pay * bay) / (bax * bax + bay * bay + 1e-6f), 0, 1);
-  float dx = pax - bax * h, dy = pay - bay * h; return sqrtf(dx * dx + dy * dy) - r;
+  float dx = pax - bax * h, dy = pay - bay * h; return raiz(dx * dx + dy * dy) - r;
 }
 static float dTriangulo(float px, float py, float ax, float ay, float bx, float by, float cx, float cy) {   // con signo (negativo adentro)
   auto lado = [&](float x0, float y0, float x1, float y1) { float ex = x1 - x0, ey = y1 - y0, wx = px - x0, wy = py - y0, h = lim((wx * ex + wy * ey) / (ex * ex + ey * ey), 0, 1);
@@ -73,7 +89,7 @@ static float dTriangulo(float px, float py, float ax, float ay, float bx, float 
   float d = fminf(lado(ax, ay, bx, by), fminf(lado(bx, by, cx, cy), lado(cx, cy, ax, ay)));
   float s1 = (bx - ax) * (py - ay) - (by - ay) * (px - ax), s2 = (cx - bx) * (py - by) - (cy - by) * (px - bx), s3 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
   bool dentro = (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0);
-  return dentro ? -sqrtf(d) : sqrtf(d);
+  return dentro ? -raiz(d) : raiz(d);
 }
 // pinta una figura descrita por su distancia, con borde suave; color de arriba a abajo (degradado) y transparencia
 template <typename F> void figura(float bx0, float by0, float bx1, float by1, const Col &c0, const Col &c1, float a, F d) {
@@ -111,12 +127,12 @@ static void rellenar(const float *px, const float *py, int n, const Col &c, floa
 static void disco(float cx, float cy, float r, const Col &c, float a) {
   for (int iy = (int)fmaxf(0, cy - r); iy <= (int)fminf(FH - 1, cy + r); iy++) {
     const float dy = (iy + 0.5f - cy) / r;
-    if (dy > -1 && dy < 1) { const float hw = r * sqrtf(1 - dy * dy); fila(iy, cx - hw, cx + hw, c, a); }
+    if (dy > -1 && dy < 1) { const float hw = r * raiz(1 - dy * dy); fila(iy, cx - hw, cx + hw, c, a); }
   }
 }
 // una línea gruesa: un cuadrilátero con las puntas redondas (rápido: fila por fila, sin calcular distancias)
 static void grueso(float ax, float ay, float bx, float by, float w, const Col &c, float a) {
-  float dx = bx - ax, dy = by - ay, l = sqrtf(dx * dx + dy * dy);
+  float dx = bx - ax, dy = by - ay, l = raiz(dx * dx + dy * dy);
   if (l < 0.01f) { disco(ax, ay, w / 2, c, a); return; }
   float nx = -dy / l * w / 2, ny = dx / l * w / 2, px[4] = {ax + nx, bx + nx, bx - nx, ax - nx}, py[4] = {ay + ny, by + ny, by - ny, ay - ny};
   rellenar(px, py, 4, c, a);
@@ -315,7 +331,7 @@ static void imuInit() {
 static void imuCuadro(float dt) {
   V a, g; if (!imuLeer(a, g)) { rumboVel = 0; return; }
   gravedad.x += (a.x - gravedad.x) * 0.03f; gravedad.y += (a.y - gravedad.y) * 0.03f; gravedad.z += (a.z - gravedad.z) * 0.03f;
-  const float n = sqrtf(gravedad.x * gravedad.x + gravedad.y * gravedad.y + gravedad.z * gravedad.z) + 1e-6f;
+  const float n = raiz(gravedad.x * gravedad.x + gravedad.y * gravedad.y + gravedad.z * gravedad.z) + 1e-6f;
   const float w = (g.x * gravedad.x + g.y * gravedad.y + g.z * gravedad.z) / n;   // giro alrededor de la vertical
   if (fabsf(w - sesgo) < 1.5f) sesgo += (w - sesgo) * 0.01f;                        // quieto: aprende el corrimiento del sensor
   const float r = -(w - sesgo) * GIRO_SIGNO;
@@ -541,7 +557,7 @@ static void mapa(float cyCarro) {
       float sx0, sy0, k0, sx1, sy1, k1; proy(px, py, sx0, sy0, k0); proy(qx, qy, sx1, sy1, k1);
       if (fmaxf(sx0, sx1) < -20 || fminf(sx0, sx1) > FW + 20 || fmaxf(sy0, sy1) < -20 || fminf(sy0, sy1) > FH + 20) continue;
       // un cuadrilátero que se angosta con la distancia, y la unión redonda
-      const float w0 = ps.ancho * k0 / 2, w1 = ps.ancho * k1 / 2, ddx = sx1 - sx0, ddy = sy1 - sy0, l = sqrtf(ddx * ddx + ddy * ddy) + 1e-4f, nx = -ddy / l, ny = ddx / l;
+      const float w0 = ps.ancho * k0 / 2, w1 = ps.ancho * k1 / 2, ddx = sx1 - sx0, ddy = sy1 - sy0, l = raiz(ddx * ddx + ddy * ddy) + 1e-4f, nx = -ddy / l, ny = ddx / l;
       float X[4] = {sx0 + nx * w0, sx1 + nx * w1, sx1 - nx * w1, sx0 - nx * w0}, Y[4] = {sy0 + ny * w0, sy1 + ny * w1, sy1 - ny * w1, sy0 - ny * w0};
       rellenar(X, Y, 4, ps.col, 1);
       disco(sx1, sy1, w1, ps.col, 1);
@@ -561,7 +577,7 @@ static void vineta() {
   if (!vela) {
     vela = (uint8_t *)ps_malloc(D * D);
     for (int y = 0; y < D; y++) for (int x = 0; x < D; x++) {
-      const float t = lim((sqrtf((x + .5f - C) * (x + .5f - C) + (y + .5f - C) * (y + .5f - C)) - 150) / (C - 150), 0, 1);
+      const float t = lim((raiz((x + .5f - C) * (x + .5f - C) + (y + .5f - C) * (y + .5f - C)) - 150) / (C - 150), 0, 1);
       vela[y * D + x] = (uint8_t)(64 * 0.84f * powf(t, 1.4f));
     }
   }
@@ -647,11 +663,11 @@ static void aroBorde(float frac, const Col &c) {
   for (int y = 0; y < D; y++) {
     const float dy = y + .5f - C, ro = R + g, ri = R - g;
     if (fabsf(dy) >= ro) continue;
-    const float xo = sqrtf(ro * ro - dy * dy), xi = fabsf(dy) < ri ? sqrtf(ri * ri - dy * dy) : 0;
+    const float xo = raiz(ro * ro - dy * dy), xi = fabsf(dy) < ri ? raiz(ri * ri - dy * dy) : 0;
     for (int lado = 0; lado < 2; lado++) {                     // la fila cruza el aro por la izquierda y por la derecha
       const int xa = (int)(lado ? C + xi : C - xo), xb = (int)(lado ? C + xo : C - xi) + 1;
       for (int x = max(0, xa); x < min(D, xb); x++) {
-        const float dx = x + .5f - C, dd = fabsf(sqrtf(dx * dx + dy * dy) - R);
+        const float dx = x + .5f - C, dd = fabsf(raiz(dx * dx + dy * dy) - R);
         float desde = atan2f(dy, dx) + PI / 2; if (desde < 0) desde += 2 * PI;   // 0 arriba, crece con el reloj
         const float aro = lim(w + .5f - dd, 0, 1);
         const float a = desde <= lleno ? fmaxf(aro, lim(1 - (dd - w) / (g - w), 0, 1) * 0.28f) : aro * 0.18f;
@@ -693,7 +709,7 @@ extern float biselF;
     const int32_t cs = (int32_t)(cosf(vuelta) * k * 65536), sn = (int32_t)(sinf(vuelta) * k * 65536), mid = (POR / 2) << 16; const int m = D / 2;
     for (int y = 0; y < D; y++) {
       const int dy = y - m, hx = (int)(RR * RR) - dy * dy; if (hx <= 0) continue;
-      const int w = (int)sqrtf(hx), xa = max(0, m - w), xb = min(D - 1, m + w);
+      const int w = (int)raiz(hx), xa = max(0, m - w), xb = min(D - 1, m + w);
       const int abajo = y > 300 ? (int)(36.f * (y - 300) / (D - 300)) : 0;   // abajo se oscurece para los botones
       int32_t u = mid + (xa - m) * cs + dy * sn, v = mid - (xa - m) * sn + dy * cs;
       uint16_t *f = fb + y * D; const uint8_t *vl = vela + y * D;
@@ -750,7 +766,7 @@ static void paginaCarro() {
     disco(bx, fondoG - 8 - sube, 3 + (i % 2), BLANCO, 0.7f * (1 - sube / fmaxf(10, alto)));
   }
   // el brillo de arriba y el borde de luz
-  figura(ox + 4 * sc, oy + 6 * sc, ox + 96 * sc, oy + 38 * sc, BLANCO, 0.16f, [=](float x, float y) { return (sqrtf((x - C) * (x - C) / (44 * sc * 44 * sc) + (y - oy - 22 * sc) * (y - oy - 22 * sc) / (16 * sc * 16 * sc)) - 1) * 16 * sc; });
+  figura(ox + 4 * sc, oy + 6 * sc, ox + 96 * sc, oy + 38 * sc, BLANCO, 0.16f, [=](float x, float y) { return (raiz((x - C) * (x - C) / (44 * sc * 44 * sc) + (y - oy - 22 * sc) * (y - oy - 22 * sc) / (16 * sc * 16 * sc)) - 1) * 16 * sc; });
   for (int i = 0; i < N; i++) { const int j = (i + 1) % N; grueso(px[i], py[i], px[j], py[j], 5, BLANCO, 0.95f); }
   // el número adentro (más arriba), el % debajo y abajo del gato los km que quedan
   char b[24]; snprintf(b, sizeof b, "%d", pc);
@@ -805,7 +821,7 @@ static void pintarCuadrada() {
   auto dato = [&](float y, const char *e, const char *v) { texto(e, 18, y, 14, TENUE, 1, true); texto(v, 18, y + 24, 30, BLANCO, 1, true, L - 30); };
   auto alto = [&](float y, const char *v) { icoMonte(30, y, 13); texto(v, 50, y, 30, BLANCO, 1, true, L - 60); };   // la altura: el montecito basta, sin la palabra
   if (nav) {
-    const int gm = giroM >= 0 ? max(0, giroM - (int)(sqrtf(velX * velX + velY * velY) * (tAhora - giroT))) : -1;
+    const int gm = giroM >= 0 ? max(0, giroM - (int)(raiz(velX * velX + velY * velY) * (tAhora - giroT))) : -1;
     if (!strcmp(giroDir, "fin")) snprintf(b, sizeof b, giroM >= 0 && giroM > 15 ? "Llegando" : "Llegaste"); else if (gm >= 0) metros(gm, b, sizeof b); else b[0] = 0;
     flecha(cx, 72, 92, giroDir);
     if (b[0]) texto(b, cx, 150, 44, BLANCO, 1, false, L - 20);
@@ -859,7 +875,7 @@ static void pintar() {
   char b[40];
   if (nav) {
     // arriba, por la curva: cuánto falta para el giro; debajo la flecha y la calle
-    const int gm = giroM >= 0 ? max(0, giroM - (int)(sqrtf(velX * velX + velY * velY) * (tAhora - giroT))) : -1;   // entre aviso y aviso descuenta lo andado
+    const int gm = giroM >= 0 ? max(0, giroM - (int)(raiz(velX * velX + velY * velY) * (tAhora - giroT))) : -1;   // entre aviso y aviso descuenta lo andado
     if (gm >= 0 && gm <= 300 && strcmp(giroDir, "fin")) aroGiro(1 - gm / 300.f);   // el aro: se llena desde 300 m del giro
     if (!strcmp(giroDir, "fin")) snprintf(b, sizeof b, giroM >= 0 && giroM > 15 ? "Llegando" : "Llegaste"); else if (gm >= 0) metros(gm, b, sizeof b); else b[0] = 0;
     if (b[0]) textoArco(b, 195, -90, 46, BLANCO, false);
