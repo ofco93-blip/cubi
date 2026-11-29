@@ -141,8 +141,10 @@ final class SinoTrack {
 
     // ---------- la última posición del carro ----------
     static final class Posicion {
-        String equipo = ""; long tiempo; double lat = Double.NaN, lon = Double.NaN; int rumbo, vel; long parque;
+        String equipo = ""; long tiempo; double lat = Double.NaN, lon = Double.NaN; int rumbo, vel; long parque, estado = -1;
         boolean andando() { return vel > 3; }
+        // el motor prendido: el bit 128 de nCarState, como lo lee la página de SinoTrack (isEngineOpen). -1 = no se sabe.
+        int prendido() { return estado < 0 ? -1 : (estado & 128) != 0 ? 1 : 0; }
         // desde cuándo está parqueado (ms), o -1 si no se sabe. ponytail: nParkTime no está documentado; si es grande se
         // toma como la hora (unix) en que paró, si es chico como los segundos que lleva parado. Ajustar si sale raro.
         long parqueadoDesde() {
@@ -151,13 +153,13 @@ final class SinoTrack {
             return d > System.currentTimeMillis() + 60000 || d < 946684800000L ? -1 : d;
         }
         JSONObject json() {
-            try { return new JSONObject().put("e", equipo).put("t", tiempo).put("la", lat).put("lo", lon).put("r", rumbo).put("v", vel).put("p", parque); } catch (Exception e) { return new JSONObject(); }
+            try { return new JSONObject().put("e", equipo).put("t", tiempo).put("la", lat).put("lo", lon).put("r", rumbo).put("v", vel).put("p", parque).put("s", estado); } catch (Exception e) { return new JSONObject(); }
         }
         static Posicion de(JSONObject o) {
             if (o == null) return null;
             Posicion p = new Posicion();
             p.equipo = o.optString("e"); p.tiempo = o.optLong("t"); p.lat = o.optDouble("la", Double.NaN); p.lon = o.optDouble("lo", Double.NaN);
-            p.rumbo = o.optInt("r"); p.vel = o.optInt("v"); p.parque = o.optLong("p");
+            p.rumbo = o.optInt("r"); p.vel = o.optInt("v"); p.parque = o.optLong("p"); p.estado = o.optLong("s", -1);
             return Double.isNaN(p.lat) ? null : p;
         }
     }
@@ -182,6 +184,11 @@ final class SinoTrack {
         p.lat = grados(num(f, "dbLat"), 90); p.lon = grados(num(f, "dbLon"), 180);
         double d = num(f, "nDirection"), v = num(f, "nSpeed"), pk = num(f, "nParkTime");
         p.rumbo = Double.isNaN(d) ? 0 : (int) d; p.vel = Double.isNaN(v) ? 0 : (int) Math.round(v); p.parque = Double.isNaN(pk) ? 0 : (long) pk;
+        double st = num(f, "nCarState"); p.estado = Double.isNaN(st) ? -1 : (long) st;
+        // caja negra: los estados crudos (sin ubicación), para comprobar qué bit es el motor en este rastreador
+        final String est = "car=" + f.optString("nCarState") + " te=" + f.optString("nTEState") + " alarma=" + f.optString("nAlarmState") + " vel=" + p.vel
+                + " otro=" + f.optString("strOther").replaceAll("-?\\d+\\.\\d{4,}", "#");
+        CubiCarroDatos.cada(c, "SINO_ESTADO", 0, () -> est);
         if (Double.isNaN(p.lat) || Double.isNaN(p.lon)) { ultimoError = "la posición llegó sin coordenadas"; return null; }
         return p;
     }

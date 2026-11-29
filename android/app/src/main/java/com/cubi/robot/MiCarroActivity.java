@@ -213,8 +213,13 @@ public class MiCarroActivity extends Activity {
             chip.setBackground(vidrio(0x3330d158, 999)); chip.setTextColor(VERDE);
         } else {
             long d = pos.parqueadoDesde();
-            chip.setText(d > 0 ? "Parqueado " + MiCarroWidget.hace(d) + " · desde las " + MiCarroWidget.hora(d) : "Parqueado · visto " + MiCarroWidget.hace(pos.tiempo * 1000));
-            chip.setBackground(vidrio(0x33ff9f43, 999)); chip.setTextColor(NARANJA);
+            if (pos.prendido() == 1) {   // prendido pero quieto (en un trancón, esperando a alguien)
+                chip.setText("Prendido · quieto" + (d > 0 ? " desde las " + MiCarroWidget.hora(d) : ""));
+                chip.setBackground(vidrio(0x3330d158, 999)); chip.setTextColor(VERDE);
+            } else {
+                chip.setText((pos.prendido() == 0 ? "Apagado · parqueado " : "Parqueado ") + (d > 0 ? MiCarroWidget.hace(d) + " · desde las " + MiCarroWidget.hora(d) : "· visto " + MiCarroWidget.hace(pos.tiempo * 1000)));
+                chip.setBackground(vidrio(0x33ff9f43, 999)); chip.setTextColor(NARANJA);
+            }
         }
         Location yo = dondeEstoy();
         if (yo != null) {

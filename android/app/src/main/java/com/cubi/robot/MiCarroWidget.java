@@ -97,7 +97,7 @@ public class MiCarroWidget extends AppWidgetProvider {
     private static void vigilar(Context c, SinoTrack.Posicion p) {
         SharedPreferences sp = SinoTrack.prefs(c);
         long ahora = System.currentTimeMillis();
-        if (!p.andando()) {
+        if (!p.andando() && p.prendido() != 1) {   // quieto y apagado (o sin saber): parqueado
             long desde = sp.getLong("sinoParoEn", 0);
             if (desde == 0) sp.edit().putLong("sinoParoEn", desde = ahora).apply();
             long pq = p.parqueadoDesde();
@@ -116,7 +116,7 @@ public class MiCarroWidget extends AppWidgetProvider {
         nm.notify(AVISO, new Notification.Builder(c, "micarro")
                 .setSmallIcon(R.drawable.ic_launcher)
                 .setContentTitle("🚨 Tu carro arrancó")
-                .setContentText("Se está moviendo y tú no vas en él. Va a " + p.vel + " km/h.")
+                .setContentText(p.andando() ? "Se está moviendo y tú no vas en él. Va a " + p.vel + " km/h." : "Lo prendieron y tú no estás en él.")
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setContentIntent(ver).setAutoCancel(true)
                 .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "VER DÓNDE VA", ver).build())
@@ -182,7 +182,8 @@ public class MiCarroWidget extends AppWidgetProvider {
             v.setTextViewText(R.id.wGrande, p.vel + " km/h"); v.setTextViewText(R.id.wChico, hace(p.tiempo * 1000));
         } else {
             long d = p.parqueadoDesde();
-            v.setTextViewText(R.id.wEstado, "Parqueado"); v.setTextColor(R.id.wPunto, 0xffff9f43);
+            boolean on = p.prendido() == 1;
+            v.setTextViewText(R.id.wEstado, on ? "Prendido" : p.prendido() == 0 ? "Apagado" : "Parqueado"); v.setTextColor(R.id.wPunto, on ? 0xff30d158 : 0xffff9f43);
             v.setTextViewText(R.id.wGrande, d > 0 ? hace(d) : "Quieto");
             v.setTextViewText(R.id.wChico, d > 0 ? "desde las " + hora(d) : "visto " + hace(p.tiempo * 1000));
         }
