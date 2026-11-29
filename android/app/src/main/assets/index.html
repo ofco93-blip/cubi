@@ -651,7 +651,13 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) perm
 if (A() && A().googleEstado) {
   const goo = () => { $('googleEstado').textContent = A().googleEstado(); };
   $('googleGuardar').onclick = () => { const k = $('googleLlave').value.trim(); if (k) { A().googleLlave(k); $('googleLlave').value = ''; } else if (A().googleAceptar) A().googleAceptar(); goo(); [2000, 8000, 20000].forEach(t => setTimeout(goo, t)); };
-  $('googleQuitar').onclick = () => { A().googleLlave(''); goo(); };
+  // Quitar pide un segundo toque: la llave se borró sola una mañana (seguramente un toque sin querer al bajar la pantalla)
+  let quitarPide = 0;
+  $('googleQuitar').onclick = () => {
+    const b = $('googleQuitar');
+    if (Date.now() - quitarPide > 4000) { quitarPide = Date.now(); b.textContent = '¿Seguro? Toca otra vez'; setTimeout(() => { b.textContent = 'Quitar'; }, 4000); return; }
+    quitarPide = 0; b.textContent = 'Quitar'; A().googleLlave(''); goo(); toast('Llave quitada');
+  };
   $('googleAbrir').onclick = () => A().googleAbrir();
   $('googleUsar').onchange = e => A().googleUsar(e.target.value === '1');
   setTimeout(() => { $('googleUsar').value = A().googleUsa() ? '1' : '0'; goo(); }, 500);
