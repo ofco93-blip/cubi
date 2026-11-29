@@ -1874,15 +1874,9 @@ public class CubiService extends Service {
     private String giroAvisado = "";
     private long llegadaAvisada;
 
-    // ---------- WhatsApp: llegó un mensaje → Cubi hace su reacción (máximo una cada 8 s: un chat activo manda muchos) ----------
-    private long ultimoWhatsapp;
-
-    void whatsapp() {
-        long ahora = System.currentTimeMillis();
-        if (ahora - ultimoWhatsapp < 8000) return;
-        ultimoWhatsapp = ahora;
-        enviar("asis|/evento?tipo=whatsapp");
-    }
+    // ---------- WhatsApp: Gigi ya no reacciona a los mensajes (el usuario: "me estresa"). Se deja el gancho por si vuelve:
+    // basta con mandar "asis|/evento?tipo=whatsapp" (máximo uno cada 8 s, un chat activo manda muchos) ----------
+    void whatsapp() { }
 
     // modo mapa: Cubi se queda fijo en la pantalla de navegación mientras haya ruta (para probar cómo sería un segundo Cubi solo de mapas)
     // Por ahora el robot Cubi no lleva nada de mapas (ni mini mapa ni flechas de giro): eso va en Mapi. Para volver a

@@ -9,6 +9,7 @@ uint8_t giro = 0;
 Col tinte{255, 255, 255};
 int X0 = 0, Y0 = 0, X1 = W, Y1 = H, RW = 368, RH = 448;
 uint8_t cual = 0;
+uint32_t usBrillo = 0;
 struct RL { int x0, y0, x1, y1; };                  // rectángulo acostado
 struct Lista { int n = 0; RL r[NR]; };
 static Lista cur, previo[2], ultimo;

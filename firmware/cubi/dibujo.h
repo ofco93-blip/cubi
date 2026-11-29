@@ -41,6 +41,7 @@ inline float raiz(float x) {
 // lo tocado en este cuadro (para mandar a la pantalla solo lo que cambió): varios rectángulos, no uno solo. Con uno
 // solo, dos lucecitas en orillas opuestas marcaban el círculo entero y cada cuadro de la música tardaba ~80 ms en llegar.
 void marcar(int x0, int y0, int x1, int y1);
+extern uint32_t usBrillo;   // cuánto se fue en los brillos de las figuras en este cuadro (para el "t" del cable)
 
 inline uint32_t idx(int x, int y) {
   x -= X0; y -= Y0;
@@ -229,7 +230,9 @@ void figura(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d) 
   // pixel aquí, el de los ojos solos se llevaba ~19 ms por cuadro en el ESP32. Con sube (algo entrando) va como antes.
   if (p0.halo > 0 && sube == 0) {
     if (p0.alfa <= 0.01f) return;
+    const uint32_t m0 = micros();
     resplandor(bx0, by0, bx1, by1, p0.haloCol, p0.haloA * p0.alfa, p0.halo, d, p0.alfa >= 0.996f);   // opaca: lo de adentro lo tapa ella
+    usBrillo += micros() - m0;
     Pintura p = p0; p.halo = 0;
     figura(bx0, by0, bx1, by1, p, d);
     return;

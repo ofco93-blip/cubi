@@ -3084,7 +3084,7 @@ void cuadro(float t, float dt, const Entradas &e0) {
   if (vel >= 14) { ahora.boca = meta.boca; }
   ahora.corazon = meta.corazon;
 
-  uint32_t m0 = micros(); prof[4] = 0;
+  uint32_t m0 = micros(); prof[4] = 0; dib::usBrillo = 0;
   if (laReac != NINGUNA) extrasReac(u, false); else extrasBase(t, e, false);
   prof[0] = micros() - m0; m0 = micros();
   if (!soloMapa()) {                                              // con el mapa completo no se dibuja la cara
@@ -3095,7 +3095,7 @@ void cuadro(float t, float dt, const Entradas &e0) {
     prof[2] = micros() - m0; m0 = micros();
   }
   if (laReac != NINGUNA) extrasReac(u, true); else extrasBase(t, e, true);
-  prof[3] = micros() - m0;
+  prof[3] = micros() - m0; prof[5] = dib::usBrillo;
   dib::zoom = 1;                                                  // lo de arriba (los grados) va sin zoom, pegado al borde
   if (t < gradosHasta && !(gradosM && esMaps(laReac))) {   // "24°" arriba, entra y sale suave (con la flecha de Maps los metros van en su pantalla)
     float a = fminf(lim((t - gradosDesde) / 0.3f, 0, 1), lim((gradosHasta - t) / 0.4f, 0, 1));
