@@ -203,6 +203,7 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
   <div class="card">
     <div class="fila"><span>Bailar con la música</span><label class="sw"><input type="checkbox" id="mus"><i></i></label></div>
     <div class="fila"><span>Cantar con la letra</span><label class="sw"><input type="checkbox" id="lab"><i></i></label></div>
+    <div class="fila"><span>Instrumento según lo que suena<small>Prueba: el género escoge y el micrófono ajusta</small></span><label class="sw"><input type="checkbox" id="hib"><i></i></label></div>
     <div class="fila"><span>Solo con la música del celular<small>Apagado, también baila con lo que oiga</small></span><label class="sw"><input type="checkbox" id="mc"><i></i></label></div>
     <div class="fila"><span class="note" id="letraNota">…</span></div>
   </div>
@@ -456,6 +457,7 @@ function pintarEstado(j) {
     if (j.tam !== undefined) $('tam').value = j.tam;
     if (j.carro !== undefined) $('carro').checked = !!j.carro;
     if (j.lab !== undefined) $('lab').checked = !!j.lab;
+    if (j.hib !== undefined) $('hib').checked = !!j.hib;
     if (j.wkg !== undefined) $('wkg').value = j.wkg;
     if (j.ojos !== undefined && document.activeElement !== $('ojos')) pintarColor('#' + j.ojos.toString(16).padStart(6, '0'));
     $('bri').value = j.bri; $('vol').value = j.vol; $('son').checked = !!j.son; $('mus').checked = !!j.mus; if (j.mc !== undefined) $('mc').checked = !!j.mc;
@@ -479,6 +481,7 @@ $('son').onchange = e => mandar('/ajuste?son=' + (e.target.checked ? 1 : 0));
 $('carro').onchange = e => mandar('/ajuste?carro=' + (e.target.checked ? 1 : 0));
 $('wkg').onchange = e => mandar('/ajuste?wkg=' + e.target.value);
 $('lab').onchange = e => mandar('/ajuste?lab=' + (e.target.checked ? 1 : 0));
+$('hib').onchange = e => mandar('/ajuste?hib=' + (e.target.checked ? 1 : 0));
 $('mus').onchange = e => mandar('/ajuste?mus=' + (e.target.checked ? 1 : 0));
 $('mc').onchange = e => mandar('/ajuste?mc=' + (e.target.checked ? 1 : 0));
 $('rot').onclick = () => mandar('/ajuste?rot=1');

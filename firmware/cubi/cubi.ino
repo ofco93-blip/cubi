@@ -195,6 +195,7 @@ float vR[NF], vI[NF];
 ArduinoFFT<float> FFT(vR, vI, NF, SR);
 volatile uint8_t estilo = NADA;
 volatile int8_t instrumentoOido = -1;
+bool hibrido = false;   // prueba (se prende en la app): con el celular en play, el género pone el instrumento y el oído lo ajusta
 char rasgosTxt[200]; volatile bool rasgosNuevo = false;  // capturador: lo que oyó en los últimos 2 s, para el celular  // el instrumento que más se oye ahora (un ritmo de caras), -1 si no está claro
 volatile uint32_t beatCnt = 0, hiCnt = 0, aplausoCnt = 0, tSonido = 0;  // tSonido: última vez que oyó algo (lo despierta)
 volatile bool aCanta = false;
@@ -811,7 +812,18 @@ uint8_t elegirRitmo(uint32_t now) {
   // con el celular en play: el instrumento que dijo Haiku; si no se sabe, no improvisa: micrófono y ojos cerrados
   // con el celular manda la canción (su género, y el piano de la intro): la captura mostró que el oído cambia de
   // instrumento según el parlante (sin bajos todo le suena a rock), así que solo decide cuando no hay celular
-  if (musicaCel && celPlay) return celRitmo >= 0 ? celRitmo : R_KPOP;
+  if (musicaCel && celPlay) {
+    const uint8_t base = celRitmo >= 0 ? celRitmo : R_KPOP;
+    if (!hibrido) return base;
+    // Punto medio (prueba): el género pone el instrumento de la canción y el oído lo ajusta. Si oye distorsión sostenida
+    // (el oído ya pide lo mismo 6 s seguidos y no cambia más de una vez cada 30 s), guitarra eléctrica; en una parte suave
+    // (intro, puente: más de 4 s con poco nivel), el micrófono; al volver fuerte, otra vez el de la canción.
+    static uint32_t suaveDesde = 0;
+    if (aNivel < 0.22f) { if (!suaveDesde) suaveDesde = now; } else suaveDesde = 0;
+    if (suaveDesde && now - suaveDesde > 4000) return R_KPOP;
+    if (instrumentoOido == R_ROCK) return R_ROCK;
+    return base;
+  }
   if (instrumentoOido >= 0 && est >= BALADA) return instrumentoOido;   // solo el oído: lo que domina ahora
   if (est < BALADA) estR = NADA;
   if (musicaCel && celPlay && estR != NADA) return r;  // con el celular en play no cambia de baile a mitad de la canción
@@ -1200,7 +1212,7 @@ void energiaUpdate(uint32_t now) {
 }
 
 void guardar() {
-  prefs.putUChar("rot", rotacion); prefs.putUChar("vol", volumen); prefs.putBool("son", sonidoOn); prefs.putBool("mus", musicaOn); prefs.putBool("mc", musicaCel); prefs.putUChar("tam", tamCara); prefs.putBool("carro", apagarConCarro); prefs.putBool("lab", labios); prefs.putBool("bmic", bocaMic); prefs.putUInt("ojos", colorOjos);
+  prefs.putUChar("rot", rotacion); prefs.putUChar("vol", volumen); prefs.putBool("son", sonidoOn); prefs.putBool("mus", musicaOn); prefs.putBool("mc", musicaCel); prefs.putUChar("tam", tamCara); prefs.putBool("carro", apagarConCarro); prefs.putBool("lab", labios); prefs.putBool("hib", hibrido); prefs.putBool("bmic", bocaMic); prefs.putUInt("ojos", colorOjos);
   prefs.putFloat("uv", umbralVoz); prefs.putFloat("gb", ganBoca); prefs.putFloat("sk", sensK); prefs.putUChar("mg", micGan); prefs.putUChar("wkg", ganVoz); prefs.putChar("adl", adelante); prefs.putFloat("fr", umbralFreno);
 }
 
@@ -1316,6 +1328,7 @@ String atender(const String &ruta, const Params &p, int &cod) {
     if (p.has("reloj")) caras::reloj(p.get("reloj").toInt());
     if (p.has("carro")) apagarConCarro = p.get("carro") == "1";
     if (p.has("lab")) labios = p.get("lab") == "1";
+    if (p.has("hib")) hibrido = p.get("hib") == "1";
     if (p.has("bm")) bocaMic = p.get("bm") == "1";
     if (p.has("ojos")) ponerColor(strtoul(p.get("ojos").c_str(), nullptr, 16) & 0xFFFFFF);
     if (p.has("tam")) { tamCara = constrain(p.get("tam").toInt(), 50, 150); caras::tamano(tamCara / 100.f); dib::todo(); }
@@ -1336,7 +1349,7 @@ String atender(const String &ruta, const Params &p, int &cod) {
     int bat = pmuOk && pmuPila ? pmuPct : -1;
     return String("{\"emo\":\"") + EMO_NOM[emo] + "\",\"modo\":" + modo + ",\"estado\":" + estado +
       ",\"estilo\":\"" + EST_NOM[estilo] + "\",\"bpm\":" + int(aBpm) + ",\"bat\":" + bat + ",\"usb\":" + (pmuOk && pmuUsb ? 1 : 0) +
-      ",\"carga\":" + (pmuOk && pmuCarga ? 1 : 0) + ",\"vol\":" + volumen + ",\"son\":" + sonidoOn + ",\"mus\":" + musicaOn + ",\"mc\":" + musicaCel + ",\"tam\":" + tamCara + ",\"carro\":" + apagarConCarro + ",\"lab\":" + labios + ",\"bm\":" + bocaMic + ",\"ojos\":" + colorOjos +
+      ",\"carga\":" + (pmuOk && pmuCarga ? 1 : 0) + ",\"vol\":" + volumen + ",\"son\":" + sonidoOn + ",\"mus\":" + musicaOn + ",\"mc\":" + musicaCel + ",\"tam\":" + tamCara + ",\"carro\":" + apagarConCarro + ",\"lab\":" + labios + ",\"hib\":" + hibrido + ",\"bm\":" + bocaMic + ",\"ojos\":" + colorOjos +
       ",\"bri\":" + brillo + ",\"ver\":\"" VERSION "\"" + ",\"uv\":" + String(umbralVoz, 2) + ",\"gb\":" + String(ganBoca, 2) +
       ",\"sk\":" + String(sensK, 1) + ",\"mg\":" + micGan + ",\"adl\":" + int(adelante) + ",\"fr\":" + String(umbralFreno, 2) + ",\"curvas\":" + int(pesoIzq) + ",\"wk\":" + int(vozEstado) + ",\"wkg\":" + ganVoz + ",\"wkus\":" + vozUs + ",\"fw\":" + VERSION_FW +
       ",\"cps\":" + String(1000000UL / max((uint32_t)33000, frameUs)) + ",\"paq\":" + String(caras::paqueteAhora()) + "}";  // cuadros por segundo del último cuadro
@@ -1531,7 +1544,7 @@ void setup() {
   sonidoOn = prefs.getBool("son", true); musicaOn = prefs.getBool("mus", true); musicaCel = prefs.getBool("mc", true);
   tamCara = prefs.getUChar("tam", 120); caras::tamano(tamCara / 100.f);
   apagarConCarro = prefs.getBool("carro", true);
-  labios = prefs.getBool("lab", true); bocaMic = prefs.getBool("bmic", true); ponerColor(prefs.getUInt("ojos", 0xFFFFFF));
+  labios = prefs.getBool("lab", true); hibrido = prefs.getBool("hib", false); bocaMic = prefs.getBool("bmic", true); ponerColor(prefs.getUInt("ojos", 0xFFFFFF));
   caras::paquete(prefs.getUChar("paq", caras::MINIMALISTA));
   umbralVoz = prefs.getFloat("uv", UMBRAL_VOZ); ganBoca = prefs.getFloat("gb", GANANCIA_BOCA);
   sensK = prefs.getFloat("sk", SONIDO_K); micGan = prefs.getUChar("mg", GANANCIA_MIC); ganVoz = prefs.getUChar("wkg", GANANCIA_DESPERTAR); adelante = prefs.getChar("adl", ADELANTE_SIGNO); umbralFreno = UMBRAL_FRENO;
