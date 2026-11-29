@@ -835,7 +835,7 @@ float panelBx(int i) { return dib::W / 2 + (i - 1) * 146; }
 void dibujarPanel(uint32_t now) {
   using dib::Col; using dib::figura; using dib::solido; using dib::dCaja; using dib::texto; using dib::BLANCO;
   static uint32_t tLee = 0; static int bat = -1; static bool carga = false, usb = false;
-  if (pmuOk && (!tLee || now - tLee > 1000)) { tLee = now; bat = pmu.getBatteryPercent(); carga = pmu.isCharging(); usb = pmu.isVbusIn(); }
+  if (pmuOk && (!tLee || now - tLee > 1000)) { tLee = now; bat = pmuPct; carga = pmuCarga; usb = pmuUsb; }
   const Col gris{170, 180, 200}, celeste{120, 190, 255};
   // pila: contorno, puntita y relleno según la carga
   const float bx = W / 2 - 40, by = 70, nivel = bat < 0 ? 0 : bat / 100.f;
@@ -979,10 +979,22 @@ void despertar(uint32_t now) {
 // perdían los baches y los filtros (pensados para 100 Hz) aplastaban los frenones. El loop procesa las muestras en orden.
 struct MuestraImu { V a, w; uint32_t t; };
 QueueHandle_t colaImu = nullptr;
+// Todo lo que el loop necesita del I2C se lee aquí (sensor, táctil y pila): si el bus se cuelga, se cuelga esta tarea
+// y no la cara. Lo de la pila queda en estas variables para el loop.
+volatile bool pmuLeido = false, pmuUsb = false, pmuPila = false, pmuCarga = false; volatile int pmuPct = -1; volatile uint16_t pmuMv = 0;
+void tactilLeer(uint32_t now);
 void tareaImu(void *) {
+  uint32_t tPmu = 0;
   for (;;) {
     MuestraImu m;
     if (!otaTotal && imuLeer(m.a, m.w)) { m.t = millis(); xQueueSend(colaImu, &m, 0); }
+    const uint32_t now = millis();
+    tactilLeer(now);
+    if (pmuOk && !otaTotal && now - tPmu >= 1000) {
+      tPmu = now;
+      pmuUsb = pmu.isVbusIn(); pmuPila = pmu.isBatteryConnect(); pmuCarga = pmu.isCharging();
+      pmuPct = pmu.getBatteryPercent(); pmuMv = pmu.getBattVoltage(); pmuLeido = true;
+    }
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
@@ -1083,24 +1095,30 @@ void imuPaso(uint32_t now) {
 
 // ---------- Táctil ----------
 uint32_t tDown = 0, nextDemo = 0; bool tPrev = false; int demoIdx = 0;
-void touchUpdate(uint32_t now) {
-  uint8_t b[5]; bool t; int px = 0, py = 0;
+// El táctil se lee en la tarea del I2C (tareaImu), nunca en el loop: el bus a veces se cuelga ~1 s y, si el que lo
+// usaba era el loop, la cara entera se congelaba (se medía "toque 1000000 us" cada 2-3 s). El loop usa lo último leído.
+volatile bool tchT = false; volatile int tchX = 0, tchY = 0;
+void tactilLeer(uint32_t now) {
   if (placa175) {   // la redonda: el punto viene en 466 x 466 y en espejo (como en Mapi)
     // ponytail: el espejo sale del ejemplo de Waveshare; si el toque sale al revés con Gigi en la mano, se quita aquí
-    // Solo se le pregunta cuando avisa por su pin (GPIO 11 baja): preguntarle sin dedo encima a veces trababa el I2C
-    // ~1 s (se medía "toque 1000000 us" cada 2-3 s) y la cara entera se congelaba. Mientras siga avisando (cada ~10 ms
-    // con el dedo puesto) se considera tocado; si deja de avisar 80 ms, se soltó.
-    static bool tUlt = false; static uint32_t tAviso = 0; static int pxU, pyU;
+    // Solo se le pregunta cuando avisa por su pin (GPIO 11 baja); mientras siga avisando (cada ~10 ms con el dedo
+    // puesto) se considera tocado; si deja de avisar 80 ms, se soltó.
+    static uint32_t tAviso = 0;
     if (tpAddr && digitalRead(11) == LOW) {
       int16_t xs[1], ys[1];
-      tUlt = tactil175.getPoint(xs, ys, 1); tAviso = now;
-      if (tUlt) { pxU = constrain(465 - xs[0], 0, dib::RW - 1); pyU = constrain(465 - ys[0], 0, dib::RH - 1); }
-    } else if (now - tAviso > 80) tUlt = false;
-    t = tUlt; px = pxU; py = pyU;
+      bool t = tactil175.getPoint(xs, ys, 1); tAviso = now;
+      if (t) { tchX = constrain(465 - xs[0], 0, dib::RW - 1); tchY = constrain(465 - ys[0], 0, dib::RH - 1); }
+      tchT = t;
+    } else if (now - tAviso > 80) tchT = false;
   } else {
-    t = tpAddr && i2cR(tpAddr, 0x02, b, 5) && (b[0] & 0x0F) && (b[0] & 0x0F) < 3;
-    if (t) { px = ((b[1] & 0x0F) << 8) | b[2]; py = ((b[3] & 0x0F) << 8) | b[4]; }
+    uint8_t b[5];
+    bool t = tpAddr && i2cR(tpAddr, 0x02, b, 5) && (b[0] & 0x0F) && (b[0] & 0x0F) < 3;
+    if (t) { tchX = ((b[1] & 0x0F) << 8) | b[2]; tchY = ((b[3] & 0x0F) << 8) | b[4]; }
+    tchT = t;
   }
+}
+void touchUpdate(uint32_t now) {
+  bool t = tchT; int px = tchX, py = tchY;
   // dónde: el táctil da el punto en el panel vertical (368 x 448); se pasa a lo que se ve (acostado, 448 x 368)
   static int x0, y0, x, y; static bool arrastre;
   if (t) { x = (rotacion == 3 ? dib::RH - 1 - py : py) + dib::X0; y = (rotacion == 3 ? px : dib::RW - 1 - px) + dib::Y0; }
@@ -1151,19 +1169,19 @@ void energiaInit() {
 
 void energiaUpdate(uint32_t now) {
   static uint32_t t, sinUsb;
-  if (!pmuOk || otaTotal || now - t < 1000) return;
+  if (!pmuOk || !pmuLeido || otaTotal || now - t < 1000) return;
   t = now;
   static int8_t usbAntes = -1;  // al conectarlo "come" energía feliz; al desconectarlo se sorprende (idea de Lumo)
-  bool usb = pmu.isVbusIn();
+  bool usb = pmuUsb;   // lo leyó la tarea del I2C (el loop no toca el bus)
   if (usbAntes >= 0 && usb != usbAntes && modo == NORMAL && !asis && !hayMusica) { despertar(now); reac(usb ? caras::AMOR : caras::SORPRESA); }
   usbAntes = usb;
   static bool usbVisto = false;  // si lo prendieron con batería sin USB (pruebas en la oficina), no se apaga por eso
   if (usb) usbVisto = true;
-  if (usb || !pmu.isBatteryConnect()) { sinUsb = 0; return; }
+  if (usb || !pmuPila) { sinUsb = 0; return; }
   static uint32_t avisoBat = 0;
   // El porcentaje del chip no es de fiar (recién desconectado marcaba <5 % y se apagaba a los 3 s con la pila buena):
   // se mira el voltaje de la pila. 0 = todavía no hay medida.
-  uint16_t mv = pmu.getBattVoltage();
+  uint16_t mv = pmuMv;
   if (mv > 0 && mv < BAT_AVISO_MV && !hayMusica && (!avisoBat || now - avisoBat > 600000)) { avisoBat = now; reac(caras::BATERIA); }
   if (!sinUsb) sinUsb = now;
   static uint8_t bajas = 0;                       // segundos seguidos con la pila por debajo del mínimo (un bajón al sonar el parlante no cuenta)
@@ -1312,10 +1330,10 @@ String atender(const String &ruta, const Params &p, int &cod) {
     guardar(); return "ok";
   }
   if (ruta == "/estado") {
-    int bat = pmuOk && pmu.isBatteryConnect() ? pmu.getBatteryPercent() : -1;
+    int bat = pmuOk && pmuPila ? pmuPct : -1;
     return String("{\"emo\":\"") + EMO_NOM[emo] + "\",\"modo\":" + modo + ",\"estado\":" + estado +
-      ",\"estilo\":\"" + EST_NOM[estilo] + "\",\"bpm\":" + int(aBpm) + ",\"bat\":" + bat + ",\"usb\":" + (pmuOk && pmu.isVbusIn() ? 1 : 0) +
-      ",\"carga\":" + (pmuOk && pmu.isCharging() ? 1 : 0) + ",\"vol\":" + volumen + ",\"son\":" + sonidoOn + ",\"mus\":" + musicaOn + ",\"mc\":" + musicaCel + ",\"tam\":" + tamCara + ",\"carro\":" + apagarConCarro + ",\"lab\":" + labios + ",\"bm\":" + bocaMic + ",\"ojos\":" + colorOjos +
+      ",\"estilo\":\"" + EST_NOM[estilo] + "\",\"bpm\":" + int(aBpm) + ",\"bat\":" + bat + ",\"usb\":" + (pmuOk && pmuUsb ? 1 : 0) +
+      ",\"carga\":" + (pmuOk && pmuCarga ? 1 : 0) + ",\"vol\":" + volumen + ",\"son\":" + sonidoOn + ",\"mus\":" + musicaOn + ",\"mc\":" + musicaCel + ",\"tam\":" + tamCara + ",\"carro\":" + apagarConCarro + ",\"lab\":" + labios + ",\"bm\":" + bocaMic + ",\"ojos\":" + colorOjos +
       ",\"bri\":" + brillo + ",\"ver\":\"" VERSION "\"" + ",\"uv\":" + String(umbralVoz, 2) + ",\"gb\":" + String(ganBoca, 2) +
       ",\"sk\":" + String(sensK, 1) + ",\"mg\":" + micGan + ",\"adl\":" + int(adelante) + ",\"fr\":" + String(umbralFreno, 2) + ",\"curvas\":" + int(pesoIzq) + ",\"wk\":" + int(vozEstado) + ",\"wkg\":" + ganVoz + ",\"wkus\":" + vozUs + ",\"fw\":" + VERSION_FW +
       ",\"cps\":" + String(1000000UL / max((uint32_t)33000, frameUs)) + ",\"paq\":" + String(caras::paqueteAhora()) + "}";  // cuadros por segundo del último cuadro
@@ -1563,7 +1581,8 @@ void setup() {
   caras::iniciar(esp_random());
 
   imuInit();
-  if (imuAddr) { colaImu = xQueueCreate(40, sizeof(MuestraImu)); xTaskCreatePinnedToCore(tareaImu, "imu", 3072, nullptr, 2, nullptr, 1); }
+  colaImu = xQueueCreate(40, sizeof(MuestraImu));   // la tarea va siempre: también lee el táctil y la pila
+  xTaskCreatePinnedToCore(tareaImu, "imu", 4096, nullptr, 2, nullptr, 1);
   lastMotion = millis();
   audioInit();
   sonar(S_ARRANQUE);
