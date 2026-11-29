@@ -622,7 +622,7 @@ public class CubiCarro extends CarAppService {
                     }
                 }
                 else if (botones || dos || !dn.isEmpty()) {
-                    float bh = (dos ? 18 : 11) * u, bw = (dos || !dn.isEmpty() ? 73 : 42) * u, by0 = Math.max(u, y0 - 4 * u), bx1 = x1 - 31 * u, bx0 = bx1 - bw, rr = Math.min(6 * u, bh / 2);   // a la derecha queda libre la esquina donde aparece por ratos "Opciones"
+                    float bh = (dos ? 18 : 11) * u, bw = (dos || !dn.isEmpty() ? 73 : 42) * u, by0 = Math.max(5 * u, y0 + 2 * u), bx1 = x1 - 31 * u, bx0 = bx1 - bw, rr = Math.min(6 * u, bh / 2);   // entera adentro de la pantalla (antes subía 4 u y parecía cortada por arriba); a la derecha queda libre la esquina donde aparece por ratos "Opciones"
                     gr.set(bx0, by0, bx1, by0 + bh); destIzq = bx0;
                     p.setStyle(Paint.Style.FILL); p.setColor(0x5005070c); c.drawRoundRect(bx0, by0 + 0.8f * u, bx1, by0 + bh + 0.8f * u, rr, rr, p);
                     p.setColor(0x3cffffff); c.drawRoundRect(gr, rr, rr, p);
