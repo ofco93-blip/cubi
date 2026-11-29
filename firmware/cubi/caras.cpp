@@ -1275,12 +1275,8 @@ static void ambienteCanta(float u, const Entradas &e) {
   };
   const Col c0 = color(0), c1 = color(1.5f);
   auto osc = [&](const Col &c, float k) { return Col{c.r * k * entra, c.g * k * entra, c.b * k * entra}; };
-  if (modo == 0) {                                     // dos luces chicas que dan la vuelta por el borde, una frente a la otra
-    for (int j = 0; j < 2; j++) {
-      const float a = u * 0.4f + j * PI + 0.5f * sinf(u * 0.7f + j);
-      circulo(CX + cosf(a) * ((X1 - X0) / 2.f - 6), H / 2.f + sinf(a) * ((Y1 - Y0) / 2.f - 6), (34 + 6 * j) * entra * (1 + 0.1f * g), osc(j ? c1 : c0, 0.3f), 1);
-    }
-  } else if (modo == 1) {                              // dos focos finos que barren desde el techo
+  // modo 0 ya no lleva las dos luces redondas que daban la vuelta por el borde (no gustaron): solo las notitas
+  if (modo == 1) {                              // dos focos finos que barren desde el techo
     for (int s2 = -1; s2 <= 1; s2 += 2) {
       const float ax = CX + s2 * 150, bx = CX + s2 * (60 + 110 * sinf(u * 1.3f + s2 * 0.8f));
       figura(X0, Y0, X1, Y1, solido(osc(s2 < 0 ? c0 : c1, 0.26f + 0.08f * g)), [=](float px, float py) { return dTriangulo(px, py, ax, Y0 - 12, bx - 22, Y1 + 10, bx + 22, Y1 + 10); });
