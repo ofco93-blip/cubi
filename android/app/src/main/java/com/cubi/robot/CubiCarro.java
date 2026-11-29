@@ -163,6 +163,35 @@ public class CubiCarro extends CarAppService {
             for (String r : c.getSharedPreferences("cubi", 0).getString("destinosFav", "").split("\n")) { String[] p = r.split("\t"); if (p.length == 2) l.add(new String[]{"★ " + p[0], p[1], "", ""}); }
             return l;
         }
+        // los favoritos con su punto (se busca una vez al guardarlos, o la primera vez que se necesitan): para la tarjeta
+        // de recomendados, como Casa y Trabajo en Google. Casa y Trabajo primero.
+        private static final java.util.Set<String> favBuscado = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+        static void favPunto(android.content.Context c, String nombre, String destino) {
+            if (!favBuscado.add(nombre + "\t" + destino) || CubiService.yo == null) return;
+            try {
+                String pt = null;
+                java.util.List<String[]> r = CubiService.yo.sitios(destino);
+                if (r != null) for (String[] o : r) if (o[2].contains(",")) { pt = o[2]; break; }
+                if (pt == null && CubiGoogleApis.hay(c)) {
+                    r = CubiService.yo.sitios(destino, true);
+                    if (r != null && !r.isEmpty()) pt = r.get(0)[2].startsWith("pid:") ? CubiGoogleApis.punto(c, r.get(0)[2].substring(4), java.util.UUID.randomUUID().toString()) : r.get(0)[2];
+                }
+                if (pt != null) c.getSharedPreferences("cubi", 0).edit().putString("favPt\t" + nombre + "\t" + destino, pt).apply();
+            } catch (Exception ignored) { }
+        }
+        static java.util.List<String[]> favoritosConPunto(android.content.Context c) {
+            java.util.ArrayList<String[]> l = new java.util.ArrayList<>();
+            SharedPreferences p = c.getSharedPreferences("cubi", 0);
+            for (String r : p.getString("destinosFav", "").split("\n")) {
+                String[] q = r.split("\t"); if (q.length != 2) continue;
+                String pt = p.getString("favPt\t" + q[0] + "\t" + q[1], "");
+                if (pt.isEmpty()) { final String n = q[0], d = q[1]; new Thread(() -> favPunto(c, n, d)).start(); continue; }
+                String low = q[0].toLowerCase(Locale.ROOT);
+                if (low.contains("casa") || low.contains("hogar") || low.contains("trabajo") || low.contains("oficina")) l.add(0, new String[]{q[0], q[1], pt, "fav"});
+                else l.add(new String[]{q[0], q[1], pt, "fav"});
+            }
+            return l;
+        }
         static java.util.List<String[]> recientes(android.content.Context c) {
             java.util.ArrayList<String[]> l = new java.util.ArrayList<>();
             for (String r : c.getSharedPreferences("cubi", 0).getString("destinosUsados", "").split("\n")) { String[] p = r.split("\t"); if (p.length == 3) l.add(new String[]{p[0], p[1], p[2], ""}); }
@@ -540,11 +569,12 @@ public class CubiCarro extends CarAppService {
                 boolean dos = !sub.isEmpty(), hayDest = !s.destinoTexto().isEmpty();
                 java.util.List<String[]> rec = new java.util.ArrayList<>();
                 if (botones && !hayDest && avisoVia.isEmpty() && (s.resumen.isEmpty() || ahora - s.resumenCuando >= 45000))
-                    for (String[] o : Buscar.recientes(s)) if (rec.size() < 2 && o[2].contains(",")) rec.add(o);
+                    for (String[] o : Buscar.favoritosConPunto(s)) if (rec.size() < 2) rec.add(o);   // Casa, Trabajo y los favoritos, como en Google
+                    for (String[] o : Buscar.recientes(s)) if (rec.size() < 3 && o[2].contains(",")) { boolean ya = false; for (String[] f : rec) if (f[2].equals(o[2]) || f[0].equalsIgnoreCase(o[0])) ya = true; if (!ya) rec.add(o); }
                 if (!rec.isEmpty()) {
                     // sin destino: "Buscar" y debajo los dos últimos destinos con lo que se tarda (tocar uno arranca el viaje)
                     tiempos(s, rec);
-                    float bw = 70 * u, ph = 9 * u, rh = 11.5f * u, bh = 1.6f * u + ph + u + rec.size() * rh + 0.6f * u, bx1 = x1 - 3 * u, bx0 = bx1 - bw, by0 = Math.max(4 * u, y0), rr = 5.5f * u;   // más abajo: arriba se cortaba con el borde de la pantalla del carro
+                    float bw = 70 * u, ph = 9 * u, rh = 11.5f * u, bh = 1.6f * u + ph + u + rec.size() * rh + 0.6f * u, bx1 = x1 - 5 * u, bx0 = bx1 - bw, by0 = Math.max(7 * u, y0 + 2 * u), rr = 5.5f * u;   // más abajo y más adentro: arriba y a la derecha se cortaba con el borde redondeado de la pantalla del carro
                     gr.set(bx0, by0, bx1, by0 + bh); destIzq = bx0; pieDest = by0 + bh;
                     p.setStyle(Paint.Style.FILL); p.setColor(0x5005070c); c.drawRoundRect(bx0, by0 + 0.8f * u, bx1, by0 + bh + 0.8f * u, rr, rr, p);
                     p.setColor(0x8c0a1430); c.drawRoundRect(gr, rr, rr, p);
@@ -560,10 +590,26 @@ public class CubiCarro extends CarAppService {
                         String[] o = rec.get(i); float ry = destR.bottom + u + i * rh;
                         recR[i].set(bx0, ry, bx1, ry + rh); recO[i] = o;
                         if (i > 0) { p.setColor(0x33ffffff); c.drawRect(bx0 + 6 * u, ry, bx1 - 6 * u, ry + Math.max(1, 0.25f * u), p); }
-                        float kx = bx0 + 7 * u, ky = ry + rh / 2, kr = 2.8f * u;   // el relojito de "reciente"
-                        p.setColor(0x33ffffff); c.drawCircle(kx, ky, kr, p);
-                        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(0.6f * u); p.setColor(0xffffffff); c.drawCircle(kx, ky, kr * 0.58f, p);
-                        c.drawLine(kx, ky, kx, ky - kr * 0.36f, p); c.drawLine(kx, ky, kx + kr * 0.3f, ky + kr * 0.12f, p); p.setStyle(Paint.Style.FILL);
+                        float kx = bx0 + 7 * u, ky = ry + rh / 2, kr = 2.8f * u;   // el dibujito: casita, maletín, estrella o el relojito de "reciente"
+                        String low = o[0].toLowerCase(Locale.ROOT); boolean fav = "fav".equals(o[3]);
+                        p.setColor(fav ? 0x554f8cff : 0x33ffffff); c.drawCircle(kx, ky, kr, p);
+                        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(0.6f * u); p.setColor(0xffffffff); p.setStrokeJoin(Paint.Join.ROUND);
+                        if (fav && (low.contains("casa") || low.contains("hogar"))) {
+                            android.graphics.Path h = new android.graphics.Path(); float a = kr * 0.55f;
+                            h.moveTo(kx - a, ky - a * 0.05f); h.lineTo(kx, ky - a * 0.85f); h.lineTo(kx + a, ky - a * 0.05f);
+                            h.moveTo(kx - a * 0.7f, ky - a * 0.25f); h.lineTo(kx - a * 0.7f, ky + a * 0.75f); h.lineTo(kx + a * 0.7f, ky + a * 0.75f); h.lineTo(kx + a * 0.7f, ky - a * 0.25f);
+                            c.drawPath(h, p);
+                        } else if (fav && (low.contains("trabajo") || low.contains("oficina"))) {
+                            float a = kr * 0.55f; c.drawRect(kx - a, ky - a * 0.45f, kx + a, ky + a * 0.65f, p); c.drawRect(kx - a * 0.35f, ky - a * 0.8f, kx + a * 0.35f, ky - a * 0.45f, p);
+                        } else if (fav) {
+                            android.graphics.Path st = new android.graphics.Path(); float a = kr * 0.62f;
+                            for (int k = 0; k < 10; k++) { double an = -Math.PI / 2 + k * Math.PI / 5; float rr2 = k % 2 == 0 ? a : a * 0.45f; float px = kx + (float) Math.cos(an) * rr2, py = ky + (float) Math.sin(an) * rr2; if (k == 0) st.moveTo(px, py); else st.lineTo(px, py); }
+                            st.close(); c.drawPath(st, p);
+                        } else {
+                            c.drawCircle(kx, ky, kr * 0.58f, p);
+                            c.drawLine(kx, ky, kx, ky - kr * 0.36f, p); c.drawLine(kx, ky, kx + kr * 0.3f, ky + kr * 0.12f, p);
+                        }
+                        p.setStyle(Paint.Style.FILL);
                         float tx = bx0 + 12.5f * u, cabeR = bx1 - 2.5f * u - tx;
                         texto(c, o[0], tx, ry + 5.1f * u, 3.8f * u, 0xffffffff, true, Paint.Align.LEFT, cabeR);
                         double[] t = recT.get(o[2]); String mn = "", km = "";

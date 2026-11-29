@@ -361,6 +361,7 @@ int pilaB = -1, pilaReal = -1, pilaWltp = -1; bool pilaCarga = false; float pila
 int climaG = -1000; char climaE[12] = "", climaLugar[28] = ""; bool climaNoche = false;
 int horaMin = -1; float horaT = 0;
 char calleAhora[40] = ""; int limV = -1; bool limX = false;
+float tamLetra = 1;   // el tamaño de los números de la franja (la cuadrada), desde la app
 float zoomMapa = 1, tamFlecha = 1, giroPantalla = 0; bool estiloAbajo = false; int aroColor = 0; bool usarGiro = false;   // usarGiro: girar con su giroscopio (si no, con el rumbo que manda el celular). aro del giro: 0 verde, 1 naranja, 2 azul, 3 cian, 4 sin aro   // estilo: los datos a los lados (de fábrica) o abajo
 int altura = -10000, faltaT = -1;
 float pilaViaje = -1, pilaHoy = -1;   // km de este viaje y su consumo (kWh/100)
@@ -408,7 +409,7 @@ static void orden(const String &linea) {
     pilaCarga = valor(q, "c") == "1"; pilaKw = valor(q, "k").toFloat(); pilaHoras = tiene(q, "h") ? valor(q, "h").toFloat() : -1; pilaProm = valor(q, "p").toFloat();
   } else if (ruta == "/clima") { climaG = valor(q, "t").toInt(); strlcpy(climaE, valor(q, "e").c_str(), sizeof climaE); strlcpy(climaLugar, valor(q, "l").c_str(), sizeof climaLugar); climaNoche = valor(q, "n") == "1"; }
   else if (ruta == "/hora") { horaMin = valor(q, "m").toInt(); horaT = tAhora; }
-  else if (ruta == "/ajuste") { zoomMapa = lim(valor(q, "z").toFloat(), 0.5f, 2.5f); tamFlecha = lim(valor(q, "f").toFloat(), 0.6f, 2.5f);
+  else if (ruta == "/ajuste") { zoomMapa = lim(valor(q, "z").toFloat(), 0.5f, 2.5f); tamFlecha = lim(valor(q, "f").toFloat(), 0.6f, 2.5f); if (tiene(q, "l")) tamLetra = lim(valor(q, "l").toFloat(), 0.7f, 1.5f);
     giroPantalla = lim(valor(q, "g").toFloat(), -180, 180); estiloAbajo = valor(q, "e") == "1"; if (tiene(q, "a")) aroColor = valor(q, "a").toInt(); usarGiro = valor(q, "i") == "1"; }
   else if (ruta == "/alt") altura = tiene(q, "m") ? valor(q, "m").toInt() : -10000;
   else if (ruta == "/musica") {
@@ -830,32 +831,33 @@ static void pintarCuadrada() {
   for (int y = 0; y < FH; y++) { fila(y, 0, L, BARRA, 0.7f); fila(y, L, L + 2, BLANCO, 0.35f); }   // la franja deja ver el mapa por detrás
   const float cx = L / 2.f; char b[40];
   // cada dato en dos renglones: el nombre chiquito y debajo el número grande (se lee de reojo)
-  auto dato = [&](float y, const char *e, const char *v) { texto(e, 18, y, 14, TENUE, 1, true); texto(v, 18, y + 24, 30, BLANCO, 1, true, L - 30); };
-  auto alto = [&](float y, const char *v) { icoMonte(30, y, 13); texto(v, 50, y, 30, BLANCO, 1, true, L - 60); };   // la altura: el montecito basta, sin la palabra
+  const float k = tamLetra, paso = 20 + 30 * k;   // los números con el tamaño que se escoja en la app (si no caben, texto los achica)
+  auto dato = [&](float y, const char *e, const char *v) { texto(e, 18, y, 14, TENUE, 1, true); texto(v, 18, y + 9 + 15 * k, 30 * k, BLANCO, 1, true, L - 30); };
+  auto alto = [&](float y, const char *v) { icoMonte(30, y, 13); texto(v, 50, y, 30 * k, BLANCO, 1, true, L - 60); };   // la altura: el montecito basta, sin la palabra
   if (nav) {
     const int gm = giroM >= 0 ? max(0, giroM - (int)(raiz(velX * velX + velY * velY) * (tAhora - giroT))) : -1;
     if (!strcmp(giroDir, "fin")) snprintf(b, sizeof b, giroM >= 0 && giroM > 15 ? "Llegando" : "Llegaste"); else if (gm >= 0) metros(gm, b, sizeof b); else b[0] = 0;
     flecha(cx, 72, 92, giroDir);
-    if (b[0]) texto(b, cx, 150, 44, BLANCO, 1, false, L - 20);
+    if (b[0]) texto(b, cx, 150, 44 * k, BLANCO, 1, false, L - 20);
     if (giroCalle[0]) texto(giroCalle, cx, 186, 18, Col{205, 218, 255}, 1, false, L - 20);
     fila(214, 20, L - 20, Col{80, 96, 160}, 1); fila(215, 20, L - 20, Col{80, 96, 160}, 1);
     char t[24] = ""; if (faltaT >= 0) { if (faltaT < 60) snprintf(t, sizeof t, "%d min", faltaT); else snprintf(t, sizeof t, "%d h %02d", faltaT / 60, faltaT % 60); }
     char a[16] = ""; if (altura > -1000) altTexto(a, sizeof a);
     float y = 230;
-    if (t[0]) { dato(y, "Llegas en", t); y += 50; }
-    if (llegaTxt[0]) { dato(y, "Llegada", llegaTxt); y += 50; }
-    if (a[0]) { alto(y + 12, a); y += 44; }
+    if (t[0]) { dato(y, "Llegas en", t); y += paso; }
+    if (llegaTxt[0]) { dato(y, "Llegada", llegaTxt); y += paso; }
+    if (a[0]) { alto(y + 12, a); y += paso - 6; }
     if (faltaM >= 0 && y < FH - 40) { char km[16]; metros(faltaM, km, sizeof km); dato(y, "Destino", km); }
   } else {                                                   // sin ruta: la hora grande, el clima, la calle, la pila y la altura
     horaTexto(b, sizeof b);
-    if (b[0]) texto(b, cx, 66, 58, BLANCO, 1, false, L - 16);
-    if (climaG > -1000) { snprintf(b, sizeof b, "%d°", climaG); nube(cx - 36, 132, 24); texto(b, cx + 22, 132, 38, BLANCO); }
+    if (b[0]) texto(b, cx, 66, 58 * k, BLANCO, 1, false, L - 16);
+    if (climaG > -1000) { snprintf(b, sizeof b, "%d°", climaG); nube(cx - 36, 132, 24); texto(b, cx + 22, 132, 38 * k, BLANCO, 1, false, L / 2.f); }
     if (climaLugar[0]) texto(climaLugar, cx, 172, 21, Col{205, 218, 255}, 1, false, L - 16);
     fila(196, 20, L - 20, Col{80, 96, 160}, 1); fila(197, 20, L - 20, Col{80, 96, 160}, 1);
     float y = 224;
     if (calleAhora[0]) { texto(calleAhora, cx, y, 16, Col{205, 218, 255}, 1, false, L - 20); y += 40; }
-    if (pilaCarga) { snprintf(b, sizeof b, pilaKw > 0.3f ? "%.1f kW" : "Sí", pilaKw); for (char *q = b; *q; q++) if (*q == '.') *q = ','; dato(y, "Cargando", b); y += 50; }
-    else if (pilaReal >= 0) { snprintf(b, sizeof b, "%d km", pilaReal); dato(y, "Alcanza", b); y += 50; }
+    if (pilaCarga) { snprintf(b, sizeof b, pilaKw > 0.3f ? "%.1f kW" : "Sí", pilaKw); for (char *q = b; *q; q++) if (*q == '.') *q = ','; dato(y, "Cargando", b); y += paso; }
+    else if (pilaReal >= 0) { snprintf(b, sizeof b, "%d km", pilaReal); dato(y, "Alcanza", b); y += paso; }
     if (altura > -1000) { altTexto(b, sizeof b); alto(y + 12, b); }
   }
   if (limV > 0) {   // el límite de velocidad, arriba a la derecha del mapa

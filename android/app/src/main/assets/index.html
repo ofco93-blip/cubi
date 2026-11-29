@@ -255,6 +255,7 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
   <div class="card">
     <div class="fila"><span>Zoom del mapa<small id="mapiZoomV">100 %</small></span><input type="range" id="mapiZoom" min="0.5" max="2.5" step="0.1" value="1" style="width:50%"></div>
     <div class="fila"><span>Tamaño de la flecha<small id="mapiFlechaV">100 %</small></span><input type="range" id="mapiFlecha" min="0.6" max="2.5" step="0.1" value="1" style="width:50%"></div>
+    <div class="fila"><span>Tamaño de los números<small id="mapiLetraV">100 %</small></span><input type="range" id="mapiLetra" min="0.7" max="1.5" step="0.05" value="1" style="width:50%"></div>
     <div class="fila"><span>Girar la pantalla<small id="mapiGiroV">0°</small></span><input type="range" id="mapiGiro" min="-180" max="180" step="1" value="0" style="width:50%"></div>
     <div class="fila"><span>Consumo promedio del carro<small>kWh/100 km, el que muestra el carro desde que lo restableciste. De ahí sale la autonomía.</small></span><input type="number" id="consumoCarro" min="8" max="35" step="0.1" inputmode="decimal" style="width:5.5em"></div>
     <div class="fila"><span>Aro del giro<small>Se va llenando desde 300 m y queda completo en el giro</small></span></div>
@@ -582,7 +583,7 @@ $('mapiEstilo').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('m
   };
   pinta();
 }
-['mapiZoom', 'mapiFlecha', 'mapiGiro'].forEach(k => {   // se ve en Mapi al segundo, mientras se mueve
+['mapiZoom', 'mapiFlecha', 'mapiLetra', 'mapiGiro'].forEach(k => {   // se ve en Mapi al segundo, mientras se mueve
   const pon = v => { $(k + 'V').textContent = k === 'mapiGiro' ? Math.round(v) + '°' : Math.round(v * 100) + ' %'; };
   if (A() && A().mapiAjuste) { $(k).value = A().mapiAjuste(k); pon(A().mapiAjuste(k)); }
   $(k).oninput = e => { pon(+e.target.value); if (A() && A().mapiAjustar) A().mapiAjustar(k, +e.target.value); };
