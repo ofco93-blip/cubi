@@ -3081,8 +3081,10 @@ void cuadro(float t, float dt, const Entradas &e0) {
   static float paseo = 0;
   const float quiere = laBase == CANTA && laReac == NINGUNA ? 0.55f + 0.45f * chica : laReac == NINGUNA ? chica : 0;
   paseo += (quiere - paseo) * lim(dt * 1.2f, 0, 1);
-  const float rx = ((X1 - X0) / 2.f) * (1 - 0.45f * zCara), ry = ((Y1 - Y0) / 2.f) * (1 - 0.6f * zCara);   // lo que le queda libre a cada lado
-  const float pc = paseo * fmaxf(0, rx) * sinf(t * 0.37f) * (0.7f + 0.3f * cosf(t * 0.13f)), pb = paseo * fmaxf(0, ry) * sinf(t * 0.29f + 1.3f);
+  // lo que le queda libre: la cara mide ~160 de radio a tamaño 1 y la pantalla (redonda) ~233. Abajo casi no baja: ahí van
+  // los instrumentos y se cortaban con el borde.
+  const float rf = fmaxf(0, ((X1 - X0) / 2.f - 160 * zCara) * 0.9f), sy = sinf(t * 0.29f + 1.3f);
+  const float pc = paseo * rf * sinf(t * 0.37f) * (0.75f + 0.25f * cosf(t * 0.13f)), pb = paseo * rf * (sy < 0 ? 0.7f : 0.25f) * sy;
   const float zxCara = CX, zyCara = zyBase;
   dib::zoom = gZFondo = zFondo; dib::zx = CX; dib::zy = gZyFondo = zyBase;   // de fábrica quedan un poco más chicas que la pantalla   // crece hacia arriba y a los lados; abajo casi no se corta
   // modo mapa (el celular va mandando la posición): la pantalla de navegación se queda fija; ni la música ni el
