@@ -168,7 +168,19 @@ public class CubiService extends Service {
         escucharAsistente();
         iniciarVoz();
         if (oidoQuiere) prepararOido();
+        MiCarroWidget.programar(this);
+        ui.postDelayed(rastreador, 30000);
     }
+
+    // Mi carro: con el servicio prendido, el rastreador se revisa cada ~2 min (si el aviso de "tu carro arrancó" está activado)
+    private final Runnable rastreador = new Runnable() {
+        @Override public void run() {
+            if (SinoTrack.configurado(CubiService.this) && MiCarroWidget.avisoActivo(CubiService.this))
+                new Thread(() -> MiCarroWidget.revisar(getApplicationContext(), false)).start();
+            ui.postDelayed(this, 2 * 60000);
+        }
+    };
+    boolean conGigi() { return listo; }   // Gigi conectada por Bluetooth (para Mi carro: vas en el carro)
 
     private Notification aviso;
     private boolean micFondo = true;   // Android le dio el micrófono al servicio (si arrancó con la app cerrada, no)
@@ -209,6 +221,7 @@ public class CubiService extends Service {
         if (voz != null) voz.shutdown();
         if (oreja != null) oreja.destroy();
         bajarMusica(false);
+        ui.removeCallbacks(rastreador);
         yo = null;
         super.onDestroy();
     }
