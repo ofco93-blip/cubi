@@ -1087,9 +1087,16 @@ void touchUpdate(uint32_t now) {
   uint8_t b[5]; bool t; int px = 0, py = 0;
   if (placa175) {   // la redonda: el punto viene en 466 x 466 y en espejo (como en Mapi)
     // ponytail: el espejo sale del ejemplo de Waveshare; si el toque sale al revés con Gigi en la mano, se quita aquí
-    int16_t xs[1], ys[1];
-    t = tpAddr && tactil175.getPoint(xs, ys, 1);
-    if (t) { px = constrain(465 - xs[0], 0, dib::RW - 1); py = constrain(465 - ys[0], 0, dib::RH - 1); }
+    // Solo se le pregunta cuando avisa por su pin (GPIO 11 baja): preguntarle sin dedo encima a veces trababa el I2C
+    // ~1 s (se medía "toque 1000000 us" cada 2-3 s) y la cara entera se congelaba. Mientras siga avisando (cada ~10 ms
+    // con el dedo puesto) se considera tocado; si deja de avisar 80 ms, se soltó.
+    static bool tUlt = false; static uint32_t tAviso = 0; static int pxU, pyU;
+    if (tpAddr && digitalRead(11) == LOW) {
+      int16_t xs[1], ys[1];
+      tUlt = tactil175.getPoint(xs, ys, 1); tAviso = now;
+      if (tUlt) { pxU = constrain(465 - xs[0], 0, dib::RW - 1); pyU = constrain(465 - ys[0], 0, dib::RH - 1); }
+    } else if (now - tAviso > 80) tUlt = false;
+    t = tUlt; px = pxU; py = pyU;
   } else {
     t = tpAddr && i2cR(tpAddr, 0x02, b, 5) && (b[0] & 0x0F) && (b[0] & 0x0F) < 3;
     if (t) { px = ((b[1] & 0x0F) << 8) | b[2]; py = ((b[3] & 0x0F) << 8) | b[4]; }
@@ -1492,6 +1499,7 @@ void serialDebug() {
 void setup() {
   Serial.begin(115200);
   Wire.begin(P_SDA, P_SCL, 400000);
+  Wire.setTimeOut(25);   // si un chip no contesta, que el bus no espere más (todo lo de este bus responde en <2 ms)
   energiaInit();
   prefs.begin("robot");
   rotacion = prefs.getUChar("rot", ROTACION_INICIAL); volumen = prefs.getUChar("vol", VOLUMEN_INICIAL);
@@ -1513,6 +1521,7 @@ void setup() {
   if (placa175) {
     tactil175.setPins(40, 11);
     if (tactil175.begin(Wire, 0x5A)) tpAddr = 0x5A;
+    pinMode(11, INPUT_PULLUP);   // su aviso de "hay toque" (ver touchUpdate)
     dib::redonda();
   } else {
     i2cW(TCA9554, 0x01, 0x07); i2cW(TCA9554, 0x03, 0xF8); delay(100);
