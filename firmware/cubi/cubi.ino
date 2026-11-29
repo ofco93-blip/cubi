@@ -423,9 +423,10 @@ void es7210Init() {
     {0x07, 0x20}, {0x02, 0xC1}, {0x04, 0x01}, {0x05, 0x00},   // reloj: MCLK / 256
     {0x11, 0x60}, {0x12, 0x00},                               // I2S normal de 16 bits, sin TDM
     {0x4B, 0x00}, {0x4C, 0xFF},                               // prende los micrófonos 1 y 2, apaga el 3 y el 4
-    {0x47, 0x08}, {0x48, 0x08}, {0x06, 0x00}, {0x01, 0x14} }; // los enciende y suelta los relojes que usan
-  for (auto &p : ini) i2cW(A, p[0], p[1]);
+    {0x47, 0x00}, {0x48, 0x00}, {0x06, 0x00}, {0x01, 0x14} }; // los enciende (sin el modo de bajo consumo) y suelta sus relojes
+  for (auto &p : ini) { i2cW(A, p[0], p[1]); if (p[0] == 0x00 && p[1] == 0xFF) delay(10); }   // el reset necesita su respiro
   es7210Gan();
+  i2cW(A, 0x00, 0x71); i2cW(A, 0x00, 0x41);   // arranca: suelta los reset del ADC y prende la máquina de estados (faltaba: Gemini)
   Serial.println("ES7210 listo");
 }
 
@@ -437,7 +438,7 @@ void audioInit() {
   es8311_clock_config_t clk = { false, false, true, SR * 256, SR };
   if (!es || es8311_init(es, &clk, ES8311_RESOLUTION_16, ES8311_RESOLUTION_16) != ESP_OK) { Serial.println("ES8311 no responde"); return; }
   es8311_sample_frequency_config(es, clk.mclk_frequency, clk.sample_frequency);
-  es8311_microphone_config(es, false);
+  if (!placa175) es8311_microphone_config(es, false);   // en la redonda oye el ES7210, no el ES8311
   es8311_microphone_gain_set(es, (es8311_mic_gain_t)micGan);
   es8311_voice_volume_set(es, volumen, NULL);
   if (placa175) es7210Init();

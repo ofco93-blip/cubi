@@ -170,12 +170,20 @@ static void volumen(float x0, float y0, float x1, float y1, float alfa, F d) {
 // máximo suave: donde se cruzan dos bordes queda una curva en vez de una punta
 static inline float smax(float a, float b, float k) { float h = lim(0.5f - 0.5f * (b - a) / k, 0, 1); return b + (a - b) * h + k * h * (1 - h); }
 // distancia a un arco de circunferencia (de a0 a a1, en radianes; y hacia abajo)
+// Sin trigonometría por pixel (Gemini lo vio: atan2f, cosf y sinf en cada pixel de los ojos felices ^ ^ eran lentísimos en
+// el ESP32). Los senos y cosenos del arco se guardan mientras no cambien sus ángulos (se dibuja una figura a la vez); la
+// prueba de si el punto cae dentro del arco es con producto punto: dentro si cos(ángulo al centro del arco) >= cos(mitad).
 static float dArco(float px, float py, float cx, float cy, float R, float a0, float a1) {
-  float dx = px - cx, dy = py - cy, mid = (a0 + a1) / 2, half = (a1 - a0) / 2;
-  float da = remainderf(atan2f(dy, dx) - mid, 2 * PI);
-  if (fabsf(da) <= half) return fabsf(raiz(dx * dx + dy * dy) - R);
-  float a = mid + (da > 0 ? half : -half), ex = cx + cosf(a) * R - px, ey = cy + sinf(a) * R - py;
-  return raiz(ex * ex + ey * ey);
+  static float c0 = 1e9f, c1 = 1e9f, mx, my, ch, e0x, e0y, e1x, e1y;
+  if (a0 != c0 || a1 != c1) {
+    c0 = a0; c1 = a1;
+    const float mid = (a0 + a1) / 2, half = (a1 - a0) / 2;
+    mx = cosf(mid); my = sinf(mid); ch = cosf(half); e0x = cosf(a0); e0y = sinf(a0); e1x = cosf(a1); e1y = sinf(a1);
+  }
+  const float dx = px - cx, dy = py - cy, L = raiz(dx * dx + dy * dy);
+  if (dx * mx + dy * my >= ch * L) return fabsf(L - R);
+  const float ax = dx - e0x * R, ay = dy - e0y * R, bx = dx - e1x * R, by = dy - e1y * R;   // fuera: la punta más cercana
+  return raiz(fminf(ax * ax + ay * ay, bx * bx + by * by));
 }
 // píldora: lados rectos y las puntas redondas (parada o acostada)
 static float dPildora(float px, float py, float x, float y, float hw, float hh) { return dCaja(px, py, x, y, hw, hh, fminf(hw, hh)); }

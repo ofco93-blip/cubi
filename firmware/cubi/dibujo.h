@@ -75,9 +75,10 @@ inline float dCirculo(float px, float py, float cx, float cy, float r) {
   return raiz(dx * dx + dy * dy) - r;
 }
 inline float dElipse(float px, float py, float cx, float cy, float rx, float ry) {
-  float x = (px - cx) / rx, y = (py - cy) / ry;
+  const float irx = 1.f / rx, iry = 1.f / ry;   // dos divisiones en vez de cuatro (el ESP32-S3 no divide por hardware)
+  float x = (px - cx) * irx, y = (py - cy) * iry;
   float k0 = raiz(x * x + y * y);
-  float x2 = x / rx, y2 = y / ry;
+  float x2 = x * irx, y2 = y * iry;
   float k1 = raiz(x2 * x2 + y2 * y2);
   if (k1 < 1e-6f) return -fminf(rx, ry);
   return k0 * (k0 - 1.f) / k1;
