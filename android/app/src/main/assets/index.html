@@ -166,6 +166,7 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
   <div class="pills">
     <button class="pill" id="conn"><span class="dot" id="dot"></span><span id="connTxt">Buscando a Gigi…</span></button>
     <span class="pill"><span class="dot" id="dotMapi"></span><span id="mapiPill">Mapi</span></span>
+    <button class="pill" id="carroPill" hidden>📍 <span id="carroPillTxt">Mi carro</span></button>
   </div>
 </div>
 
@@ -338,6 +339,7 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
       <input type="password" id="sinoPass" placeholder="Contraseña" autocomplete="off">
       <button class="btn main" id="sinoConectar">Conectar</button>
     </div>
+    <div class="in"><input type="text" id="carroNombre" placeholder="Nombre de tu carro (ej. el apodo que le tienes)" autocomplete="off" maxlength="24"></div>
     <div class="fila"><span>Avisarme si el carro arranca y no voy en él<small>Si Gigi o Mapi están conectados, vas en él</small></span><label class="sw"><input type="checkbox" id="sinoAviso"><i></i></label></div>
     <div class="fila" id="sinoSalirFila" hidden><span class="note">Solo se lee la ubicación: nunca se le cambia nada al rastreador. La cuenta queda solo en este celular.</span><button class="enlace" id="sinoSalir">Salir</button></div>
   </div>
@@ -684,6 +686,15 @@ $('sinoConectar').onclick = () => {
 $('sinoSalir').onclick = () => { A().sinoSalir(); $('sinoUser').value = ''; sinoVer(); toast('Rastreador desconectado'); };
 $('sinoAviso').onchange = e => A().sinoAviso(e.target.checked);
 $('sinoVer').onclick = () => A().abrirMiCarro();
+// el nombre del carro (queda solo en este celular) y la pastilla de arriba "📍 Ubicación de …"
+function carroPill() {
+  const si = A() && A().sinoConectado && A().sinoConectado(), n = A() && A().carroNombre ? A().carroNombre() : '';
+  $('carroPill').hidden = !si; $('carroPillTxt').textContent = n ? 'Ubicación de ' + n : 'Mi carro';
+  if (document.activeElement !== $('carroNombre')) $('carroNombre').value = n;
+}
+$('carroPill').onclick = () => A().abrirMiCarro();
+$('carroNombre').onchange = e => { if (A() && A().carroNombrePon) A().carroNombrePon(e.target.value.trim()); carroPill(); };
+setTimeout(carroPill, 600); setInterval(carroPill, 5000);
 $('miCarroIr').onclick = () => { if (A() && A().sinoConectado && A().sinoConectado()) A().abrirMiCarro(); else { toast('Primero conecta el rastreador en Conexiones'); } };
 setTimeout(sinoVer, 500);
 

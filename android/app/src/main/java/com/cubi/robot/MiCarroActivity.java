@@ -92,7 +92,8 @@ public class MiCarroActivity extends Activity {
         lh.setMargins(Math.round(10 * dp), 0, Math.round(10 * dp), Math.round(12 * dp));
         raiz.addView(hoja, lh);
 
-        hoja.addView(texto("Mi carro", 26, TINTA, true));
+        String nom = getSharedPreferences("cubi", 0).getString("carroNombre", "");
+        hoja.addView(texto(nom.isEmpty() ? "Mi carro" : nom, 26, TINTA, true));   // el nombre que se le puso en Conexiones
         aviso = texto(vista == null ? (CubiGoogle.llave(this).isEmpty() ? "Sin llave de Google no hay mapa: pon la tuya en Conexiones." : "Falta aceptar los términos de Google en Conexiones para ver el mapa.") : "", 13, GRIS, false);
         aviso.setVisibility(vista == null ? View.VISIBLE : View.GONE);
         hoja.addView(aviso);

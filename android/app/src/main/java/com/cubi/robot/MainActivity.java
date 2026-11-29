@@ -685,6 +685,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void sinoAviso(boolean si) { getSharedPreferences("cubi", 0).edit().putBoolean("sinoAviso", si).apply(); }
         @JavascriptInterface
+        public String carroNombre() { return getSharedPreferences("cubi", 0).getString("carroNombre", ""); }
+        @JavascriptInterface
+        public void carroNombrePon(String n) {
+            String v = n == null ? "" : n.replaceAll("[\\t\\n]", " ").trim(); if (v.length() > 24) v = v.substring(0, 24);
+            getSharedPreferences("cubi", 0).edit().putString("carroNombre", v).apply();
+            MiCarroWidget.pintar(MainActivity.this);
+        }
+        @JavascriptInterface
         public void abrirMiCarro() { startActivity(new Intent(MainActivity.this, MiCarroActivity.class)); }
 
         // los destinos favoritos de la pantalla del carro: renglones "nombre<tab>destino"
