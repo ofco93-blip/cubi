@@ -437,11 +437,11 @@ public class CubiCarro extends CarAppService {
             long ahora = System.currentTimeMillis();
             googleR.setEmpty();
             c.drawColor(0xff000000);
+            giroAbajo = -1;
             dibujarTodo(c, a, firme, s, vista, ojos, zelda, fondo, ahora);
-            // la carita de perfil: no mientras se navega (ahí arriba a la izquierda va la tarjeta del giro)
-            boolean navega = s != null && !s.navDir.isEmpty() && ahora - s.navCuando < 120000;
+            // la carita de perfil: siempre; si salió la tarjeta del giro (arriba a la izquierda), justo debajo de ella
             gataR.setEmpty(); menuR.setEmpty();
-            if (zelda && vista != 2 && !navega) botonGata(c, a, ahora);
+            if (zelda && vista != 2) botonGata(c, a, ahora);
             if (falla != null) texto(c, falla, a.left + 12, a.bottom - 10, 14, GRIS, false, Paint.Align.LEFT, a.width() - 24);
         }
         private void dibujarTodo(Canvas c, Rect a, Rect firme, CubiService s, int vista, int ojos, boolean zelda, int fondo, long ahora) {
@@ -782,7 +782,7 @@ public class CubiCarro extends CarAppService {
             String dist = llego ? "Llegaste" : metros(s.metrosGiro()), calle = llego ? "" : s.navCalle;
             float fx = x0 + 15 * u * k, fy = y0 + 3 * u + 14 * u * k;
             p.setStyle(Paint.Style.FILL); p.setColor(fundido ? 0x8005070c : 0xd905070c); gr.set(x0 + 3 * u, y0 + 3 * u, x0 + Math.min(w - 3 * u, 78 * u * k), y0 + 3 * u + 28 * u * k); c.drawRoundRect(gr, 4 * u, 4 * u, p);
-            giroDer = gr.right; giroCy = gr.centerY();   // la pila se acomoda al lado
+            giroDer = gr.right; giroCy = gr.centerY(); giroAbajo = gr.bottom; giroIzq = gr.left;   // la pila se acomoda al lado; la carita de perfil, debajo
             if (!llego) flecha(c, fx, fy, 9 * u * k, s.navDir, s.navForma);
             float tx = llego ? x0 + 8 * u * k : fx + 15 * u * k, tw = x0 + 76 * u * k - tx;
             if (dist.isEmpty()) { tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextSize(6.5f * u * k); float an = tp.measureText(calle); texto(c, calle, tx, fy + 2.5f * u * k, Math.max(4 * u * k, 6.5f * u * k * Math.min(1, tw / Math.max(1, an))), TINTA, true, Paint.Align.LEFT, tw); }   // indicación sin metros
@@ -1030,7 +1030,8 @@ public class CubiCarro extends CarAppService {
         private final RectF[] opR = {new RectF(), new RectF()};
         private final android.graphics.Bitmap[] caras = new android.graphics.Bitmap[2];
         private final Path chulo = new Path();
-        long menuGata;                                                // cuándo se abrió el menú (0: cerrado)
+        long menuGata;
+        private float giroAbajo = -1, giroIzq;                        // dónde quedó la tarjeta del giro en este cuadro (-1: no salió)                                                // cuándo se abrió el menú (0: cerrado)
         private void dibCara(Canvas c, int k, float cx, float cy, float r) {
             if (caras[k] == null && assets != null) try (java.io.InputStream in = assets.open("caras/" + GATAS[k] + ".png")) { caras[k] = android.graphics.BitmapFactory.decodeStream(in); } catch (Throwable e) { }
             p.setStyle(Paint.Style.FILL);
@@ -1039,6 +1040,7 @@ public class CubiCarro extends CarAppService {
         }
         private void botonGata(Canvas c, Rect a, long ahora) {
             float r = Math.max(18, a.height() * 0.04f), cx = a.left + r * 1.7f, cy = a.top + r * 1.7f;
+            if (giroAbajo > 0) { cx = giroIzq + r * 1.2f; cy = giroAbajo + r * 1.6f; }
             int sel = "charlotte".equals(gata) ? 1 : 0;
             gataR.set(cx - r, cy - r, cx + r, cy + r);
             p.setStyle(Paint.Style.FILL); p.setColor(0x99ffffff); c.drawCircle(cx, cy, r + Math.max(2, r * 0.1f), p);   // su aro blanco
