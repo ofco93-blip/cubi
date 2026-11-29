@@ -55,6 +55,10 @@ void paquete(uint8_t p) {
   dib::sinFondo();
 }
 uint8_t paqueteAhora() { return elPaquete; }
+// los efectos de toda la pantalla (lluvia, confeti, íconos de arriba) van con el tamaño y el centro de fábrica aunque
+// se dibujen adelante de la cara: si no, con la cara chica se encogían con ella y quedaban como un cuadro que pasea
+static float gZFondo = 1, gZyFondo = 250;
+struct ZoomFondo { float z, x, y; ZoomFondo() : z(dib::zoom), x(dib::zx), y(dib::zy) { dib::zoom = gZFondo; dib::zx = CX; dib::zy = gZyFondo; } ~ZoomFondo() { dib::zoom = z; dib::zx = x; dib::zy = y; } };
 static float elTamano = 1.2f;  // la cara más grande (con el acrílico encima se ve aún más): 1 = como antes
 void tamano(float z) { elTamano = lim(z, 0.5f, 1.5f); }   // desde 50 %: en la redonda al 100 % se veía muy grande
 static Base laBase = REPOSO;
@@ -468,6 +472,7 @@ static void copo(float x, float y, float r, float giro, float alfa) {
   }
 }
 static void pilita(float x, float y, float nivel, bool parpadea, float alfa) {
+  ZoomFondo zf;
   ConColor cc;
   Col borde{235, 240, 250}, rojo = TONOS[ROJO].b;
   figura(x - 52, y - 28, x + 60, y + 28, solido(borde, alfa), [=](float px, float py) {
@@ -479,6 +484,7 @@ static void pilita(float x, float y, float nivel, bool parpadea, float alfa) {
   }
 }
 static void confeti(float u, float alfa) {
+  ZoomFondo zf;
   for (int i = 0; i < 22; i++) {
     float p = fmodf(u * (0.35f + 0.2f * hash(i, 4)) + hash(i, 5), 1.f);
     float x = X0 + hash(i, 6) * (X1 - X0) + sinf(u * 3 + i) * 12, y = Y0 - 10 + p * (Y1 - Y0 + 20);
@@ -873,6 +879,7 @@ static void microLinea(float x, float y, float ang, float e, float alfa, float l
 }
 // teléfono: ícono verde redondo con el auricular blanco; tiembla mientras timbra y suelta ondas a los lados
 static void telefonoIcono(float x, float y, float R, float u, float alfa) {
+  ZoomFondo zf;
   ConColor cc;
   const Col verde{52, 199, 89};
   float lat = fmodf(u, 1.2f), timbre = lat < 0.6f ? 1 : 0, vib = timbre * sinf(u * 55) * 0.2f;
@@ -1339,6 +1346,7 @@ static float limpiaAng(float u) {               // ángulo desde la vertical: -1
   return -1.45f;
 }
 static void lluviaVidrio(float u) {
+  ZoomFondo zf;
   const float limpio = u < 3.4f ? -1.45f : u < 4.2f ? limpiaAng(u) : 1.45f, fin = tramo(u, 6.4f, 7.0f);
   float emp = 0.42f * tramo(u, 0.6f, 3.0f) * (1 - fin);   // empañado: gris claro donde no ha pasado el limpiaparabrisas
   if (emp > 0.01f && limpio < 1.44f) figura(X0, Y0, X1, Y1, solido(Col{150, 162, 178}, emp), [=](float px, float py) {
@@ -3071,7 +3079,7 @@ void cuadro(float t, float dt, const Entradas &e0) {
   const float zCara = zBase * elTamano, zFondo = zBase * fmaxf(1.f, elTamano);
   const float pasea = elTamano < 1 ? 1 : 0;
   const float zxCara = CX + pasea * 230 * sinf(t * 0.21f) * cosf(t * 0.07f), zyCara = zyBase + pasea * 150 * sinf(t * 0.16f + 1.3f);
-  dib::zoom = zFondo; dib::zx = CX; dib::zy = zyBase;   // de fábrica quedan un poco más chicas que la pantalla   // crece hacia arriba y a los lados; abajo casi no se corta
+  dib::zoom = gZFondo = zFondo; dib::zx = CX; dib::zy = gZyFondo = zyBase;   // de fábrica quedan un poco más chicas que la pantalla   // crece hacia arriba y a los lados; abajo casi no se corta
   // modo mapa (el celular va mandando la posición): la pantalla de navegación se queda fija; ni la música ni el
   // tiempo la quitan, solo otra reacción o que el celular deje de mandar
   if (esMaps(laReac) && t - mapaT < 8 && t - reacDesde - reacExtra > 2.5f) {
