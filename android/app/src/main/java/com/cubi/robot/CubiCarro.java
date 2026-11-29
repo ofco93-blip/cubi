@@ -584,9 +584,10 @@ public class CubiCarro extends CarAppService {
                 if (google) { String gf = CubiGoogle.falta(); if (!gf.isEmpty()) sub = gf; }   // con Google: lo que falta lo dice él
                 boolean dos = !sub.isEmpty(), hayDest = !s.destinoTexto().isEmpty();
                 java.util.List<String[]> rec = new java.util.ArrayList<>();
-                if (botones && !hayDest && avisoVia.isEmpty() && (s.resumen.isEmpty() || ahora - s.resumenCuando >= 45000))
+                if (botones && !hayDest && !nav && avisoVia.isEmpty() && (s.resumen.isEmpty() || ahora - s.resumenCuando >= 45000)) {   // en ruta, nunca
                     for (String[] o : Buscar.favoritosConPunto(s)) if (rec.size() < 2) rec.add(o);   // Casa, Trabajo y los favoritos, como en Google
                     for (String[] o : Buscar.recientes(s)) if (rec.size() < 3 && o[2].contains(",")) { boolean ya = false; for (String[] fv : rec) if (fv[2].equals(o[2]) || fv[0].equalsIgnoreCase(o[0])) ya = true; if (!ya) rec.add(o); }
+                }
                 if (!rec.isEmpty()) {
                     // sin destino: "Buscar" y debajo los dos últimos destinos con lo que se tarda (tocar uno arranca el viaje)
                     tiempos(s, rec);
@@ -972,7 +973,8 @@ public class CubiCarro extends CarAppService {
             float rx = clip.equals("senala") ? 80 : 360, bw = b.getWidth();
             // con el mapa de Google no hay repisa: va exactamente encima de la pastilla del clima (su borde de arriba)
             burbujaAlta = google && estilo == 2;
-            float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA : repisa;   // Zelda se para encima de la burbuja (la alta)
+            float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * 0.3f : repisa;   // + : las patas montadas sobre la pastilla (que tapen un poco no importa)   // Zelda se para encima de la burbuja (la alta)
+            if (conBarra && burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));   // con Google: la pastilla primero y ella encima, con las patas sobre ella
             float izq = (alReves ? x0 + (rx - 288) * scz : x0 + (1280 - rx - bw) * scz) + zDx;
             c.saveLayer(izq - 1, pisoZ - 648 * scz - 1, izq + bw * scz + 1, pisoZ, null);
             mz.setScale(alReves ? scz : -scz, scz); mz.postTranslate(alReves ? izq : izq + bw * scz, pisoZ - 648 * scz); c.concat(mz);
@@ -985,7 +987,7 @@ public class CubiCarro extends CarAppService {
                 if (anchoZ) letra(c, sv, libre + (x1 - libre) * 0.06f, y0 + vh * 0.2f, (x1 - libre) * 0.88f, vh * 0.62f);
                 else letra(c, sv, x0 + w * 0.04f, y0, w * 0.92f, vh * 0.26f);
             }
-            if (conBarra) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));
+            if (conBarra && !burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));
             c.restore();
         }
         // La letra, dentro de una caja (x, y, w, h): arriba el artista, chiquito y en mayúsculas espaciadas; el renglón que se
