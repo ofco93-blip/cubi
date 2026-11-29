@@ -422,7 +422,7 @@ static void orden(const String &linea) {
 // ---------------------------------------------------------------- Bluetooth
 QueueHandle_t colaBle; bool conectado = false; BLECharacteristic *tx;
 volatile bool pilaPedida = false;   // la app quiere saber la pila de Mapi
-volatile bool pilaLista = false, pilaCarga = false; volatile int pilaPct = -1;   // lo que leyó la tarea del táctil
+volatile bool pilaLista = false, mapiCarga = false; volatile int mapiPct = -1;   // lo que leyó la tarea del táctil
 struct Orden { char t[244]; };
 // Actualización por Bluetooth (como la de Cubi): "/ota/inicio?tam=&md5=", el archivo en pedazos por la característica
 // OTA (cada uno con confirmación, en orden) y "/ota/fin" (verifica y reinicia). Responde "ota|ok" o "ota|!por qué".
@@ -966,7 +966,7 @@ static void tactilTarea(void *) {
       uint8_t st0 = 0, st1 = 0, pc = 0, g = 0; bool ok = i2cR(0x34, 0x00, &st0, 1) && i2cR(0x34, 0x01, &st1, 1) && i2cR(0x34, 0xA4, &pc, 1);
       if (ok && i2cR(0x34, 0x18, &g, 1) && !(g & 0x08)) i2cW(0x34, 0x18, g | 0x08);   // el medidor de la pila, por si viene apagado
       xSemaphoreGive(i2cLlave);
-      pilaPct = ok && (st0 & 0x08) ? min((int)pc, 100) : -1; pilaCarga = ok && ((st1 >> 5) & 3) == 1;   // 0x00 bit 3: hay pila; 0x01 bits 5-6 = 01: cargando
+      mapiPct = ok && (st0 & 0x08) ? min((int)pc, 100) : -1; mapiCarga = ok && ((st1 >> 5) & 3) == 1;   // 0x00 bit 3: hay pila; 0x01 bits 5-6 = 01: cargando
       pilaLista = true;
     }
     if (!hayTactil) continue;
@@ -1056,7 +1056,7 @@ void loop() {
   // la pila de Mapi para la app: del AXP2101 de la placa (0x34), cada 30 s. "bat|-1" si no tiene batería puesta.
   if (pilaLista) {   // la leyó la tarea del táctil
     pilaLista = false;
-    char b[24]; snprintf(b, sizeof b, "bat|%d|%d", (int)pilaPct, pilaCarga ? 1 : 0);
+    char b[24]; snprintf(b, sizeof b, "bat|%d|%d", (int)mapiPct, mapiCarga ? 1 : 0);
     avisar(b);
   }
   Orden o; int n = 0;
