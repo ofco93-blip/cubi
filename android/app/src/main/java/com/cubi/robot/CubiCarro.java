@@ -570,7 +570,7 @@ public class CubiCarro extends CarAppService {
                 java.util.List<String[]> rec = new java.util.ArrayList<>();
                 if (botones && !hayDest && avisoVia.isEmpty() && (s.resumen.isEmpty() || ahora - s.resumenCuando >= 45000))
                     for (String[] o : Buscar.favoritosConPunto(s)) if (rec.size() < 2) rec.add(o);   // Casa, Trabajo y los favoritos, como en Google
-                    for (String[] o : Buscar.recientes(s)) if (rec.size() < 3 && o[2].contains(",")) { boolean ya = false; for (String[] f : rec) if (f[2].equals(o[2]) || f[0].equalsIgnoreCase(o[0])) ya = true; if (!ya) rec.add(o); }
+                    for (String[] o : Buscar.recientes(s)) if (rec.size() < 3 && o[2].contains(",")) { boolean ya = false; for (String[] fv : rec) if (fv[2].equals(o[2]) || fv[0].equalsIgnoreCase(o[0])) ya = true; if (!ya) rec.add(o); }
                 if (!rec.isEmpty()) {
                     // sin destino: "Buscar" y debajo los dos últimos destinos con lo que se tarda (tocar uno arranca el viaje)
                     tiempos(s, rec);
@@ -591,20 +591,20 @@ public class CubiCarro extends CarAppService {
                         recR[i].set(bx0, ry, bx1, ry + rh); recO[i] = o;
                         if (i > 0) { p.setColor(0x33ffffff); c.drawRect(bx0 + 6 * u, ry, bx1 - 6 * u, ry + Math.max(1, 0.25f * u), p); }
                         float kx = bx0 + 7 * u, ky = ry + rh / 2, kr = 2.8f * u;   // el dibujito: casita, maletín, estrella o el relojito de "reciente"
-                        String low = o[0].toLowerCase(Locale.ROOT); boolean fav = "fav".equals(o[3]);
-                        p.setColor(fav ? 0x554f8cff : 0x33ffffff); c.drawCircle(kx, ky, kr, p);
+                        String lowN = o[0].toLowerCase(Locale.ROOT); boolean esFav = "fav".equals(o[3]);
+                        p.setColor(esFav ? 0x554f8cff : 0x33ffffff); c.drawCircle(kx, ky, kr, p);
                         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(0.6f * u); p.setColor(0xffffffff); p.setStrokeJoin(Paint.Join.ROUND);
-                        if (fav && (low.contains("casa") || low.contains("hogar"))) {
-                            android.graphics.Path h = new android.graphics.Path(); float a = kr * 0.55f;
-                            h.moveTo(kx - a, ky - a * 0.05f); h.lineTo(kx, ky - a * 0.85f); h.lineTo(kx + a, ky - a * 0.05f);
-                            h.moveTo(kx - a * 0.7f, ky - a * 0.25f); h.lineTo(kx - a * 0.7f, ky + a * 0.75f); h.lineTo(kx + a * 0.7f, ky + a * 0.75f); h.lineTo(kx + a * 0.7f, ky - a * 0.25f);
-                            c.drawPath(h, p);
-                        } else if (fav && (low.contains("trabajo") || low.contains("oficina"))) {
-                            float a = kr * 0.55f; c.drawRect(kx - a, ky - a * 0.45f, kx + a, ky + a * 0.65f, p); c.drawRect(kx - a * 0.35f, ky - a * 0.8f, kx + a * 0.35f, ky - a * 0.45f, p);
-                        } else if (fav) {
-                            android.graphics.Path st = new android.graphics.Path(); float a = kr * 0.62f;
-                            for (int k = 0; k < 10; k++) { double an = -Math.PI / 2 + k * Math.PI / 5; float rr2 = k % 2 == 0 ? a : a * 0.45f; float px = kx + (float) Math.cos(an) * rr2, py = ky + (float) Math.sin(an) * rr2; if (k == 0) st.moveTo(px, py); else st.lineTo(px, py); }
-                            st.close(); c.drawPath(st, p);
+                        if (esFav && (lowN.contains("casa") || lowN.contains("hogar"))) {
+                            android.graphics.Path casaP = new android.graphics.Path(); float ka = kr * 0.55f;
+                            casaP.moveTo(kx - ka, ky - ka * 0.05f); casaP.lineTo(kx, ky - ka * 0.85f); casaP.lineTo(kx + ka, ky - ka * 0.05f);
+                            casaP.moveTo(kx - ka * 0.7f, ky - ka * 0.25f); casaP.lineTo(kx - ka * 0.7f, ky + ka * 0.75f); casaP.lineTo(kx + ka * 0.7f, ky + ka * 0.75f); casaP.lineTo(kx + ka * 0.7f, ky - ka * 0.25f);
+                            c.drawPath(casaP, p);
+                        } else if (esFav && (lowN.contains("trabajo") || lowN.contains("oficina"))) {
+                            float ka = kr * 0.55f; c.drawRect(kx - ka, ky - ka * 0.45f, kx + ka, ky + ka * 0.65f, p); c.drawRect(kx - ka * 0.35f, ky - ka * 0.8f, kx + ka * 0.35f, ky - ka * 0.45f, p);
+                        } else if (esFav) {
+                            android.graphics.Path estrella = new android.graphics.Path(); float ka = kr * 0.62f;
+                            for (int kk = 0; kk < 10; kk++) { double an = -Math.PI / 2 + kk * Math.PI / 5; float rr2 = kk % 2 == 0 ? ka : ka * 0.45f; float sx2 = kx + (float) Math.cos(an) * rr2, sy2 = ky + (float) Math.sin(an) * rr2; if (kk == 0) estrella.moveTo(sx2, sy2); else estrella.lineTo(sx2, sy2); }
+                            estrella.close(); c.drawPath(estrella, p);
                         } else {
                             c.drawCircle(kx, ky, kr * 0.58f, p);
                             c.drawLine(kx, ky, kx, ky - kr * 0.36f, p); c.drawLine(kx, ky, kx + kr * 0.3f, ky + kr * 0.12f, p);
