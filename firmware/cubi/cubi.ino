@@ -920,7 +920,9 @@ void pintar(uint32_t now) {
   }
   bool libreR = caras::reaccionActual() == caras::NINGUNA;
   if (b == caras::REPOSO && libreR && now > proxGesto) {  // en reposo, de vez en cuando un guiño o cara de curiosa
-    reac(random(2) ? caras::GUINO : caras::CURIOSA); proxGesto = now + random(25000, 50000);
+    // en reposo también pica algo: papas, crispetas, un juguito o la consolita (estaban hechas y no salían nunca)
+    static const caras::Reac GESTOS[] = { caras::GUINO, caras::CURIOSA, caras::PAPAS, caras::CRISPETAS, caras::BEBIDA, caras::CONSOLA };
+    reac(GESTOS[random(6)]); proxGesto = now + random(25000, 50000);
   }
   if (modo == RING && libreR) caras::reaccion(caras::LLAMADA);
 
