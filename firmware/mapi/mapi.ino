@@ -317,7 +317,12 @@ static bool i2cR(uint8_t a, uint8_t r, uint8_t *b, uint8_t n) {
   for (int i = 0; i < n; i++) b[i] = Wire.read();
   return true;
 }
-static bool imuLeer(V &acc, V &gir) {
+// El loop no toca el I2C (como en Gigi): si el bus se cuelga ~1 s con el loop adentro, el mapa se congela. El sensor
+// se lee en la tarea del táctil (imuBus) y el loop usa la última muestra (imuLeer).
+static V imuA, imuG; static volatile bool imuHay = false;
+static bool imuBus(V &acc, V &gir);
+static bool imuLeer(V &acc, V &gir) { if (!imuHay) return false; acc = imuA; gir = imuG; return true; }
+static bool imuBus(V &acc, V &gir) {
   uint8_t b[12]; if (!imuAddr) return false;
   if (i2cLlave && !xSemaphoreTake(i2cLlave, pdMS_TO_TICKS(20))) return false;
   const bool ok = i2cR(imuAddr, 0x35, b, 12);
@@ -417,6 +422,7 @@ static void orden(const String &linea) {
 // ---------------------------------------------------------------- Bluetooth
 QueueHandle_t colaBle; bool conectado = false; BLECharacteristic *tx;
 volatile bool pilaPedida = false;   // la app quiere saber la pila de Mapi
+volatile bool pilaLista = false, pilaCarga = false; volatile int pilaPct = -1;   // lo que leyó la tarea del táctil
 struct Orden { char t[244]; };
 // Actualización por Bluetooth (como la de Cubi): "/ota/inicio?tam=&md5=", el archivo en pedazos por la característica
 // OTA (cada uno con confirmación, en orden) y "/ota/fin" (verifica y reinicia). Responde "ota|ok" o "ota|!por qué".
@@ -951,8 +957,19 @@ static void tocar(float x, float y) {   // ponytail: Mapi solo muestra la músic
 }
 static void tactilTarea(void *) {
   uint32_t inicio = 0, ultimoLog = 0;
+  uint32_t tPilaT = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(10));
+    { V a, g; if (imuBus(a, g)) { imuA = a; imuG = g; imuHay = true; } }   // el sensor de giro, para el loop
+    if (conectado && !otaTotal && (pilaPedida || millis() - tPilaT > 30000) && xSemaphoreTake(i2cLlave, pdMS_TO_TICKS(30))) {
+      pilaPedida = false; tPilaT = millis();   // la pila (AXP2101, 0x34): el loop la manda a la app
+      uint8_t st0 = 0, st1 = 0, pc = 0, g = 0; bool ok = i2cR(0x34, 0x00, &st0, 1) && i2cR(0x34, 0x01, &st1, 1) && i2cR(0x34, 0xA4, &pc, 1);
+      if (ok && i2cR(0x34, 0x18, &g, 1) && !(g & 0x08)) i2cW(0x34, 0x18, g | 0x08);   // el medidor de la pila, por si viene apagado
+      xSemaphoreGive(i2cLlave);
+      pilaPct = ok && (st0 & 0x08) ? min((int)pc, 100) : -1; pilaCarga = ok && ((st1 >> 5) & 3) == 1;   // 0x00 bit 3: hay pila; 0x01 bits 5-6 = 01: cargando
+      pilaLista = true;
+    }
+    if (!hayTactil) continue;
     int16_t xs[2] = {0, 0}, ys[2] = {0, 0}; uint8_t np = 0;
     float px = 0, py = 0;
     if (placa18) {   // la cuadrada: el punto viene en el panel de 368 x 448; se pasa a la imagen de 466
@@ -1025,7 +1042,7 @@ void setup() {
   if (placa18) hayTactil = tp18 != 0;
   else { tactil.setPins(40, 11); hayTactil = tactil.begin(Wire, 0x5A); }
   i2cLlave = xSemaphoreCreateMutex();
-  if (hayTactil) xTaskCreatePinnedToCore(tactilTarea, "tactil", 4096, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(tactilTarea, "tactil", 4096, nullptr, 1, nullptr, 0);   // siempre: también lee el giro y la pila
   Serial.println(hayTactil ? "Mapi: táctil listo" : "Mapi: sin táctil");
   bleInit();
   Serial.println("Mapi v" VERSION_MAPI " lista");
@@ -1037,13 +1054,9 @@ void loop() {
   imuCuadro(dtCuadro);
   if (reinicioEn && (int32_t)(ahora - reinicioEn) > 0) ESP.restart();   // actualizado: arranca con la versión nueva
   // la pila de Mapi para la app: del AXP2101 de la placa (0x34), cada 30 s. "bat|-1" si no tiene batería puesta.
-  static uint32_t tPila = 0;
-  if (conectado && !otaTotal && (pilaPedida || ahora - tPila > 30000) && xSemaphoreTake(i2cLlave, pdMS_TO_TICKS(30))) {
-    pilaPedida = false; tPila = ahora;
-    uint8_t st0 = 0, st1 = 0, pc = 0, g = 0; bool ok = i2cR(0x34, 0x00, &st0, 1) && i2cR(0x34, 0x01, &st1, 1) && i2cR(0x34, 0xA4, &pc, 1);
-    if (ok && i2cR(0x34, 0x18, &g, 1) && !(g & 0x08)) i2cW(0x34, 0x18, g | 0x08);   // el medidor de la pila, por si viene apagado
-    xSemaphoreGive(i2cLlave);
-    char b[24]; snprintf(b, sizeof b, "bat|%d|%d", ok && (st0 & 0x08) ? min((int)pc, 100) : -1, ok && ((st1 >> 5) & 3) == 1 ? 1 : 0);   // 0x00 bit 3: hay pila; 0x01 bits 5-6 = 01: cargando
+  if (pilaLista) {   // la leyó la tarea del táctil
+    pilaLista = false;
+    char b[24]; snprintf(b, sizeof b, "bat|%d|%d", (int)pilaPct, pilaCarga ? 1 : 0);
     avisar(b);
   }
   Orden o; int n = 0;
