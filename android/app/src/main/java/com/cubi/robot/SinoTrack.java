@@ -141,7 +141,7 @@ final class SinoTrack {
 
     // ---------- la última posición del carro ----------
     static final class Posicion {
-        String equipo = "", detalle = ""; long tiempo;   // detalle: los estados crudos del rastreador (sin coordenadas), solo para mirar double lat = Double.NaN, lon = Double.NaN; int rumbo, vel; long parque, estado = -1;
+        String equipo = "", detalle = ""; long tiempo; double lat = Double.NaN, lon = Double.NaN; int rumbo, vel; long parque, estado = -1;   // detalle: los estados crudos del rastreador (sin coordenadas), solo para mirar
         boolean andando() { return vel > 3; }
         // el motor prendido: el bit 128 de nCarState, como lo lee la página de SinoTrack (isEngineOpen). -1 = no se sabe.
         int prendido() { return estado < 0 ? -1 : (estado & 128) != 0 ? 1 : 0; }
