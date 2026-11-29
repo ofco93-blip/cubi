@@ -277,6 +277,7 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
 
 <!-- ================= MASCOTA AUTO: Zelda en la pantalla del carro ================= -->
 <section id="tab-auto" hidden>
+  <button class="btn main" id="miCarroIr" style="margin:6px 0 4px">🚗 ¿Dónde está mi carro?</button>
   <div class="card"><div class="hero">
     <div class="carro"><i></i><u></u><b></b></div>
     <p class="note" style="text-align:center">Lo que sale al abrir Mascota Auto en la pantalla del carro. Lo que cambies aquí se ve allá al instante.</p>
@@ -677,6 +678,7 @@ $('sinoConectar').onclick = () => {
 $('sinoSalir').onclick = () => { A().sinoSalir(); $('sinoUser').value = ''; sinoVer(); toast('Rastreador desconectado'); };
 $('sinoAviso').onchange = e => A().sinoAviso(e.target.checked);
 $('sinoVer').onclick = () => A().abrirMiCarro();
+$('miCarroIr').onclick = () => { if (A() && A().sinoConectado && A().sinoConectado()) A().abrirMiCarro(); else { toast('Primero conecta el rastreador en Conexiones'); } };
 setTimeout(sinoVer, 500);
 
 // ---------- Ajustes: viaje y parqueo ----------

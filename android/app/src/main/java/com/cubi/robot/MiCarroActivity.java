@@ -119,6 +119,9 @@ public class MiCarroActivity extends Activity {
         bRecorrido = boton("Recorrido", false, v -> { verRecorrido = !verRecorrido; pintarDias(); cargarRecorrido(); });
         LinearLayout.LayoutParams lr = new LinearLayout.LayoutParams(-1, -2); lr.topMargin = Math.round(10 * dp);
         hoja.addView(bRecorrido, lr);
+        // ver el carro en la app de Google Maps (sirve aunque no haya llave para el mapa de aquí)
+        LinearLayout.LayoutParams lg = new LinearLayout.LayoutParams(-1, -2); lg.topMargin = Math.round(10 * dp);
+        hoja.addView(boton("🗺️ Ver en Google Maps", vista == null, v -> verEnMaps()), lg);
         LinearLayout fd = new LinearLayout(this);
         fd.setOrientation(LinearLayout.HORIZONTAL);
         fd.setPadding(0, Math.round(10 * dp), 0, 0);
@@ -302,6 +305,12 @@ public class MiCarroActivity extends Activity {
         return mejor;
     }
 
+    private void verEnMaps() {
+        if (pos == null) { decir("Todavía no sé dónde está el carro"); return; }
+        String ll = String.format(Locale.US, "%.6f,%.6f", pos.lat, pos.lon);
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:" + ll + "?q=" + ll + "(Mi carro)"))); }
+        catch (Exception e) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + ll))); } catch (Exception e2) { decir("No encontré Google Maps"); } }
+    }
     // Google Maps con la ruta hasta el carro: w caminando, d en carro
     private void navegar(String modo) {
         if (pos == null) { decir("Todavía no sé dónde está el carro"); return; }
