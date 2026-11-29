@@ -183,6 +183,8 @@ static float dPildora(float px, float py, float x, float y, float hw, float hh) 
 
 static void ojo(const Rostro &r, const Ojo &o, float lado) {
   if (o.alfa < 0.02f || o.w < 2 || o.h < 2) return;
+  // cantando, los ojos van sin el brillo de alrededor: era ~8 ms por cuadro y el baile se veía con lag (el usuario lo prefirió así)
+  const float hb = laBase == CANTA ? 0.f : 1.f;
   float top = fminf(o.tapa, 0.98f);
   if (top >= 0.97f) return;
   const float x = o.x, y = o.y, hw = o.w / 2, hh = o.h / 2, rad = fminf(o.w, o.h) * 0.46f;
@@ -191,7 +193,7 @@ static void ojo(const Rostro &r, const Ojo &o, float lado) {
   if (r.corazon > 0.5f) {
     float s = fminf(o.w, o.h) * 0.55f * (0.9f + 0.1f * r.corazon);
     auto cor = [=](float px, float py) { return dCorazon(px, py, x, y, s); };
-    figura(x - s * 1.3f, y - s * 1.3f, x + s * 1.3f, y + s * 1.1f, tonoP(r, y - s, y + s, 20, o.alfa), cor);
+    figura(x - s * 1.3f, y - s * 1.3f, x + s * 1.3f, y + s * 1.1f, tonoP(r, y - s, y + s, 20 * hb, o.alfa), cor);
     return;
   }
   {   // al entrecerrar se aplasta (no se corta) y todas las puntas quedan redondas
@@ -199,13 +201,13 @@ static void ojo(const Rostro &r, const Ojo &o, float lado) {
     const float yl = y2 - hh2 + fabsf(tn) * hw;
     if (fz > 0.5f) {   // feliz: un arco de trazo grueso, como el robot del tablero (no una píldora recortada)
       const float R = hw * 1.1f, cyA = y + hh * 0.35f, gr = elPaquete == TRAZO ? 4.2f : elPaquete == CARICATURA ? 8 : 6.5f;
-      figura(x - R - 9, cyA - R - 9, x + R + 9, cyA + 9, tonoP(r, cyA - R, cyA, 10, o.alfa),
+      figura(x - R - 9, cyA - R - 9, x + R + 9, cyA + 9, tonoP(r, cyA - R, cyA, 10 * hb, o.alfa),
              [=](float px, float py) { return dArco(px, py, x, cyA, R, -PI * 0.86f, -PI * 0.14f) - gr; });
       return;
     }
     if (elPaquete >= CARICATURA) {   // las caras nuevas: la misma mecánica (se aplasta al cerrar, cejas, media luna) con otra forma
       const int pq = elPaquete; const float gi = 0.16f * lado;
-      figura(x - hw - 5, y2 - hh2 - 5, x + hw + 5, y2 + hh2 + 5, tonoP(r, y2 - hh2, y2 + hh2, 12, o.alfa), [=](float px, float py) {
+      figura(x - hw - 5, y2 - hh2 - 5, x + hw + 5, y2 + hh2 + 5, tonoP(r, y2 - hh2, y2 + hh2, 12 * hb, o.alfa), [=](float px, float py) {
         float d;
         if (pq == CARICATURA)        // pan de molde: arriba bien redondo, abajo casi cuadrado
           d = fminf(dCaja(px, py, x, y2 - hh2 * 0.12f, hw, hh2 * 0.88f, fminf(hw, hh2 * 0.88f) * 0.84f), dCaja(px, py, x, y2 + hh2 * 0.3f, hw, hh2 * 0.7f, fminf(hw, hh2 * 0.7f) * 0.36f));
@@ -221,7 +223,7 @@ static void ojo(const Rostro &r, const Ojo &o, float lado) {
       return;
     }
     // con los colores de Lumi azul (como Copi), no en blanco
-    figura(x - hw, y2 - hh2, x + hw, y2 + hh2, tonoP(r, y2 - hh2, y2 + hh2, 14, o.alfa), [=](float px, float py) {
+    figura(x - hw, y2 - hh2, x + hw, y2 + hh2, tonoP(r, y2 - hh2, y2 + hh2, 14 * hb, o.alfa), [=](float px, float py) {
       float d = dPildora(px, py, x, y2, hw, hh2);
       if (o.incl != 0) d = smax(d, (yl + tn * (px - x) - py) * co, 10);
       if (fz > 0.01f) d = smax(d, -dElipse(px, py, x, cy2, crx, cry2), 8);
