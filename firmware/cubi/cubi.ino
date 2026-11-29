@@ -1482,8 +1482,7 @@ void serialDebug() {
       (unsigned long)tAnim, (unsigned long)tDib, (unsigned long)tFlush, (int)bleOn),
       Serial.printf("  envio %lu us (%lu px, max %lu)\n", (unsigned long)envioUs, (unsigned long)envioPx, (unsigned long)envioMax), Serial.printf("  borra %lu  cara %lu (detras %lu ojos %lu boca %lu delante %lu manos %lu brillos %lu)\n", (unsigned long)tBorra, (unsigned long)tCara,
         (unsigned long)caras::prof[0], (unsigned long)caras::prof[1], (unsigned long)caras::prof[2], (unsigned long)caras::prof[3], (unsigned long)caras::prof[4], (unsigned long)caras::prof[5]), envioMax = 0,
-      Serial.printf("  hueco max %lu ms | ble %lu ordenes, max %lu us (%s), %lu lentas | toque %lu energia %lu imu %lu us
-", (unsigned long)mxHueco,
+      Serial.printf("  hueco max %lu ms | ble %lu ordenes, max %lu us (%s), %lu lentas | toque %lu energia %lu imu %lu us\n", (unsigned long)mxHueco,
         (unsigned long)nBle, (unsigned long)mxBle, rutaLenta.c_str(), (unsigned long)nLento, (unsigned long)mxToque, (unsigned long)mxEnergia, (unsigned long)mxImu),
       mxHueco = mxBle = nBle = nLento = mxToque = mxEnergia = mxImu = 0;
   }
