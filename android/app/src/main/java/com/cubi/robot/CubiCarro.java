@@ -370,6 +370,7 @@ public class CubiCarro extends CarAppService {
                 Rect a = zona.isEmpty() ? new Rect(0, 0, ancho, alto) : zona;
                 lienzo.pila = prefs.getInt("carroPila", 0);
                 lienzo.zEsc = new float[]{1f, 0.8f, 0.62f}[prefs.getInt("carroZeldaTam", 0) % 3];
+                lienzo.gata = prefs.getBoolean("charlotte", false) ? "charlotte" : "zelda";   // cuál de las dos gatas (mismos clips, otra carpeta)
                 lienzo.dibujar(c, a, firme, CubiService.yo, prefs.getInt("carroVista", prefs.getBoolean("carroSola", false) ? 1 : 0), prefs.getInt("ojos", 0xffffff), prefs.getBoolean("carroZelda", true), prefs.getInt("carroFondo", -1));
             } catch (Throwable t) {
                 // un error al dibujar no puede tumbar la app: se apagan los clips (queda la Zelda dibujada) y el error
@@ -388,7 +389,7 @@ public class CubiCarro extends CarAppService {
 
         @NonNull @Override public Template onGetTemplate() {
             SharedPreferences p = getCarContext().getSharedPreferences("cubi", 0);
-            boolean zelda = p.getBoolean("carroZelda", true);
+            boolean zelda = p.getBoolean("carroZelda", true), charlotte = zelda && p.getBoolean("charlotte", false);
             int fondo = p.getInt("carroFondo", -1), vista = p.getInt("carroVista", p.getBoolean("carroSola", false) ? 1 : 0);
             ItemList.Builder lb = new ItemList.Builder();
             if (CubiGoogle.puede(getCarContext())) {                    // con llave de Google: cuál de los dos mapas sale
@@ -397,7 +398,8 @@ public class CubiCarro extends CarAppService {
             }
             ItemList lista = lb
                     .addItem(new Row.Builder().setTitle("Buscar destino").addText("Traza la ruta y la abre en Google Maps").setOnClickListener(() -> getScreenManager().push(new Buscar(getCarContext()))).build())
-                    .addItem(fila("Personaje en esta pantalla", zelda ? "Zelda" : "Gigi", () -> p.edit().putBoolean("carroZelda", !zelda).apply()))
+                    .addItem(fila("Personaje en esta pantalla", charlotte ? "Charlotte" : zelda ? "Zelda" : "Gigi",   // Zelda → Charlotte → Gigi
+                            () -> p.edit().putBoolean("carroZelda", !charlotte).putBoolean("charlotte", zelda && !charlotte).apply()))
                     .addItem(fila("Fondo de Zelda", FONDOS[fondo + 1], () -> p.edit().putInt("carroFondo", fondo >= 4 ? -1 : fondo + 1).apply()))
                     .addItem(fila("Tamaño de Zelda junto al mapa", TAMANOS[p.getInt("carroZeldaTam", 0) % 3], () -> p.edit().putInt("carroZeldaTam", (p.getInt("carroZeldaTam", 0) + 1) % 3).apply()))
                     .addItem(fila("Vista", VISTAS[vista], () -> p.edit().putInt("carroVista", (vista + 1) % 3).apply()))
@@ -796,18 +798,19 @@ public class CubiCarro extends CarAppService {
         private final Paint pm = new Paint(Paint.FILTER_BITMAP_FLAG);   // pinta la silueta como recorte: deja de la capa solo donde la silueta es blanca
         { pm.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)); pm.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 1,0,0,0,0})); }
         private String cuadroDe = "", clipDe = "";
-        private android.graphics.Bitmap cuadro(String clip, int i) {
-            String clave = clip + i;
+        String gata = "zelda";                                        // la carpeta de clips: zelda o charlotte
+        private android.graphics.Bitmap cuadro(String clip0, int i) {
+            String clip = gata + "/" + clip0, clave = clip + i;
             if (clave.equals(cuadroDe) && cuadroZ != null) return cuadroZ;
             // se decodifica siempre sobre el mismo bitmap: sin esto cada cuadro pedía 3,7 MB nuevos, 12 veces por segundo
             android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
             o.inMutable = true; o.inBitmap = clip.equals(clipDe) ? cuadroZ : null;   // otro clip puede ser de otro tamaño: bitmap nuevo
-            try (java.io.InputStream in = assets.open(String.format(Locale.US, "zelda/%s/%02d.jpg", clip, i + 1))) {
+            try (java.io.InputStream in = assets.open(String.format(Locale.US, "%s/%02d.jpg", clip, i + 1))) {
                 android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeStream(in, null, o);
                 if (b != null) { cuadroZ = b; cuadroDe = clave; }
                 // su silueta (blanco donde está ella), para poder dejar texto por detrás
                 o.inBitmap = clip.equals(clipDe) ? mascZ : null; clipDe = clip;
-                try (java.io.InputStream im = assets.open(String.format(Locale.US, "zelda/%s/m%02d.jpg", clip, i + 1))) { mascZ = android.graphics.BitmapFactory.decodeStream(im, null, o); } catch (Throwable e) { mascZ = null; }
+                try (java.io.InputStream im = assets.open(String.format(Locale.US, "%s/m%02d.jpg", clip, i + 1))) { mascZ = android.graphics.BitmapFactory.decodeStream(im, null, o); } catch (Throwable e) { mascZ = null; }
             } catch (Throwable e) {
                 cuadroZ = null; cuadroDe = ""; falla = String.valueOf(e);   // el siguiente intento pide un bitmap nuevo
                 return null;

@@ -46,7 +46,7 @@ public class MiCarroActivity extends Activity {
     private GoogleMap mapa;
     private Marker carro;
     private Polyline linea;
-    private TextView chip, lejos, hoyKm, aviso, bRecorrido;
+    private TextView chip, lejos, hoyKm, aviso, bRecorrido, crudo;
     private TextView[] dias;
     private SinoTrack.Posicion pos;
     private boolean verRecorrido, encuadrado, kmPedido;
@@ -103,6 +103,11 @@ public class MiCarroActivity extends Activity {
         fila.setPadding(0, Math.round(10 * dp), 0, 0);
         chip = pastilla("Buscando el carro…", 0x26ffffff, TINTA);
         fila.addView(chip);
+        // volver a preguntarle al rastreador ya mismo
+        TextView act = pastilla("🔄 Actualizar", 0x26ffffff, TINTA);
+        act.setOnClickListener(v -> { chip.setText("Preguntando al rastreador…"); refrescar(); });
+        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(-2, -2); la.leftMargin = Math.round(8 * dp);
+        fila.addView(act, la);
         hoja.addView(fila);
         lejos = texto("", 15, TINTA, false); lejos.setPadding(0, Math.round(10 * dp), 0, 0);
         hoja.addView(lejos);
@@ -137,6 +142,9 @@ public class MiCarroActivity extends Activity {
         }
         hoja.addView(fd);
         pintarDias();
+        // lo que dice el rastreador tal cual (estado del carro, alarmas): para ver qué cambia al prender y apagar
+        crudo = texto("", 11, GRIS, false); crudo.setPadding(0, Math.round(12 * dp), 0, 0); crudo.setTextIsSelectable(true);
+        hoja.addView(crudo);
 
         setContentView(raiz);
         pos = MiCarroWidget.guardada(this);      // lo último que se supo, mientras llega lo nuevo
@@ -222,6 +230,8 @@ public class MiCarroActivity extends Activity {
                 chip.setBackground(vidrio(0x33ff9f43, 999)); chip.setTextColor(NARANJA);
             }
         }
+        crudo.setText("Último reporte del rastreador: " + MiCarroWidget.hace(pos.tiempo * 1000) + " (" + MiCarroWidget.hora(pos.tiempo * 1000) + ")"
+                + (pos.detalle.isEmpty() ? "" : "\nEstados: " + pos.detalle + (pos.prendido() < 0 ? "" : "  · motor " + (pos.prendido() == 1 ? "prendido" : "apagado"))));
         Location yo = dondeEstoy();
         if (yo != null) {
             double m = CubiRadares.metros(yo.getLatitude(), yo.getLongitude(), pos.lat, pos.lon);
