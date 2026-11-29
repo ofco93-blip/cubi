@@ -76,6 +76,7 @@ uint8_t tpAddr = 0, imuAddr = 0;
 Preferences prefs;
 XPowersPMU pmu;
 bool pmuOk = false;
+volatile bool pmuLeido = false, pmuUsb = false, pmuPila = false, pmuCarga = false; volatile int pmuPct = -1; volatile uint16_t pmuMv = 0;   // lo último que leyó la tarea del I2C
 uint8_t pwrOn = 0, pwrOff = 0;  // por qué prendió / se apagó la última vez (diagnóstico)
 I2SClass i2s;
 es8311_handle_t es = nullptr;
@@ -981,7 +982,6 @@ struct MuestraImu { V a, w; uint32_t t; };
 QueueHandle_t colaImu = nullptr;
 // Todo lo que el loop necesita del I2C se lee aquí (sensor, táctil y pila): si el bus se cuelga, se cuelga esta tarea
 // y no la cara. Lo de la pila queda en estas variables para el loop.
-volatile bool pmuLeido = false, pmuUsb = false, pmuPila = false, pmuCarga = false; volatile int pmuPct = -1; volatile uint16_t pmuMv = 0;
 void tactilLeer(uint32_t now);
 void tareaImu(void *) {
   uint32_t tPmu = 0;
