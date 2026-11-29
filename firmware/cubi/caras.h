@@ -53,7 +53,7 @@ enum Paquete : uint8_t { CUBI_AZUL, MINIMALISTA, NOVA_S, KIRA_S, ATARDECER, OVAL
 extern const char *NOMBRE_PAQ[N_PAQ];
 void paquete(uint8_t p);
 uint8_t paqueteAhora();             // la cara que quedó puesta (una vieja cae en la minimalista)
-void tamano(float z);                   // qué tan grande se dibuja la cara (1 = como antes, hasta 1,5)
+void tamano(float z);                   // qué tan grande se dibuja la cara (1 = como antes; de 0,5 a 1,5)
 
 extern uint32_t prof[6];   // cuánto tardó cada parte del último cuadro (us): detrás, ojos, boca, delante
 void banco(uint16_t *lenta, uint16_t *rapida, uint32_t *t);   // prueba de velocidad del dibujo (la "b" del cable)

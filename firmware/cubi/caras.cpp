@@ -56,7 +56,7 @@ void paquete(uint8_t p) {
 }
 uint8_t paqueteAhora() { return elPaquete; }
 static float elTamano = 1.2f;  // la cara más grande (con el acrílico encima se ve aún más): 1 = como antes
-void tamano(float z) { elTamano = lim(z, 1.f, 1.5f); }
+void tamano(float z) { elTamano = lim(z, 0.5f, 1.5f); }   // desde 50 %: en la redonda al 100 % se veía muy grande
 static Base laBase = REPOSO;
 static Reac laReac = NINGUNA;
 static float reacDesde = -1, tAhora = 0, baseDesde = 0, curvaAhora = 0;

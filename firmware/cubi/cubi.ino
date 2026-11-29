@@ -1316,7 +1316,7 @@ String atender(const String &ruta, const Params &p, int &cod) {
     if (p.has("lab")) labios = p.get("lab") == "1";
     if (p.has("bm")) bocaMic = p.get("bm") == "1";
     if (p.has("ojos")) ponerColor(strtoul(p.get("ojos").c_str(), nullptr, 16) & 0xFFFFFF);
-    if (p.has("tam")) { tamCara = constrain(p.get("tam").toInt(), 100, 150); caras::tamano(tamCara / 100.f); dib::todo(); }
+    if (p.has("tam")) { tamCara = constrain(p.get("tam").toInt(), 50, 150); caras::tamano(tamCara / 100.f); dib::todo(); }
     if (p.has("mus")) musicaOn = p.get("mus") == "1";
     if (p.has("mc")) musicaCel = p.get("mc") == "1";
     if (p.has("fr")) umbralFreno = constrain(p.get("fr").toFloat(), 0.15f, 0.9f);
