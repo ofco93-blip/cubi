@@ -530,6 +530,7 @@ void evento(const String &t) {
 
 float lx = 0, ly = 0, vlx = 0, vly = 0, tlx = 0, tly = 0, bounce = 0, escala = 1, pulso = 0, eyeCy = H / 2, sqx = 1, sqy = 1;
 C3 fondoC = { 0, 0, 0 };  // color detrás de los ojos (para suavizar sus bordes)
+uint32_t peor[11];   // el cuadro más lento: total, borra, cara, espera al envío, px enviados, y las 6 partes de la cara
 uint32_t frameUs = 0, tAnim = 0, tDib = 0, tFlush = 0, tBorra = 0, tCara = 0;   // tFlush: lo que espera a que se mande el cuadro anterior
 float bocaObj = 0, anchoObj = 0.5f;   // a dónde va la boca; pintar() la suaviza con el tiempo real
 float bocaV = 0, anchoV = 0.5f, hablaV = 0, fondo = 0, giro = 0, tono = 0, emocion = 0;
@@ -1509,6 +1510,10 @@ void serialDebug() {
         (unsigned long)caras::prof[0], (unsigned long)caras::prof[1], (unsigned long)caras::prof[2], (unsigned long)caras::prof[3], (unsigned long)caras::prof[4], (unsigned long)caras::prof[5]), envioMax = 0,
       Serial.printf("  hueco max %lu ms | ble %lu ordenes, max %lu us (%s), %lu lentas | toque %lu energia %lu imu %lu us\n", (unsigned long)mxHueco,
         (unsigned long)nBle, (unsigned long)mxBle, rutaLenta.c_str(), (unsigned long)nLento, (unsigned long)mxToque, (unsigned long)mxEnergia, (unsigned long)mxImu),
+      Serial.printf("  peor %lu us: borra %lu cara %lu espera %lu px %lu | detras %lu ojos %lu boca %lu delante %lu manos %lu brillos %lu\n",
+        (unsigned long)peor[0], (unsigned long)peor[1], (unsigned long)peor[2], (unsigned long)peor[3], (unsigned long)peor[4], (unsigned long)peor[5],
+        (unsigned long)peor[6], (unsigned long)peor[7], (unsigned long)peor[8], (unsigned long)peor[9], (unsigned long)peor[10]),
+      memset(peor, 0, sizeof(peor)),
       mxHueco = mxBle = nBle = nLento = mxToque = mxEnergia = mxImu = 0;
   }
 }
@@ -1630,5 +1635,9 @@ void loop() {
     tAnim = micros() - t0;
     pintar(now); tDib = micros() - t0 - tAnim;  // dibuja y manda solo lo que cambió
     frameUs = micros() - t0;
+    if (frameUs > peor[0]) {   // el cuadro más lento desde el último "t": en qué se fue
+      peor[0] = frameUs; peor[1] = tBorra; peor[2] = tCara; peor[3] = tFlush; peor[4] = envioPx;
+      for (int i = 0; i < 6; i++) peor[5 + i] = caras::prof[i];
+    }
   }
 }
