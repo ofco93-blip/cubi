@@ -361,7 +361,7 @@ int pilaB = -1, pilaReal = -1, pilaWltp = -1; bool pilaCarga = false; float pila
 int climaG = -1000; char climaE[12] = "", climaLugar[28] = ""; bool climaNoche = false;
 int horaMin = -1; float horaT = 0;
 char calleAhora[40] = ""; int limV = -1; bool limX = false;
-float tamLetra = 1;   // el tamaño de los números de la franja (la cuadrada), desde la app
+float tamLetra = 1, anchoRuta = 1;   // anchoRuta: la línea de la ruta (y su tráfico), de 0,5 a 1, desde la app   // el tamaño de los números de la franja (la cuadrada), desde la app
 float zoomMapa = 1, tamFlecha = 1, giroPantalla = 0; bool estiloAbajo = false; int aroColor = 0; bool usarGiro = false;   // usarGiro: girar con su giroscopio (si no, con el rumbo que manda el celular). aro del giro: 0 verde, 1 naranja, 2 azul, 3 cian, 4 sin aro   // estilo: los datos a los lados (de fábrica) o abajo
 int altura = -10000, faltaT = -1;
 float pilaViaje = -1, pilaHoy = -1;   // km de este viaje y su consumo (kWh/100)
@@ -409,7 +409,7 @@ static void orden(const String &linea) {
     pilaCarga = valor(q, "c") == "1"; pilaKw = valor(q, "k").toFloat(); pilaHoras = tiene(q, "h") ? valor(q, "h").toFloat() : -1; pilaProm = valor(q, "p").toFloat();
   } else if (ruta == "/clima") { climaG = valor(q, "t").toInt(); strlcpy(climaE, valor(q, "e").c_str(), sizeof climaE); strlcpy(climaLugar, valor(q, "l").c_str(), sizeof climaLugar); climaNoche = valor(q, "n") == "1"; }
   else if (ruta == "/hora") { horaMin = valor(q, "m").toInt(); horaT = tAhora; }
-  else if (ruta == "/ajuste") { zoomMapa = lim(valor(q, "z").toFloat(), 0.5f, 2.5f); tamFlecha = lim(valor(q, "f").toFloat(), 0.6f, 2.5f); if (tiene(q, "l")) tamLetra = lim(valor(q, "l").toFloat(), 0.7f, 1.5f);
+  else if (ruta == "/ajuste") { zoomMapa = lim(valor(q, "z").toFloat(), 0.5f, 2.5f); tamFlecha = lim(valor(q, "f").toFloat(), 0.6f, 2.5f); if (tiene(q, "l")) tamLetra = lim(valor(q, "l").toFloat(), 0.7f, 1.5f); if (tiene(q, "rw")) anchoRuta = lim(valor(q, "rw").toFloat(), 0.5f, 1.f);
     giroPantalla = lim(valor(q, "g").toFloat(), -180, 180); estiloAbajo = valor(q, "e") == "1"; if (tiene(q, "a")) aroColor = valor(q, "a").toInt(); usarGiro = valor(q, "i") == "1"; }
   else if (ruta == "/alt") altura = tiene(q, "m") ? valor(q, "m").toInt() : -10000;
   else if (ruta == "/musica") {
@@ -551,7 +551,8 @@ static void mapa(float cyCarro) {
   }
   struct Pasada { uint8_t clase; Col col; float ancho; };   // ancho en metros
   // el tráfico va encima de la ruta, como en Google Maps: naranja lo lento, rojo lo trancado
-  const Pasada PAS[] = {{5, RIO, 6}, {0, CALLE, 8}, {1, AVENIDA, 13}, {2, RUTA_B, 19}, {2, RUTA, 12}, {6, Col{242, 153, 0}, 12}, {7, Col{232, 69, 60}, 12}};
+  const float ar = anchoRuta;   // la ruta más angosta si se escoge en la app (al 100 % era más ancha que las calles)
+  const Pasada PAS[] = {{5, RIO, 6}, {0, CALLE, 8}, {1, AVENIDA, 13}, {2, RUTA_B, 19 * ar}, {2, RUTA, 12 * ar}, {6, Col{242, 153, 0}, 12 * ar}, {7, Col{232, 69, 60}, 12 * ar}};
   for (const auto &ps : PAS) for (int v = 0; v < c.nv; v++) {
     if (c.clase[v] != ps.clase) continue;
     if (!rutaVisible && (ps.clase == 2 || ps.clase >= 6)) continue;
