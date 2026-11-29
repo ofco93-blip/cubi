@@ -372,6 +372,8 @@ public class CubiCarro extends CarAppService {
                 lienzo.zEsc = new float[]{1f, 0.8f, 0.62f}[prefs.getInt("carroZeldaTam", 0) % 3];
                 lienzo.gata = prefs.getBoolean("charlotte", false) ? "charlotte" : "zelda";   // cuál de las dos gatas (mismos clips, otra carpeta)
                 lienzo.dibujar(c, a, firme, CubiService.yo, prefs.getInt("carroVista", prefs.getBoolean("carroSola", false) ? 1 : 0), prefs.getInt("ojos", 0xffffff), prefs.getBoolean("carroZelda", true), prefs.getInt("carroFondo", -1));
+                final String f = lienzo.falla;   // lo que falló al leer los clips (sale en letra chiquita y aquí queda guardado)
+                if (f != null) CubiCarroDatos.cada(getCarContext(), "CLIP_FALLA", 60000, () -> f + " | assets=" + (lienzo.assets != null) + " gata=" + lienzo.gata);
             } catch (Throwable t) {
                 // un error al dibujar no puede tumbar la app: se apagan los clips (queda la Zelda dibujada) y el error
                 // sale en letra pequeña en la pantalla del carro, para poder verlo
@@ -813,10 +815,10 @@ public class CubiCarro extends CarAppService {
             o.inMutable = true; o.inBitmap = clip.equals(clipDe) ? cuadroZ : null;   // otro clip puede ser de otro tamaño: bitmap nuevo
             try (java.io.InputStream in = assets.open(String.format(Locale.US, "%s/%02d.jpg", clip, i + 1))) {
                 android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeStream(in, null, o);
-                if (b != null) { cuadroZ = b; cuadroDe = clave; }
+                if (b != null) { cuadroZ = b; cuadroDe = clave; falla = null; } else falla = "no se pudo leer " + clip + " " + (i + 1);   // antes fallaba callado
                 // su silueta (blanco donde está ella), para poder dejar texto por detrás
                 o.inBitmap = clip.equals(clipDe) ? mascZ : null; clipDe = clip;
-                try (java.io.InputStream im = assets.open(String.format(Locale.US, "%s/m%02d.jpg", clip, i + 1))) { mascZ = android.graphics.BitmapFactory.decodeStream(im, null, o); } catch (Throwable e) { mascZ = null; }
+                try (java.io.InputStream im = assets.open(String.format(Locale.US, "%s/m%02d.jpg", clip, i + 1))) { mascZ = android.graphics.BitmapFactory.decodeStream(im, null, o); } catch (Throwable e) { mascZ = null; falla = "silueta: " + e; }
             } catch (Throwable e) {
                 cuadroZ = null; cuadroDe = ""; falla = String.valueOf(e);   // el siguiente intento pide un bitmap nuevo
                 return null;
