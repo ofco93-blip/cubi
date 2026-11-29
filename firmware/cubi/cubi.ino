@@ -1576,13 +1576,19 @@ void loop() {
   // El movimiento se calcula en pasos fijos de 33 ms (las animaciones están afinadas para ese ritmo)
   // y se dibuja lo más seguido que dé la pantalla (~15 cuadros/s): así todo va a la velocidad correcta.
   // ponytail: dibujar + enviar tardan ~65 ms; más cuadros pedirían dibujar en la orientación nativa del panel.
-  static uint32_t tSim;
-  if (now - tSim >= 33) {
+  // Ritmo parejo: si el cuadro tarda más de ~30 ms (cantando: 34-44), unas veces caía 1 paso y otras 2 y el movimiento
+  // daba tirones (se veía peor aunque dibujara más rápido). Entonces dibuja cada 2 pasos (66 ms, siempre igual) y, cuando
+  // vuelve a ser liviano (reposo ~10 ms), cada paso. Con margen para no saltar de un modo al otro.
+  static uint32_t tSim, cada = 33;
+  static float fProm = 0;
+  if (now - tSim >= cada) {
     uint32_t t0 = micros();
     if (now - tSim > 200) tSim = now - 33;  // tras una pausa larga no intenta ponerse al día
     while (now - tSim >= 33) { tSim += 33; animar(tSim); }
     tAnim = micros() - t0;
     pintar(now); tDib = micros() - t0 - tAnim;  // dibuja y manda solo lo que cambió
     frameUs = micros() - t0;
+    fProm = fProm * 0.8f + frameUs * 0.2f;
+    if (fProm > 30000) cada = 66; else if (fProm < 22000) cada = 33;
   }
 }
