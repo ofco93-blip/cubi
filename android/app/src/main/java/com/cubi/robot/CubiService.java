@@ -2264,7 +2264,7 @@ public class CubiService extends Service {
                         .addUserMessage("Canción: \"" + titulo + "\" de " + artista + ". ¿De qué tipo de canción es? "
                                 + "En 'instrumento' responde exactamente uno: pop (pop, k-pop, r&b, baladas pop, cualquier canción "
                                 + "donde manda la voz), electronica (electrónica, house, EDM, dance), urbano (reggaetón, trap, hip hop), "
-                                + "rock (rock, metal, punk), acustica (folk, cantautor, country, acústico), tropical (salsa, cumbia, "
+                                + "rock (rock, metal, punk, rock alternativo, grunge, nu metal, rap rock: si suenan guitarras eléctricas distorsionadas es rock aunque tenga rap, como Linkin Park), acustica (folk, cantautor, country, acústico), tropical (salsa, cumbia, "
                                 + "merengue, bachata), acordeon (vallenato, norteño, cumbia de acordeón), ranchera (mariachi, ranchera, banda, corridos), balada (baladas románticas, boleros, despecho, canciones lentas y sentidas), jazz (jazz, blues, soul con vientos), piano (baladas de piano, "
                                 + "clásica), percusion (solo si la batería o los tambores son lo principal, como un solo de batería). "
                                 + "Si dudas, pop. En 'empiezaPiano' pon true solo si la canción arranca con un piano solo "
@@ -2274,7 +2274,7 @@ public class CubiService extends Service {
                 if (r == null || r.instrumento == null || !id.equals(cancionId)) return;
                 String g = r.instrumento.trim().toLowerCase(Locale.ROOT), elegido = "kpop";   // si no reconoce nada: micrófono
                 for (String[] par : INSTRUMENTOS) if (par[0].equals(g)) elegido = par[1];
-                if (g.contains("rock") || g.contains("metal") || g.contains("punk")) elegido = "rock";
+                if (g.contains("rock") || g.contains("metal") || g.contains("punk") || g.contains("grunge") || g.contains("alternativ")) elegido = "rock";
                 else if (g.contains("reggaet") || g.contains("urban") || g.contains("trap") || g.contains("hip") || g.contains("rap")) elegido = "urbano";
                 else if (g.contains("electr") || g.contains("house") || g.contains("dance") || g.contains("edm")) elegido = "dj";
                 else if (g.contains("vallenato") || g.contains("acorde") || g.contains("norte")) elegido = "acordeon";
