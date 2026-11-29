@@ -504,7 +504,7 @@ static void fondo() {   // el azul de la pantalla grande, más oscuro abajo: se 
   memcpy(fb, fondoFijo, FW * FH * 2);
 }
 static void mapa(float cyCarro) {
-  const float dtp = lim(tAhora - fijoT, 0, 1.6f), k = 0.25f;   // sigue andando con la velocidad que traía; se corrige suave
+  const float dtp = lim(tAhora - fijoT, 0, 1.6f), k = 0.5f;   // sigue andando con la velocidad que traía; se corrige suave (a 0,25 se atrasaba al acelerar)
   mpx += (fijoX + velX * dtp - mpx) * k; mpy += (fijoY + velY * dtp - mpy) * k;
   if (imuAddr && usarGiro) {   // el giro lo pone su giroscopio (al instante y suave); el rumbo del GPS solo corrige de a poco
     mrumbo += rumboVel * dtCuadro;

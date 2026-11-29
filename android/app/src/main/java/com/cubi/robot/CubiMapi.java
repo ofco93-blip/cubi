@@ -194,6 +194,13 @@ final class CubiMapi {
         mandar("/ota/inicio?tam=" + datos.length + (md5.isEmpty() ? "" : "&md5=" + md5));
     }
 
+    // la posición no hace fila detrás de las calles: va de primera y la nueva reemplaza a la que no alcanzó a salir
+    private Paq posPend;
+    private void mandarPos(String s) {
+        if (!listo) return;
+        synchronized (cola) { posPend = new Paq(false, s.getBytes(StandardCharsets.UTF_8)); }
+        siguiente();
+    }
     private void mandar(String s) {
         if (!listo) return;
         synchronized (cola) { if (cola.size() < 80) cola.add(new Paq(false, s.getBytes(StandardCharsets.UTF_8))); }
@@ -202,7 +209,8 @@ final class CubiMapi {
     private void siguiente() {
         synchronized (cola) {
             if (!listo || ocupado || (cola.isEmpty() && colaImg.isEmpty()) || gatt == null || rx == null) return;
-            Paq p = !cola.isEmpty() ? cola.poll() : colaImg.poll();
+            Paq p = posPend != null ? posPend : !cola.isEmpty() ? cola.poll() : colaImg.poll();
+            if (p == posPend) posPend = null;
             BluetoothGattCharacteristic c = p.canal == 1 ? otaC : p.canal == 2 ? imgC : rx;
             if (c == null) { siguienteLuego(); return; }
             c.setValue(p.d); c.setWriteType(p.canal == 2 ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);   // con confirmación (la carátula sin: va mucho más rápido)
@@ -281,8 +289,11 @@ final class CubiMapi {
             long ahora = System.currentTimeMillis();
             // sin posición del GPS (adentro de la casa, o el GPS apagado): el mapa sale con la última ubicación conocida
             if ((!sv.mapaListo || ahora - sv.mapaCuando > 10000) && ahora - yaSinGps > 10000) { yaSinGps = ahora; sv.mapaSinGps(); }
-            if (sv.mapaListo && ahora - sv.mapaCuando < 15000)
-                mandar(String.format(Locale.US, "/mapa?x=%d&y=%d&r=%d", Math.round(sv.mapaDx), Math.round(sv.mapaDy), Math.round(rumboAhora())));
+            if (sv.mapaListo && ahora - sv.mapaCuando < 15000) {   // adelantada lo que lleva de viejo el GPS (hasta 1,5 s)
+                double dt = Math.min(1.5, (ahora - sv.mapaCuando) / 1000.0), ra = Math.toRadians(sv.mapaRumbo);
+                double x = sv.mapaDx + Math.sin(ra) * sv.mapaVel * dt, y = sv.mapaDy + Math.cos(ra) * sv.mapaVel * dt;
+                mandarPos(String.format(Locale.US, "/mapa?x=%d&y=%d&r=%d", Math.round(x), Math.round(y), Math.round(rumboAhora())));
+            }
             if (ahora - yaHora > 30000) {
                 yaHora = ahora; java.util.Calendar c = java.util.Calendar.getInstance();
                 mandar("/hora?m=" + (c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)));

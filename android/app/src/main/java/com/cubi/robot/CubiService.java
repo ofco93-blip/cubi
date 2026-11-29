@@ -529,6 +529,7 @@ public class CubiService extends Service {
     private volatile double mapaLat0, mapaLon0;
     volatile boolean mapaListo; private volatile boolean mapaCargando, mapaForzar;   // mapaListo: también lo mira Mapi
     private long mapaPedido;
+    private volatile double mapaPidioLat = Double.NaN, mapaPidioLon;   // dónde iba el carro al pedir el último cuadro
     volatile float mapaRumbo;
     volatile double mapaDx, mapaDy;                 // dónde va el carro respecto al centro del mapa bajado (m)
     // La pantalla del carro también usa el mapa: mientras esté a la vista (avisa en cada cuadro) se bajan las calles aunque
@@ -1065,9 +1066,15 @@ public class CubiService extends Service {
             if (viajeAntes != null && l.hasSpeed() && l.getSpeed() > 1) viajeM += l.distanceTo(viajeAntes);
             viajeAntes = l;
         }
-        if ((navMapa() || CubiMapi.listo()) && (!mapaListo || lejos > 130 || mapaForzar) && !mapaCargando && (ahora - mapaPedido > 8000 || mapaForzar)) {
-            mapaPedido = ahora; mapaCargando = true; mapaForzar = false;
-            new Thread(() -> bajarCalles(lat, lon)).start();
+        // El cuadro de calles (±375 m) se pide adelantado según la velocidad (hasta 220 m hacia donde va: así queda ~595 m de
+        // ruta por delante) y otra vez al andar 200 m desde donde se pidió (antes iba centrado en el carro y medio cuadro
+        // quedaba atrás, por eso la ruta se acababa al rato).
+        double andado = Double.isNaN(mapaPidioLat) ? 1e9 : Math.hypot((lat - mapaPidioLat) * 111320, (lon - mapaPidioLon) * 111320 * Math.cos(Math.toRadians(lat)));
+        if ((navMapa() || CubiMapi.listo()) && (!mapaListo || andado > 200 || lejos > 300 || mapaForzar) && !mapaCargando && (ahora - mapaPedido > 5000 || mapaForzar)) {
+            mapaPedido = ahora; mapaCargando = true; mapaForzar = false; mapaPidioLat = lat; mapaPidioLon = lon;
+            double ade = Math.min(220, (l.hasSpeed() ? l.getSpeed() : 0) * 12), ra = Math.toRadians(mapaRumbo);
+            final double clat = lat + Math.cos(ra) * ade / 111320, clon = lon + Math.sin(ra) * ade / (111320 * Math.cos(Math.toRadians(lat)));
+            new Thread(() -> bajarCalles(clat, clon)).start();
         }
         // la posición solo se manda con una ruta andando en Maps o Waze: mientras llegue, Cubi deja el mapa fijo
         if (navMapa() && mapaListo && lejos < 375 && ahora - navCuando < 120000)
@@ -1076,22 +1083,35 @@ public class CubiService extends Service {
     }
 
     // corta una línea en los tramos que caen dentro del cuadro de 375 m y los escribe como los entiende Cubi (de a 3 m)
+    // Cada tramo se recorta justo en el borde del cuadro (Liang-Barsky): antes se botaba el pedazo que se salía y la ruta
+    // terminaba en el último punto de adentro, a veces 200 m antes del borde (la revisión de Gemini lo vio).
     private static void tramos(double[] la, double[] lo, double lat, double lon, String clase, java.util.ArrayList<String> sale) {
-        double kx = 111320 * Math.cos(Math.toRadians(lat));
-        StringBuilder sb = new StringBuilder(); int n = 0, ax = -1, ay = -1;
-        for (int i = 0; i <= la.length; i++) {
-            boolean fuera = i == la.length;
-            int qx = 0, qy = 0;
-            if (!fuera) {
-                double dx = (lo[i] - lon) * kx, dy = (la[i] - lat) * 111320;
-                fuera = Math.abs(dx) > 375 || Math.abs(dy) > 375;
-                qx = 128 + (int) Math.round(dx / 3); qy = 128 + (int) Math.round(dy / 3);   // 128 = el centro
+        final double B = 375, kx = 111320 * Math.cos(Math.toRadians(lat));
+        StringBuilder sb = new StringBuilder(); int[] n = {0}, ult = {-1, -1};
+        java.util.function.BiConsumer<Double, Double> pon = (dx, dy) -> {
+            int qx = 128 + (int) Math.round(dx / 3), qy = 128 + (int) Math.round(dy / 3);   // 128 = el centro
+            if (qx != ult[0] || qy != ult[1]) { sb.append(String.format("%02x%02x", qx, qy)); n[0]++; ult[0] = qx; ult[1] = qy; }
+        };
+        Runnable cerrar = () -> { if (n[0] >= 2) sale.add(clase + sb); sb.setLength(0); n[0] = 0; ult[0] = ult[1] = -1; };
+        double px = 0, py = 0;
+        for (int i = 0; i < la.length; i++) {
+            double cx = (lo[i] - lon) * kx, cy = (la[i] - lat) * 111320;
+            if (i == 0) { if (Math.abs(cx) <= B && Math.abs(cy) <= B) pon.accept(cx, cy); px = cx; py = cy; continue; }
+            double t0 = 0, t1 = 1, ddx = cx - px, ddy = cy - py; boolean ok = true;
+            double[] pp = {-ddx, ddx, -ddy, ddy}, qq = {px + B, B - px, py + B, B - py};
+            for (int k = 0; k < 4 && ok; k++) {
+                if (pp[k] == 0) { if (qq[k] < 0) ok = false; }
+                else { double r = qq[k] / pp[k]; if (pp[k] < 0) { if (r > t1) ok = false; else if (r > t0) t0 = r; } else { if (r < t0) ok = false; else if (r < t1) t1 = r; } }
             }
-            if (fuera) {   // se salió del cuadro (o se acabó): lo que iba es un tramo
-                if (n >= 2) sale.add(clase + sb);
-                sb = new StringBuilder(); n = 0; ax = ay = -1;
-            } else if (qx != ax || qy != ay) { sb.append(String.format("%02x%02x", qx, qy)); n++; ax = qx; ay = qy; }
+            if (ok) {
+                if (t0 > 0) { cerrar.run(); pon.accept(px + ddx * t0, py + ddy * t0); }   // entra al cuadro: tramo nuevo desde el borde
+                else if (n[0] == 0) pon.accept(px, py);
+                pon.accept(px + ddx * t1, py + ddy * t1);
+                if (t1 < 1) cerrar.run();                                                  // sale por el borde: hasta ahí llega
+            } else cerrar.run();
+            px = cx; py = cy;
         }
+        cerrar.run();
     }
 
     // Embalses, lagunas y ríos anchos: en OpenStreetMap son figuras grandes hechas de muchos pedazos. Se bajan aparte y
@@ -1237,15 +1257,17 @@ public class CubiService extends Service {
                 if (parte.length() > 0) mensajes.add(parte.toString());
                 if (lista == todas) deVias = mensajes.size();
             }
+            String cierre = todas.get(0).length() > 197 ? todas.get(0).substring(0, 197) : todas.get(0);
+            // primero Mapi y el mapa del carro (al instante); el robot después, de a poquito. Antes Mapi esperaba ~8 s.
+            mapaLat0 = lat; mapaLon0 = lon; mapaListo = true; mapaZonas = extra; mapaTramos = todas;
+            if (!Double.isNaN(posLat)) { mapaDy = (posLat - lat) * 111320; mapaDx = (posLon - lon) * 111320 * Math.cos(Math.toRadians(lat)); } else mapaDx = mapaDy = 0;
+            CubiMapi.mapa(mensajes, deVias, cierre);         // las mismas calles para Mapi
             boolean alRobot = navMapa();                  // el robot solo recibe el mapa si está en ese modo; la pantalla del carro lo usa siempre
             for (int i = 0; alRobot && i < mensajes.size(); i++) {   // de a poquito: Cubi atiende una orden por cuadro
                 enviar("asis|/mapa?" + (i < deVias ? "w=" : "g=") + mensajes.get(i) + (i == 0 ? "&n=1" : ""));
                 Thread.sleep(160);
             }
             // el cierre va en un mensaje de vías (repite un tramo corto) para que también lo entienda el Cubi viejo
-            String cierre = todas.get(0).length() > 197 ? todas.get(0).substring(0, 197) : todas.get(0);
-            mapaLat0 = lat; mapaLon0 = lon; mapaListo = true; mapaDx = mapaDy = 0; mapaZonas = extra; mapaTramos = todas;
-            CubiMapi.mapa(mensajes, deVias, cierre);         // las mismas calles para Mapi
             if (alRobot) enviar("asis|/mapa?w=" + cierre + "&f=1");
             mapaEstado = "Mini mapa: " + todas.size() + " tramos de calle" + (ruta.isEmpty() ? "" : ", con la ruta") + (extra.isEmpty() ? "" : ", " + extra.size() + " de agua y parques") + (guardado ? " (del mapa guardado)." : ".");
         } catch (Exception e) {
