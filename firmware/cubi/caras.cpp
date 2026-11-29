@@ -3063,7 +3063,15 @@ void cuadro(float t, float dt, const Entradas &e0) {
   // las caras nuevas van más contenidas: con el tamaño de fábrica nada se sale de la pantalla
   const bool nueva = elPaquete >= CARICATURA;
   // en la redonda no se agranda más: con 1,18 cada cuadro de la música tardaba 80 ms en vez de 60 (el tamaño lo escoge la app)
-  dib::zoom = nueva ? elTamano * 0.75f : elTamano; dib::zx = CX; dib::zy = nueva ? 176 : 250;   // de fábrica quedan un poco más chicas que la pantalla   // crece hacia arriba y a los lados; abajo casi no se corta
+  // El tamaño de la app es el de la cara (ojos, boca y lo que lleva pegado: papas, pitillo, manos). Lo de atrás (luces,
+  // lluvia, confeti, notitas) queda al menos del tamaño de fábrica, para que llene la pantalla aunque la cara sea chica.
+  // Y con la cara chica (menos de 100 %) pasea despacio por la pantalla: se corre el centro del zoom, y la cara se mueve
+  // (1 - tamaño) veces ese corrimiento, así que entre más chica, más recorre; a 100 % o más se queda quieta como antes.
+  const float zBase = nueva ? 0.75f : 1, zyBase = nueva ? 176 : 250;
+  const float zCara = zBase * elTamano, zFondo = zBase * fmaxf(1.f, elTamano);
+  const float pasea = elTamano < 1 ? 1 : 0;
+  const float zxCara = CX + pasea * 230 * sinf(t * 0.21f) * cosf(t * 0.07f), zyCara = zyBase + pasea * 150 * sinf(t * 0.16f + 1.3f);
+  dib::zoom = zFondo; dib::zx = CX; dib::zy = zyBase;   // de fábrica quedan un poco más chicas que la pantalla   // crece hacia arriba y a los lados; abajo casi no se corta
   // modo mapa (el celular va mandando la posición): la pantalla de navegación se queda fija; ni la música ni el
   // tiempo la quitan, solo otra reacción o que el celular deje de mandar
   if (esMaps(laReac) && t - mapaT < 8 && t - reacDesde - reacExtra > 2.5f) {
@@ -3093,6 +3101,7 @@ void cuadro(float t, float dt, const Entradas &e0) {
   uint32_t m0 = micros(); prof[4] = 0; dib::usBrillo = 0;
   if (laReac != NINGUNA) extrasReac(u, false); else extrasBase(t, e, false);
   prof[0] = micros() - m0; m0 = micros();
+  dib::zoom = zCara; dib::zx = zxCara; dib::zy = zyCara;          // la cara y lo de adelante, con su tamaño y su paseo
   if (!soloMapa()) {                                              // con el mapa completo no se dibuja la cara
     ojo(ahora, ahora.L, -1);
     ojo(ahora, ahora.R, 1);

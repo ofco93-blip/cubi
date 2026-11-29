@@ -15,6 +15,7 @@ static int medir() {
   if (getenv("REDONDA")) dib::redonda();
   dib::fb = mem; dib::giro = 0;
   iniciar(7);
+  if (const char *z = getenv("TAMANO")) tamano(atof(z));   // TAMANO=0.7: el tamaño de la cara que se escoge en la app
   for (int b : {REPOSO, HABLA}) {
     base((Base)b); auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < 100; i++) { Entradas e; e.boca = 0.5f; dib::empezar(); cuadro(i * 0.04f, 0.04f, e); dib::terminar(); }
@@ -45,6 +46,7 @@ int main(int argc, char **argv) {
   dib::fb = mem; dib::giro = 0;
   FILE *o = fopen(argv[3], "wb");
   iniciar(7);
+  if (const char *z = getenv("TAMANO")) tamano(atof(z));   // TAMANO=0.7: el tamaño de la cara que se escoge en la app
   if (const char *c = getenv("TINTE")) { long v = strtol(c, nullptr, 16); dib::tinte = {float(v >> 16 & 255), float(v >> 8 & 255), float(v & 255)}; }   // TINTE=ff7ab8: el color escogido en la app
   bool esBase = false; int ritmo = 0;
   if (que.rfind("mini_", 0) == 0) { paquete(MINIMALISTA); que = que.substr(5); }
