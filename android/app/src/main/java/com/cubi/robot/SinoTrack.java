@@ -105,6 +105,12 @@ final class SinoTrack {
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("cubi", 0); }
     static boolean configurado(Context c) { return !prefs(c).getString("sinoUser", "").isEmpty() && !prefs(c).getString("sinoPass", "").isEmpty(); }
+    // la primera fila del login: si su primer valor es un número negativo, es un código de error (como en la página)
+    private static boolean primeroOk(JSONObject o) {
+        java.util.Iterator<String> k = o.keys(); if (!k.hasNext()) return true;
+        String v = o.optString(k.next(), "");
+        try { return Double.parseDouble(v) >= 0; } catch (NumberFormatException e) { return true; }
+    }
     private static String cortar(String s) { return s.length() > 23 ? s.substring(0, 23) : s; }
 
     // entra probando cada servidor (primero el que funcionó la última vez); guarda el que sirve. null = bien; si no, el error.
@@ -113,13 +119,20 @@ final class SinoTrack {
         ArrayList<String> orden = new ArrayList<>(); orden.add(antes);
         for (String s : SERVIDORES) if (!s.equals(antes)) orden.add(s);
         String err = "";
-        for (String s : orden) {
-            List<JSONObject> r = pedir(s, usuario, "Proc_Login", datos(cortar(usuario), cortar(clave)));
-            if (r != null && !r.isEmpty()) {
-                prefs(c).edit().putString("sinoServer", s).apply();
-                CubiCarroDatos.registrar(c, "SINO entró por " + s);
+        // Se puede entrar con el usuario, con el número del equipo (IMEI) o con otra cuenta: la página pregunta el tipo y entra
+        // con ese. Aquí se prueban los tres (primero el que sirvió la última vez), y el usuario del pedido como lo manda la
+        // página antes de entrar (vacío) o con el usuario.
+        String[] tipos = {"Proc_Login", "Proc_LoginIMEI", "Proc_LoginAnother"};
+        String tipoAntes = prefs(c).getString("sinoTipo", tipos[0]);
+        ArrayList<String> ts = new ArrayList<>(); ts.add(tipoAntes); for (String t : tipos) if (!t.equals(tipoAntes)) ts.add(t);
+        for (String s : orden) for (String tipo : ts) for (String su : new String[]{usuario, ""}) {
+            List<JSONObject> r = pedir(s, su, tipo, datos(cortar(usuario), cortar(clave)));
+            if (r != null && !r.isEmpty() && primeroOk(r.get(0))) {
+                prefs(c).edit().putString("sinoServer", s).putString("sinoTipo", tipo).apply();
+                CubiCarroDatos.registrar(c, "SINO entró por " + s + " (" + tipo + ")");
                 return null;
             }
+            if (r == null && ultimoError.startsWith("Unknown") ) break;   // ese servidor no existe: el siguiente
             err = r == null ? ultimoError : "usuario o clave equivocados";
         }
         CubiCarroDatos.registrar(c, "SINO no pudo entrar: " + err);
