@@ -973,7 +973,7 @@ public class CubiCarro extends CarAppService {
             float rx = clip.equals("senala") ? 80 : 360, bw = b.getWidth();
             // con el mapa de Google no hay repisa: va exactamente encima de la pastilla del clima (su borde de arriba)
             burbujaAlta = google && estilo == 2;
-            float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * 0.3f : repisa;   // + : las patas montadas sobre la pastilla (que tapen un poco no importa)   // Zelda se para encima de la burbuja (la alta)
+            float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * BAJA_PATAS[GATAS[1].equals(gata) ? 1 : 0] : repisa;   // + : las patas montadas sobre la pastilla (cada gata a su altura)   // Zelda se para encima de la burbuja (la alta)
             if (conBarra && burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));   // con Google: la pastilla primero y ella encima, con las patas sobre ella
             float izq = (alReves ? x0 + (rx - 288) * scz : x0 + (1280 - rx - bw) * scz) + zDx;
             c.saveLayer(izq - 1, pisoZ - 648 * scz - 1, izq + bw * scz + 1, pisoZ, null);
@@ -1026,6 +1026,7 @@ public class CubiCarro extends CarAppService {
         // Arriba a la izquierda, como la foto de perfil de una app: la carita redonda de la gata que sale. Tocarla abre un
         // menucito con las dos (se cierra solo a los 6 s); tocar una la escoge.
         static final String[] GATAS = {"zelda", "charlotte"}, NOMBRES = {"Zelda", "Charlotte"};
+        static final float[] BAJA_PATAS = {0f, 0.3f};                  // cuánto baja cada gata sobre la pastilla del clima (en altos de la pastilla): Zelda ya trae las patas hasta abajo
         private final RectF gataR = new RectF(), menuR = new RectF(), caraR = new RectF();
         private final RectF[] opR = {new RectF(), new RectF()};
         private final android.graphics.Bitmap[] caras = new android.graphics.Bitmap[2];
