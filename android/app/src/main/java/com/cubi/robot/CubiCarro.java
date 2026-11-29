@@ -565,7 +565,7 @@ public class CubiCarro extends CarAppService {
             }
             // El botón Destino, siempre a la vista arriba a la derecha del mapa (si el carro avisa los toques): abre el
             // buscador, donde se escribe o se dicta con el micrófono del teclado del carro.
-            destR.setEmpty(); cancR.setEmpty(); destIzq = x1 - 31 * u; recR[0].setEmpty(); recR[1].setEmpty(); recO[0] = recO[1] = null;
+            destR.setEmpty(); cancR.setEmpty(); destIzq = x1 - 31 * u; for (int i = 0; i < recR.length; i++) { recR[i].setEmpty(); recO[i] = null; }
             float pieDest = y0 + 14 * u;                                 // hasta dónde llega lo del destino: debajo van la brújula y el de centrar
             if (sinCaja && conMapa && s != null) {
                 String dn = s.destinoNombre(), f = falta(s, nav), av = s.rutaAviso(), sub;
@@ -596,7 +596,7 @@ public class CubiCarro extends CarAppService {
                     c.drawCircle(lx, ly, lr, p); c.drawLine(lx + lr * 0.75f, ly + lr * 0.75f, lx + lr * 1.7f, ly + lr * 1.7f, p);
                     p.setStyle(Paint.Style.FILL);
                     texto(c, "Buscar", destR.centerX(), destR.centerY() + 1.5f * u, 4.3f * u, 0xffffffff, true, Paint.Align.CENTER, bw - 16 * u);
-                    for (int i = 0; i < rec.size(); i++) {
+                    for (int i = 0; i < Math.min(rec.size(), recR.length); i++) {
                         String[] o = rec.get(i); float ry = destR.bottom + u + i * rh;
                         recR[i].set(bx0, ry, bx1, ry + rh); recO[i] = o;
                         if (i > 0) { p.setColor(0x33ffffff); c.drawRect(bx0 + 6 * u, ry, bx1 - 6 * u, ry + Math.max(1, 0.25f * u), p); }
@@ -1029,10 +1029,10 @@ public class CubiCarro extends CarAppService {
         private final RectF radR = new RectF();                      // la pastilla del radar que viene
         long quitarPide;                                              // cuándo se tocó la X la primera vez (pide un segundo toque)
         // la tarjeta "Buscar" con los últimos destinos (como la de Google Maps): dónde quedó cada uno y lo que se tarda
-        private final RectF[] recR = {new RectF(), new RectF()}; private final String[][] recO = new String[2][];
+        private final RectF[] recR = {new RectF(), new RectF(), new RectF()}; private final String[][] recO = new String[3][];   // hasta 2 favoritos + 1 reciente (ver rec.size() < 3)
         private final java.util.Map<String, double[]> recT = new java.util.concurrent.ConcurrentHashMap<>();   // "lat,lon" -> {seg, metros, seg sin tráfico}
         private double recLa = Double.NaN, recLo; private long recCuando; private volatile boolean recPidiendo;
-        String[] tocaReciente(float x, float y) { for (int i = 0; i < 2; i++) if (recO[i] != null && recR[i].contains(x, y)) return recO[i]; return null; }
+        String[] tocaReciente(float x, float y) { for (int i = 0; i < recR.length; i++) if (recO[i] != null && recR[i].contains(x, y)) return recO[i]; return null; }
         // lo que se tarda a cada reciente, con Google y el tráfico de ahora: otra vez al moverse 500 m o a los 10 min
         private void tiempos(final CubiService s, final java.util.List<String[]> rec) {
             if (recPidiendo || !CubiGoogleApis.hay(s) || Double.isNaN(s.posLat)) return;
