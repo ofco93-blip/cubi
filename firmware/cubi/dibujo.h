@@ -139,6 +139,7 @@ void sinFondo();
 // Las figuras se siguen describiendo en las medidas de siempre; figura() y texto() hacen la cuenta.
 extern float zoom, zx, zy;
 extern float sube;   // corre hacia abajo lo que se dibuje (para que algo entre subiendo desde fuera de la pantalla)
+extern float corre, baja;   // el paseo de la cara por la pantalla (a lo ancho y a lo alto); baja se suma a sube
 
 inline Pintura solido(const Col &c, float alfa = 1, float halo = 0) {
   Pintura p; p.arriba = p.abajo = p.haloCol = c; p.alfa = alfa; p.halo = halo; return p;
@@ -238,12 +239,12 @@ void figura(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d) 
     figura(bx0, by0, bx1, by1, p, d);
     return;
   }
-  if (zoom == 1 && sube == 0) { figura1(bx0, by0, bx1, by1, p0, d); return; }
+  if (zoom == 1 && sube == 0 && corre == 0 && baja == 0) { figura1(bx0, by0, bx1, by1, p0, d); return; }
   // el brillo no crece con el zoom (sale más barato y casi no se nota); la cuenta va con el inverso, sin dividir
-  const float z = zoom, iz = 1.f / z, ox = zx - zx * iz, oy = zy - (zy + sube) * iz;
+  const float sb = sube + baja, z = zoom, iz = 1.f / z, ox = zx - (zx + corre) * iz, oy = zy - (zy + sb) * iz;
   Pintura p = p0;
-  p.y0 = zy + (p0.y0 - zy) * z + sube; p.y1 = zy + (p0.y1 - zy) * z + sube;
-  figura1(zx + (bx0 - zx) * z, zy + (by0 - zy) * z + sube, zx + (bx1 - zx) * z, zy + (by1 - zy) * z + sube, p,
+  p.y0 = zy + (p0.y0 - zy) * z + sb; p.y1 = zy + (p0.y1 - zy) * z + sb;
+  figura1(zx + (bx0 - zx) * z + corre, zy + (by0 - zy) * z + sb, zx + (bx1 - zx) * z + corre, zy + (by1 - zy) * z + sb, p,
           [&](float x, float y) { return d(ox + x * iz, oy + y * iz) * z; });
 }
 // resplandor: solo la luz difuminada alrededor de una figura, sin pintar la figura. Va barato porque es una mancha suave:
@@ -252,11 +253,11 @@ template <typename F>
 void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float alfa, float halo, F d, bool tapado) {   // tapado: lo de adentro se va a pintar encima
   if (alfa <= 0.01f || halo < 1) return;
   const Col c = blanco ? sinColor(c0) : c0;
-  const float z = zoom, iz = 1.f / z, ox = zx - zx * iz, oy = zy - (zy + sube) * iz, ih = 1.f / halo;
+  const float sb = sube + baja, z = zoom, iz = 1.f / z, ox = zx - (zx + corre) * iz, oy = zy - (zy + sb) * iz, ih = 1.f / halo;
   constexpr int P = 4;
-  int x0 = (int)fmaxf(X0, floorf(zx + (bx0 - zx) * z - halo)), y0 = (int)fmaxf(Y0, floorf(zy + (by0 - zy) * z + sube - halo));
+  int x0 = (int)fmaxf(X0, floorf(zx + (bx0 - zx) * z + corre - halo)), y0 = (int)fmaxf(Y0, floorf(zy + (by0 - zy) * z + sb - halo));
   x0 = X0 + ((x0 - X0) & ~(P - 1)); y0 = Y0 + ((y0 - Y0) & ~(P - 1));
-  const int x1 = (int)fminf(X1, ceilf(zx + (bx1 - zx) * z + halo)), y1 = (int)fminf(Y1, ceilf(zy + (by1 - zy) * z + sube + halo));
+  const int x1 = (int)fminf(X1, ceilf(zx + (bx1 - zx) * z + corre + halo)), y1 = (int)fminf(Y1, ceilf(zy + (by1 - zy) * z + sb + halo));
   if (x0 >= x1 || y0 >= y1) return;
   marcar(x0, y0, x1, y1);
   const int ny = (y1 - y0 + P - 1) / P + 1;
@@ -299,7 +300,7 @@ void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float
   }
 }
 // para lo que va pegado al borde de la pantalla (números, grados, el sol de la esquina): sin zoom mientras exista
-struct SinZoom { float z; SinZoom() : z(zoom) { zoom = 1; } ~SinZoom() { zoom = z; } };
+struct SinZoom { float z, c, b; SinZoom() : z(zoom), c(corre), b(baja) { zoom = 1; corre = baja = 0; } ~SinZoom() { zoom = z; corre = c; baja = b; } };
 
 // ---------------------------------------------------------------- texto (Baloo 2, centrado)
 inline const Letra *letra(uint32_t cod) {

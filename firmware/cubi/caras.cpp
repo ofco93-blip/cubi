@@ -58,7 +58,7 @@ uint8_t paqueteAhora() { return elPaquete; }
 // los efectos de toda la pantalla (lluvia, confeti, íconos de arriba) van con el tamaño y el centro de fábrica aunque
 // se dibujen adelante de la cara: si no, con la cara chica se encogían con ella y quedaban como un cuadro que pasea
 static float gZFondo = 1, gZyFondo = 250;
-struct ZoomFondo { float z, x, y; ZoomFondo() : z(dib::zoom), x(dib::zx), y(dib::zy) { dib::zoom = gZFondo; dib::zx = CX; dib::zy = gZyFondo; } ~ZoomFondo() { dib::zoom = z; dib::zx = x; dib::zy = y; } };
+struct ZoomFondo { float z, x, y, c, b; ZoomFondo() : z(dib::zoom), x(dib::zx), y(dib::zy), c(dib::corre), b(dib::baja) { dib::zoom = gZFondo; dib::zx = CX; dib::zy = gZyFondo; dib::corre = dib::baja = 0; } ~ZoomFondo() { dib::zoom = z; dib::zx = x; dib::zy = y; dib::corre = c; dib::baja = b; } };
 static float elTamano = 1.2f;  // la cara más grande (con el acrílico encima se ve aún más): 1 = como antes
 void tamano(float z) { elTamano = lim(z, 0.5f, 1.5f); }   // desde 50 %: en la redonda al 100 % se veía muy grande
 static Base laBase = REPOSO;
@@ -1292,9 +1292,10 @@ static void ambienteCanta(float u, const Entradas &e) {
     for (int i = 0; i < 2; i++)
       linea(CX + (i ? 60 : -60), Y0 - 6, CX + 240 * sinf(u * 1.1f + i * 2.3f), Y1 + 6, 1.8f, i ? c1 : c0, (0.4f + 0.3f * g) * entra);
   }
-  {                                                    // una notita de vez en cuando (una sola a la vez, cada 4 s, alternando lado)
-    const float ciclo = u / 4.f; const int k = (int)ciclo; const float q = (ciclo - k) / 0.55f;
-    if (q < 1) notaColor((k % 2 ? X1 - 60 : X0 + 56) + 9 * sinf(q * 6), 190 - 80 * q, 12, c1, entra * campana(q, 0, 1) * 0.95f);
+  for (int j = 0; j < 2; j++) {                        // notitas de vez en cuando por cualquier parte de la pantalla (dos turnándose)
+    const float ciclo = u / 4.f + j * 0.5f; const int k = (int)ciclo; const float q = (ciclo - k) / 0.6f;
+    const float nx = X0 + 50 + (X1 - X0 - 100) * hash(k, 11 + j), ny = Y0 + 110 + (Y1 - Y0 - 170) * hash(k, 23 + j);
+    if (q < 1) notaColor(nx + 9 * sinf(q * 6), ny - 80 * q, 12, j ? c0 : c1, entra * campana(q, 0, 1) * 0.95f);
   }
 }
 
@@ -3073,12 +3074,16 @@ void cuadro(float t, float dt, const Entradas &e0) {
   // en la redonda no se agranda más: con 1,18 cada cuadro de la música tardaba 80 ms en vez de 60 (el tamaño lo escoge la app)
   // El tamaño de la app es el de la cara (ojos, boca y lo que lleva pegado: papas, pitillo, manos). Lo de atrás (luces,
   // lluvia, confeti, notitas) queda al menos del tamaño de fábrica, para que llene la pantalla aunque la cara sea chica.
-  // Y con la cara chica (menos de 100 %) pasea despacio por la pantalla: se corre el centro del zoom, y la cara se mueve
-  // (1 - tamaño) veces ese corrimiento, así que entre más chica, más recorre; a 100 % o más se queda quieta como antes.
+  // Y pasea por la pantalla (dib::corre y dib::baja: la cara y lo que lleva pegado se corren juntos): cantando siempre,
+  // por todo lado; en reposo solo con la cara chica (menos de 100 %), y entre más chica, más recorre. Entra y sale suave.
   const float zBase = nueva ? 0.75f : 1, zyBase = nueva ? 176 : 250;
-  const float zCara = zBase * elTamano, zFondo = zBase * fmaxf(1.f, elTamano);
-  const float pasea = elTamano < 1 ? 1 : 0;
-  const float zxCara = CX + pasea * 230 * sinf(t * 0.21f) * cosf(t * 0.07f), zyCara = zyBase + pasea * 150 * sinf(t * 0.16f + 1.3f);
+  const float zCara = zBase * elTamano, zFondo = zBase * fmaxf(1.f, elTamano), chica = lim(1 - elTamano, 0, 0.5f) * 2;   // chica: 0 a 100 %, 1 a 50 %
+  static float paseo = 0;
+  const float quiere = laBase == CANTA && laReac == NINGUNA ? 0.55f + 0.45f * chica : laReac == NINGUNA ? chica : 0;
+  paseo += (quiere - paseo) * lim(dt * 1.2f, 0, 1);
+  const float rx = ((X1 - X0) / 2.f) * (1 - 0.45f * zCara), ry = ((Y1 - Y0) / 2.f) * (1 - 0.6f * zCara);   // lo que le queda libre a cada lado
+  const float pc = paseo * fmaxf(0, rx) * sinf(t * 0.37f) * (0.7f + 0.3f * cosf(t * 0.13f)), pb = paseo * fmaxf(0, ry) * sinf(t * 0.29f + 1.3f);
+  const float zxCara = CX, zyCara = zyBase;
   dib::zoom = gZFondo = zFondo; dib::zx = CX; dib::zy = gZyFondo = zyBase;   // de fábrica quedan un poco más chicas que la pantalla   // crece hacia arriba y a los lados; abajo casi no se corta
   // modo mapa (el celular va mandando la posición): la pantalla de navegación se queda fija; ni la música ni el
   // tiempo la quitan, solo otra reacción o que el celular deje de mandar
@@ -3109,7 +3114,7 @@ void cuadro(float t, float dt, const Entradas &e0) {
   uint32_t m0 = micros(); prof[4] = 0; dib::usBrillo = 0;
   if (laReac != NINGUNA) extrasReac(u, false); else extrasBase(t, e, false);
   prof[0] = micros() - m0; m0 = micros();
-  dib::zoom = zCara; dib::zx = zxCara; dib::zy = zyCara;          // la cara y lo de adelante, con su tamaño y su paseo
+  dib::zoom = zCara; dib::zx = zxCara; dib::zy = zyCara; dib::corre = pc; dib::baja = pb;   // la cara y lo de adelante, con su tamaño y su paseo
   if (!soloMapa()) {                                              // con el mapa completo no se dibuja la cara
     ojo(ahora, ahora.L, -1);
     ojo(ahora, ahora.R, 1);
@@ -3119,7 +3124,7 @@ void cuadro(float t, float dt, const Entradas &e0) {
   }
   if (laReac != NINGUNA) extrasReac(u, true); else extrasBase(t, e, true);
   prof[3] = micros() - m0; prof[5] = dib::usBrillo;
-  dib::zoom = 1;                                                  // lo de arriba (los grados) va sin zoom, pegado al borde
+  dib::zoom = 1; dib::corre = dib::baja = 0;                      // lo de arriba (los grados) va sin zoom ni paseo, pegado al borde
   if (t < gradosHasta && !(gradosM && esMaps(laReac))) {   // "24°" arriba, entra y sale suave (con la flecha de Maps los metros van en su pantalla)
     float a = fminf(lim((t - gradosDesde) / 0.3f, 0, 1), lim((gradosHasta - t) / 0.4f, 0, 1));
     const Col c = BLANCO;

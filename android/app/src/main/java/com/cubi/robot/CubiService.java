@@ -2066,6 +2066,21 @@ public class CubiService extends Service {
         }
     }
 
+    // Spotify avisa apenas cambia la canción o la pausa (antes solo se le preguntaba cada 250 ms y la caja negra mostró
+    // ratos de minutos sin enterarse: dos canciones anotadas en el mismo segundo y el widget del carro quieto).
+    private final MediaController.Callback avisoMusica = new MediaController.Callback() {
+        @Override public void onMetadataChanged(MediaMetadata m) { ui.post(seguirLetraR); }
+        @Override public void onPlaybackStateChanged(PlaybackState s) { ui.post(seguirLetraR); ui.post(revisar); }
+        @Override public void onSessionDestroyed() { ui.post(() -> { escuchar(null); reproductorVisto = 0; }); }
+    };
+    private void escuchar(MediaController c) {
+        MediaController v = reproductor;
+        if (v != null && c != null && v.getSessionToken().equals(c.getSessionToken())) return;
+        if (v != null) try { v.unregisterCallback(avisoMusica); } catch (Throwable ignored) { }
+        reproductor = c;
+        if (c != null) try { c.registerCallback(avisoMusica, ui); } catch (Throwable ignored) { }
+    }
+
     private MediaController buscarReproductor() {
         if (!puedeTocarMusica()) return null;
         try {
@@ -2098,7 +2113,7 @@ public class CubiService extends Service {
             return;
         }
         siguiendo = true;
-        if (reproductor == null || ahora - reproductorVisto > 3000) { reproductor = buscarReproductor(); reproductorVisto = ahora; }
+        if (reproductor == null || ahora - reproductorVisto > 3000) { escuchar(buscarReproductor()); reproductorVisto = ahora; }
         MediaController c = reproductor;
         MediaMetadata m = c == null ? null : c.getMetadata();
         PlaybackState st = c == null ? null : c.getPlaybackState();
