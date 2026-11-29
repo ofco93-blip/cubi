@@ -375,7 +375,13 @@ public class CubiCarro extends CarAppService {
             } catch (Throwable t) {
                 // un error al dibujar no puede tumbar la app: se apagan los clips (queda la Zelda dibujada) y el error
                 // sale en letra pequeña en la pantalla del carro, para poder verlo
+                boolean conClips = lienzo.assets != null;
                 lienzo.assets = null; lienzo.falla = String.valueOf(t);
+                // a la caja negra con dónde fue, y los clips vuelven a intentar a los 15 s (antes quedaban apagados hasta reconectar)
+                StackTraceElement[] st = t.getStackTrace(); StringBuilder donde = new StringBuilder();
+                for (int i = 0; i < Math.min(4, st.length); i++) donde.append(" ← ").append(st[i].getMethodName()).append(':').append(st[i].getLineNumber());
+                CubiCarroDatos.cada(getCarContext(), "DIBUJO_FALLA", 60000, () -> t + donde.toString());
+                if (conClips) h.postDelayed(() -> { lienzo.assets = getCarContext().getAssets(); lienzo.falla = null; }, 15000);
             }
         }
     }
