@@ -139,7 +139,7 @@ nav button.on { color: #fff; background: rgba(255, 255, 255, .14); }
 .toast.on { opacity: 1; transform: none; }
 /* mientras se actualiza un firmware: tapa toda la app */
 .bloqueo { position: fixed; inset: 0; z-index: 20; background: rgba(4, 6, 14, .82); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); display: grid; place-items: center; padding: 24px; touch-action: none; }
-.bloqueo[hidden] { display: none; }
+.bloqueo[hidden], #sinoCaja[hidden], #sinoSalirFila[hidden], #sinoVer[hidden] { display: none; }
 .bloqueo .card { width: 100%; max-width: 380px; padding: 22px; display: grid; gap: 14px; }
 .bloqueo b.t { font-size: 20px; }
 .barra { height: 10px; background: rgba(255, 255, 255, .12); border-radius: 5px; overflow: hidden; }
@@ -304,6 +304,17 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
       <div class="dos"><input type="text" id="favNombre" placeholder="Nombre" autocomplete="off"><input type="text" id="favDestino" placeholder="Dirección" autocomplete="off"></div>
       <button class="btn" id="favGuardar">Guardar favorito</button>
     </div>
+  </div>
+  <h2>Mi carro</h2>
+  <div class="card">
+    <div class="fila"><span class="ico" style="background:var(--auto)"><svg viewBox="0 0 24 24"><path d="M5 16V11l2-5h10l2 5v5M5 16h14M7 19v-3M17 19v-3M8 12h.01M16 12h.01"/></svg></span><span>Rastreador SinoTrack<small id="sinoNota">Sin conectar</small></span><button class="enlace" id="sinoVer">Ver</button></div>
+    <div class="in" id="sinoCaja">
+      <input type="text" id="sinoUser" placeholder="Usuario" autocomplete="off" autocapitalize="off">
+      <input type="password" id="sinoPass" placeholder="Contraseña" autocomplete="off">
+      <button class="btn main" id="sinoConectar">Conectar</button>
+    </div>
+    <div class="fila"><span>Avisarme si el carro arranca y no voy en él<small>Si Gigi o Mapi están conectados, vas en él</small></span><label class="sw"><input type="checkbox" id="sinoAviso"><i></i></label></div>
+    <div class="fila" id="sinoSalirFila" hidden><span class="note">Solo se lee la ubicación: nunca se le cambia nada al rastreador. La cuenta queda solo en este celular.</span><button class="enlace" id="sinoSalir">Salir</button></div>
   </div>
   <h2>Aparte</h2>
   <div class="card">
@@ -641,6 +652,28 @@ if (A() && A().googleEstado) {
   setTimeout(() => { $('googleUsar').value = A().googleUsa() ? '1' : '0'; goo(); }, 500);
   setInterval(() => { if (tab === 'conexiones') goo(); }, 2000);
 }
+
+// ---------- Mi carro: el rastreador SinoTrack ----------
+function sinoVer() {
+  if (!A() || !A().sinoConectado) return;
+  const si = A().sinoConectado();
+  $('sinoNota').textContent = si ? 'Conectado' : 'Sin conectar';
+  $('sinoCaja').hidden = si; $('sinoSalirFila').hidden = !si; $('sinoVer').hidden = !si;
+  $('sinoAviso').checked = A().sinoAvisoActivo();
+}
+function sinoListo(ok, msg) {
+  $('sinoConectar').disabled = false; $('sinoNota').textContent = msg; toast(msg);
+  if (ok) { $('sinoPass').value = ''; sinoVer(); }
+}
+$('sinoConectar').onclick = () => {
+  const u = $('sinoUser').value.trim(), p = $('sinoPass').value;
+  if (!u || !p) return toast('Escribe el usuario y la contraseña');
+  $('sinoConectar').disabled = true; $('sinoNota').textContent = 'Conectando…'; A().sinoConectar(u, p);
+};
+$('sinoSalir').onclick = () => { A().sinoSalir(); $('sinoUser').value = ''; sinoVer(); toast('Rastreador desconectado'); };
+$('sinoAviso').onchange = e => A().sinoAviso(e.target.checked);
+$('sinoVer').onclick = () => A().abrirMiCarro();
+setTimeout(sinoVer, 500);
 
 // ---------- Ajustes: viaje y parqueo ----------
 function gpsEstado(si) { $('gps').checked = si; $('gps2').checked = si; }

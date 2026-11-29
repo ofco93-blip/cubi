@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4x2 de entrada, se puede achicar hasta 2x1. Se refresca solo desde la revisión de fondo (no con updatePeriodMillis) -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/mi_carro_widget"
+    android:previewLayout="@layout/mi_carro_widget"
+    android:widgetCategory="home_screen" />

@@ -655,6 +655,38 @@ public class MainActivity extends Activity {
             catch (Exception e) { js("toast('No pude abrir el navegador')"); }
         }
 
+        // Mi carro: el rastreador SinoTrack. El usuario y la clave quedan solo en este celular; no se le devuelven a la página.
+        @JavascriptInterface
+        public void sinoConectar(String u, String p) {
+            final String usu = u == null ? "" : u.trim(), cla = p == null ? "" : p;
+            if (usu.isEmpty() || cla.isEmpty()) { js("sinoListo(false,'Escribe el usuario y la contraseña')"); return; }
+            new Thread(() -> {
+                String prueba = SinoTrack.autoprueba();
+                if (!prueba.equals("ok")) CubiCarroDatos.registrar(MainActivity.this, "SINO autoprueba: " + prueba);
+                String err = SinoTrack.entrar(MainActivity.this, usu, cla);
+                if (err == null) {
+                    getSharedPreferences("cubi", 0).edit().putString("sinoUser", usu).putString("sinoPass", cla).apply();
+                    MiCarroWidget.programar(MainActivity.this);
+                    MiCarroWidget.revisar(MainActivity.this, true);
+                }
+                js("sinoListo(" + (err == null) + "," + JSONObject.quote(err == null ? "Conectado" : "No pude entrar: " + err) + ")");
+            }).start();
+        }
+        @JavascriptInterface
+        public boolean sinoConectado() { return SinoTrack.configurado(MainActivity.this); }
+        @JavascriptInterface
+        public void sinoSalir() {
+            getSharedPreferences("cubi", 0).edit().remove("sinoUser").remove("sinoPass").remove("sinoUltima").apply();
+            MiCarroWidget.programar(MainActivity.this);   // sin cuenta, cancela la revisión de fondo
+            MiCarroWidget.pintar(MainActivity.this);
+        }
+        @JavascriptInterface
+        public boolean sinoAvisoActivo() { return MiCarroWidget.avisoActivo(MainActivity.this); }
+        @JavascriptInterface
+        public void sinoAviso(boolean si) { getSharedPreferences("cubi", 0).edit().putBoolean("sinoAviso", si).apply(); }
+        @JavascriptInterface
+        public void abrirMiCarro() { startActivity(new Intent(MainActivity.this, MiCarroActivity.class)); }
+
         // los destinos favoritos de la pantalla del carro: renglones "nombre<tab>destino"
         @JavascriptInterface
         public String favLista() { return getSharedPreferences("cubi", 0).getString("destinosFav", ""); }

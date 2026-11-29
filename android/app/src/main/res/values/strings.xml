@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- el atajo del ícono pide textos de recurso -->
+    <string name="atajo_corto">Mi carro</string>
+    <string name="atajo_largo">¿Dónde está mi carro?</string>
+</resources>

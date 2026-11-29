@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dejar apretado el ícono de la app: "¿Dónde está mi carro?" -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="micarro"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/atajo_corto"
+        android:shortcutLongLabel="@string/atajo_largo">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.cubi.robot"
+            android:targetClass="com.cubi.robot.MiCarroActivity" />
+    </shortcut>
+</shortcuts>

@@ -28,6 +28,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Abrir Gemini cuando Cubi lo pide, aunque la app esté en segundo plano -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Mi carro: la revisión del rastreador de cada ~15 min sigue después de reiniciar el celular -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Android Auto: Cubi dibuja su carita, el giro y la música en la pantalla del carro -->
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
@@ -68,7 +70,23 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="cubi" android:host="spotify" />
             </intent-filter>
+            <!-- dejar apretado el ícono: "¿Dónde está mi carro?" -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <!-- Mi carro: dónde está el carro según el rastreador SinoTrack (solo lectura) -->
+        <activity
+            android:name=".MiCarroActivity"
+            android:exported="true"
+            android:label="Mi carro"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <receiver android:name=".MiCarroWidget" android:label="Mi carro" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/mi_carro_widget" />
+        </receiver>
+        <receiver android:name=".MiCarroWidget$SoyYo" android:exported="false" />
+        <service android:name=".MiCarroWidget$Tarea" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <service
             android:name=".CubiService"
             android:exported="false"
