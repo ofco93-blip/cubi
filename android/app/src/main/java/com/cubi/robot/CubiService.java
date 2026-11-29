@@ -2575,7 +2575,10 @@ public class CubiService extends Service {
         if (musicaPlay && !siguiendo) seguirLetra();
         // los callbacks no avisan cuando pasa el tiempo: mientras algo esté en juego se vuelve a mirar
         if (!asisEstado.isEmpty() || hablaDesde != 0 || ahora < pitidoHasta || ventana || musicaPlay || ahora < charlaHasta) ui.postDelayed(revisar, 400);
-        else if (listo) ui.postDelayed(revisar, 2000);  // con Cubi conectado se vuelve a mirar: con Android Auto no siempre llega el aviso de audio
+        // y siempre, esté o no Gigi: con Android Auto el celular no siempre avisa cuando vuelve la música (después de
+        // "Ok Google" la pausa y al seguir no llega ningún aviso). Antes solo se miraba con Gigi conectada, así que sin
+        // ella el widget de música del carro quedaba congelado hasta que algo sonara en el celular (un WhatsApp).
+        else ui.postDelayed(revisar, 1500);
         // "Hola Cubi" escucha solo cuando nadie más usa el micrófono ni hay llamada
         // ni con un video sonando (Facebook, reels): eso lo despertaba de la nada
         // con música SÍ escucha: en el carro la música sale por los parlantes del carro y uno le quiere hablar igual
