@@ -530,6 +530,7 @@ void evento(const String &t) {
 float lx = 0, ly = 0, vlx = 0, vly = 0, tlx = 0, tly = 0, bounce = 0, escala = 1, pulso = 0, eyeCy = H / 2, sqx = 1, sqy = 1;
 C3 fondoC = { 0, 0, 0 };  // color detrás de los ojos (para suavizar sus bordes)
 uint32_t frameUs = 0, tAnim = 0, tDib = 0, tFlush = 0, tBorra = 0, tCara = 0;   // tFlush: lo que espera a que se mande el cuadro anterior
+float bocaObj = 0, anchoObj = 0.5f;   // a dónde va la boca; pintar() la suaviza con el tiempo real
 float bocaV = 0, anchoV = 0.5f, hablaV = 0, fondo = 0, giro = 0, tono = 0, emocion = 0;
 uint32_t nextSacc = 0, nextBlink = 0, blinkT0 = 0, lastMotion = 0;
 uint32_t demoT0 = 0, demoHasta = 0, demoBeat = 0; bool demoCanto = false;
@@ -726,7 +727,8 @@ void animar(uint32_t now) {
   eyeCy += (cyBase - eyeCy) * k;
   pulso *= 0.85f; escala *= 1 + pulso;
   if (!musica) escala *= 1 + 0.012f * sinf(now * 0.0021f);  // respira
-  bocaV += ((voz ? bIn : 0) - bocaV) * 0.6f;
+  bocaObj = voz ? bIn : 0; anchoObj = aIn;
+  bocaV += (bocaObj - bocaV) * 0.6f;
   anchoV += (aIn - anchoV) * 0.3f;
   hablaV += ((voz ? 1.f : 0.f) - hablaV) * 0.25f;
   fondo = max(fondo * 0.86f, musica ? float(aBajoP) : 0.f);
@@ -894,7 +896,12 @@ void pintar(uint32_t now) {
   else if (emoBase == SUENO) b = caras::DUERME;
   caras::base(b);
   caras::Entradas en;
-  en.boca = bocaV; en.ancho = anchoV; en.canta = cantando && labios; en.nivel = aNivel; en.curva = curvaLook / 60; en.voz = aVoz; en.emocion = emocion;
+  // La boca se suaviza aquí con el tiempo real del cuadro (Gemini lo vio): antes salía de animar(), que a ~40 ms por
+  // cuadro avanzaba unas veces 1 paso de 33 ms y otras 2, y la boca abría a saltos desparejos. Mismo suavizado por 33 ms.
+  static float bocaD = 0, anchoD = 0.5f;
+  bocaD += (bocaObj - bocaD) * (1 - powf(0.4f, dt / 0.033f));
+  anchoD += (anchoObj - anchoD) * (1 - powf(0.7f, dt / 0.033f));
+  en.boca = bocaD; en.ancho = anchoD; en.canta = cantando && labios; en.nivel = aNivel; en.curva = curvaLook / 60; en.voz = aVoz; en.emocion = emocion;
   if (b == caras::CANTA) {
     float bpm = now < demoHasta ? 126 : aBpm > 60 ? aBpm : 110;
     static float fase = 0; static uint32_t antesF = now, golpeVisto = 0; static uint8_t fuera = 0;
@@ -1576,19 +1583,13 @@ void loop() {
   // El movimiento se calcula en pasos fijos de 33 ms (las animaciones están afinadas para ese ritmo)
   // y se dibuja lo más seguido que dé la pantalla (~15 cuadros/s): así todo va a la velocidad correcta.
   // ponytail: dibujar + enviar tardan ~65 ms; más cuadros pedirían dibujar en la orientación nativa del panel.
-  // Ritmo parejo: si el cuadro tarda más de ~30 ms (cantando: 34-44), unas veces caía 1 paso y otras 2 y el movimiento
-  // daba tirones (se veía peor aunque dibujara más rápido). Entonces dibuja cada 2 pasos (66 ms, siempre igual) y, cuando
-  // vuelve a ser liviano (reposo ~10 ms), cada paso. Con margen para no saltar de un modo al otro.
-  static uint32_t tSim, cada = 33;
-  static float fProm = 0;
-  if (now - tSim >= cada) {
+  static uint32_t tSim;
+  if (now - tSim >= 33) {
     uint32_t t0 = micros();
     if (now - tSim > 200) tSim = now - 33;  // tras una pausa larga no intenta ponerse al día
     while (now - tSim >= 33) { tSim += 33; animar(tSim); }
     tAnim = micros() - t0;
     pintar(now); tDib = micros() - t0 - tAnim;  // dibuja y manda solo lo que cambió
     frameUs = micros() - t0;
-    fProm = fProm * 0.8f + frameUs * 0.2f;
-    if (fProm > 30000) cada = 66; else if (fProm < 22000) cada = 33;
   }
 }
