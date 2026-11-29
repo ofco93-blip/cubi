@@ -227,8 +227,8 @@ void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float
 template <typename F>
 void figura(float bx0, float by0, float bx1, float by1, const Pintura &p0, F d) {
   // El brillo de alrededor va aparte, con resplandor (la distancia cada 4 pixeles y en enteros): calculado pixel por
-  // pixel aquí, el de los ojos solos se llevaba ~19 ms por cuadro en el ESP32. Con sube (algo entrando) va como antes.
-  if (p0.halo > 0 && sube == 0) {
+  // pixel aquí, el de los ojos solos se llevaba ~19 ms por cuadro en el ESP32. Vale también con sube (resplandor la tiene en cuenta).
+  if (p0.halo > 0) {   // también con sube (el instrumento entrando): por el camino viejo cada cambio de ritmo daba un salto
     if (p0.alfa <= 0.01f) return;
     const uint32_t m0 = micros();
     resplandor(bx0, by0, bx1, by1, p0.haloCol, p0.haloA * p0.alfa, p0.halo, d, p0.alfa >= 0.996f);   // opaca: lo de adentro lo tapa ella
@@ -251,11 +251,11 @@ template <typename F>
 void resplandor(float bx0, float by0, float bx1, float by1, const Col &c0, float alfa, float halo, F d, bool tapado) {   // tapado: lo de adentro se va a pintar encima
   if (alfa <= 0.01f || halo < 1) return;
   const Col c = blanco ? sinColor(c0) : c0;
-  const float z = zoom, iz = 1.f / z, ox = zx - zx * iz, oy = zy - zy * iz, ih = 1.f / halo;
+  const float z = zoom, iz = 1.f / z, ox = zx - zx * iz, oy = zy - (zy + sube) * iz, ih = 1.f / halo;
   constexpr int P = 4;
-  int x0 = (int)fmaxf(X0, floorf(zx + (bx0 - zx) * z - halo)), y0 = (int)fmaxf(Y0, floorf(zy + (by0 - zy) * z - halo));
+  int x0 = (int)fmaxf(X0, floorf(zx + (bx0 - zx) * z - halo)), y0 = (int)fmaxf(Y0, floorf(zy + (by0 - zy) * z + sube - halo));
   x0 = X0 + ((x0 - X0) & ~(P - 1)); y0 = Y0 + ((y0 - Y0) & ~(P - 1));
-  const int x1 = (int)fminf(X1, ceilf(zx + (bx1 - zx) * z + halo)), y1 = (int)fminf(Y1, ceilf(zy + (by1 - zy) * z + halo));
+  const int x1 = (int)fminf(X1, ceilf(zx + (bx1 - zx) * z + halo)), y1 = (int)fminf(Y1, ceilf(zy + (by1 - zy) * z + sube + halo));
   if (x0 >= x1 || y0 >= y1) return;
   marcar(x0, y0, x1, y1);
   const int ny = (y1 - y0 + P - 1) / P + 1;
