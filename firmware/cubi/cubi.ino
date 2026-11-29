@@ -1416,9 +1416,12 @@ void llamarAsistente() {
   bleEvento("asistente");
 }
 
+// lo que frena al loop (sale en el "t" del cable): el peor hueco entre cuadros, y cuánto se llevan las órdenes del celular
+uint32_t mxHueco = 0, mxBle = 0, nBle = 0, nLento = 0, mxToque = 0, mxEnergia = 0, mxImu = 0; String rutaLenta;
 void bleAtender() {
   OrdenBle o;
   while (xQueueReceive(bleCola, &o, 0)) {
+    const uint32_t b0 = micros(); nBle++;
     String t = o.t;
     int bar = t.indexOf('|'), q = t.indexOf('?');
     String id = t.substring(0, bar), ruta = q < 0 ? t.substring(bar + 1) : t.substring(bar + 1, q);
@@ -1441,6 +1444,9 @@ void bleAtender() {
       bleTx->notify();
       delay(4);
     }
+    const uint32_t bu = micros() - b0;
+    if (bu > 30000) nLento++;
+    if (bu > mxBle) { mxBle = bu; rutaLenta = ruta; }
   }
 }
 
@@ -1475,7 +1481,11 @@ void serialDebug() {
     else if (ch == 't') Serial.printf("cuadro %lu us (animar %lu, dibujar %lu, flush %lu)  ble=%d\n", (unsigned long)frameUs,
       (unsigned long)tAnim, (unsigned long)tDib, (unsigned long)tFlush, (int)bleOn),
       Serial.printf("  envio %lu us (%lu px, max %lu)\n", (unsigned long)envioUs, (unsigned long)envioPx, (unsigned long)envioMax), Serial.printf("  borra %lu  cara %lu (detras %lu ojos %lu boca %lu delante %lu manos %lu brillos %lu)\n", (unsigned long)tBorra, (unsigned long)tCara,
-        (unsigned long)caras::prof[0], (unsigned long)caras::prof[1], (unsigned long)caras::prof[2], (unsigned long)caras::prof[3], (unsigned long)caras::prof[4], (unsigned long)caras::prof[5]), envioMax = 0;
+        (unsigned long)caras::prof[0], (unsigned long)caras::prof[1], (unsigned long)caras::prof[2], (unsigned long)caras::prof[3], (unsigned long)caras::prof[4], (unsigned long)caras::prof[5]), envioMax = 0,
+      Serial.printf("  hueco max %lu ms | ble %lu ordenes, max %lu us (%s), %lu lentas | toque %lu energia %lu imu %lu us
+", (unsigned long)mxHueco,
+        (unsigned long)nBle, (unsigned long)mxBle, rutaLenta.c_str(), (unsigned long)nLento, (unsigned long)mxToque, (unsigned long)mxEnergia, (unsigned long)mxImu),
+      mxHueco = mxBle = nBle = nLento = mxToque = mxEnergia = mxImu = 0;
   }
 }
 
@@ -1564,9 +1574,8 @@ void loop() {
     bleTx->notify();
   }
   if (reinicioEn && now > reinicioEn) ESP.restart();
-  imuUpdate(now);
-  touchUpdate(now);
-  energiaUpdate(now);
+  { uint32_t a = micros(); imuUpdate(now); uint32_t b = micros(); touchUpdate(now); uint32_t c = micros(); energiaUpdate(now); uint32_t d = micros();
+    mxImu = max(mxImu, b - a); mxToque = max(mxToque, c - b); mxEnergia = max(mxEnergia, d - c); }
   // Pantalla apagada tras MINUTOS_APAGAR sin nada; la despierta moverlo, tocarlo, un sonido o que se conecte el celular
   static bool bleAntes = false, pantallaOff = false;
   if (bleOn && !bleAntes) despertar(now);
@@ -1585,6 +1594,9 @@ void loop() {
   // ponytail: dibujar + enviar tardan ~65 ms; más cuadros pedirían dibujar en la orientación nativa del panel.
   static uint32_t tSim;
   if (now - tSim >= 33) {
+    static uint32_t tUlt = 0;
+    if (tUlt && now - tUlt > mxHueco) mxHueco = now - tUlt;
+    tUlt = now;
     uint32_t t0 = micros();
     if (now - tSim > 200) tSim = now - 33;  // tras una pausa larga no intenta ponerse al día
     while (now - tSim >= 33) { tSim += 33; animar(tSim); }
