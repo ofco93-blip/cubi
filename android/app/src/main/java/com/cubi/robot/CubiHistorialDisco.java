@@ -51,6 +51,15 @@ final class CubiHistorialDisco {
         return historial(c).resumen(k.getTimeInMillis());
     }
     static synchronized double consumoGeneral(Context c) { return historial(c).consumoGeneral(); }
+    // la última batería que se vio: {%, cuándo (ms), capacidad kWh}; null si nunca hubo una lectura
+    static synchronized double[] ultima(Context c) {
+        CubiHistorial x = historial(c);
+        return Double.isNaN(x.ultBat) || x.ultT <= 0 ? null : new double[]{x.ultBat, x.ultT, x.capacidad};
+    }
+    // copia de tramos y cargas para dibujar las listas sin tocar lo que sigue cambiando
+    static synchronized List<CubiHistorial.Tramo> tramos(Context c) { return new ArrayList<>(historial(c).tramos); }
+    static synchronized List<CubiHistorial.Carga> cargas(Context c) { return new ArrayList<>(historial(c).cargas); }
+    static synchronized double kwh(Context c, double puntos) { return historial(c).kwh(puntos); }
 
     // ---------- lugares: nombre corto con el buscador de direcciones del celular (sin señal queda "" y se muestra "—") ----------
     private static boolean nombrando;

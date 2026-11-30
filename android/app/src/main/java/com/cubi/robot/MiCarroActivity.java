@@ -34,8 +34,13 @@ import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.gms.maps.model.Polyline;
 import com.google.android.gms.maps.model.PolylineOptions;
 
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.Locale;
 
 // ¿Dónde está mi carro? El mapa de Google (si el usuario puso su llave) con el carro donde lo vio el rastreador
@@ -49,7 +54,11 @@ public class MiCarroActivity extends Activity {
     private LinearLayout hoja;
     private Marker carro;
     private Polyline linea;
-    private TextView chip, lejos, hoyKm, aviso, bRecorrido, crudo, bateria, hoyEnergia;
+    private TextView chip, lejos, hoyKm, aviso, bRecorrido, crudo, bateria, hoyEnergia, pctTitulo;
+    private BateriaView icono;
+    private LinearLayout histBox, resumenBox, cargasBox;
+    private final Set<Long> diasAbiertos = new HashSet<>();
+    private boolean verTodo, verMes;
     private TextView[] dias;
     private SinoTrack.Posicion pos;
     private boolean verRecorrido, encuadrado, kmPedido;
@@ -101,7 +110,15 @@ public class MiCarroActivity extends Activity {
         sv.addOnLayoutChangeListener((v, l, t, rr, bb, ol, ot, orr, ob) -> { if (t != ot) { ajustarPadding(); pintarMapa(); } });
 
         String nom = getSharedPreferences("cubi", 0).getString("carroNombre", "");
-        hoja.addView(texto(nom.isEmpty() ? "Mi carro" : nom, 26, TINTA, true));   // el nombre que se le puso en Conexiones
+        // el nombre que se le puso en Conexiones, y al lado la batería dibujada con su %
+        LinearLayout titulo = new LinearLayout(this);
+        titulo.setOrientation(LinearLayout.HORIZONTAL); titulo.setGravity(Gravity.CENTER_VERTICAL);
+        titulo.addView(texto(nom.isEmpty() ? "Mi carro" : nom, 26, TINTA, true), new LinearLayout.LayoutParams(0, -2, 1));
+        icono = new BateriaView(this); icono.setVisibility(View.GONE);
+        titulo.addView(icono, new LinearLayout.LayoutParams(Math.round(40 * dp), Math.round(20 * dp)));
+        pctTitulo = texto("", 16, TINTA, true); pctTitulo.setPadding(Math.round(6 * dp), 0, 0, 0);
+        titulo.addView(pctTitulo);
+        hoja.addView(titulo);
         aviso = texto(vista == null ? (CubiGoogle.llave(this).isEmpty() ? "Sin llave de Google no hay mapa: pon la tuya en Conexiones." : "Falta aceptar los términos de Google en Conexiones para ver el mapa.") : "", 13, GRIS, false);
         aviso.setVisibility(vista == null ? View.VISIBLE : View.GONE);
         hoja.addView(aviso);
@@ -113,13 +130,13 @@ public class MiCarroActivity extends Activity {
             LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(-1, -2); lt.topMargin = Math.round(8 * dp);
             hoja.addView(t, lt);
         }
+        histBox = caja(); resumenBox = caja(); cargasBox = caja();
         pintarEnergia();
 
         LinearLayout fila = new LinearLayout(this);
         fila.setOrientation(LinearLayout.HORIZONTAL);
         fila.setPadding(0, Math.round(10 * dp), 0, 0);
         chip = pastilla("Buscando el carro…", 0x26ffffff, TINTA);
-        chip.setSingleLine(true); chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
         fila.addView(chip, new LinearLayout.LayoutParams(0, -2, 1));
         // volver a preguntarle al rastreador ya mismo
         TextView act = pastilla("🔄", 0x26ffffff, TINTA);
@@ -133,12 +150,14 @@ public class MiCarroActivity extends Activity {
         hoyKm = texto("", 13, GRIS, false);
         hoja.addView(hoyKm);
 
+        TextView comoIr = texto("Cómo ir a tu carro", 13, GRIS, false); comoIr.setPadding(0, Math.round(14 * dp), 0, 0);
+        hoja.addView(comoIr);
         LinearLayout ir = new LinearLayout(this);
         ir.setOrientation(LinearLayout.HORIZONTAL);
-        ir.setPadding(0, Math.round(14 * dp), 0, 0);
-        ir.addView(boton("🚶 Caminando", true, v -> navegar("w")), new LinearLayout.LayoutParams(0, -2, 1));
+        ir.setPadding(0, Math.round(6 * dp), 0, 0);
+        ir.addView(boton("🚶 Ir caminando", true, v -> navegar("w")), new LinearLayout.LayoutParams(0, -2, 1));
         View hueco = new View(this); ir.addView(hueco, new LinearLayout.LayoutParams(Math.round(10 * dp), 1));
-        ir.addView(boton("🚕 En carro", false, v -> navegar("d")), new LinearLayout.LayoutParams(0, -2, 1));
+        ir.addView(boton("🚕 Ir en carro", false, v -> navegar("d")), new LinearLayout.LayoutParams(0, -2, 1));
         hoja.addView(ir);
 
         bRecorrido = boton("Recorrido", false, v -> { verRecorrido = !verRecorrido; pintarDias(); cargarRecorrido(); });
@@ -231,14 +250,18 @@ public class MiCarroActivity extends Activity {
     private void pintarEnergia() {
         SharedPreferences p = getSharedPreferences("cubi", 0);
         try { CubiHistorialDisco.tic(this); } catch (Throwable ignored) { }     // cierra el tramo o la carga que ya se acabó
-        long hora = p.getLong("energia_hora", 0);
-        if (hora == 0 || !p.contains("energia_soc")) bateria.setText("Batería: sin dato todavía. Llega por Android Auto cuando el celular está conectado al carro.");
+        // lo último que mandó el carro; si las preferencias no lo tienen, la última batería que guardó el historial
+        double soc = Double.NaN, cap = p.getFloat("energia_capacidad", 58.3f); long hora = 0;
+        if (p.getLong("energia_hora", 0) > 0 && p.contains("energia_soc")) { soc = p.getFloat("energia_soc", 0); hora = p.getLong("energia_hora", 0); }
+        else { double[] u = CubiHistorialDisco.ultima(this); if (u != null) { soc = u[0]; hora = (long) u[1]; cap = u[2]; } }
+        if (Double.isNaN(soc)) { bateria.setText("Batería: sin dato todavía. Llega por Android Auto cuando el celular está conectado al carro."); icono.setVisibility(View.GONE); pctTitulo.setText(""); }
         else {
-            double cap = p.getFloat("energia_capacidad", 58.3f), soc = p.getFloat("energia_soc", 0), queda = soc / 100 * cap;
+            double queda = soc / 100 * cap;
             double rango = p.getFloat("energia_rango", Float.NaN) * CubiCarro.Lienzo.WLTP_DE_NEDC;     // la del carro, en WLTP
-            double[] hy = CubiHistorialDisco.hoy(this);
-            double cHoy = CubiHistorial.consumo(hy[2], hy[3]), cGen = CubiHistorialDisco.consumoGeneral(this);
-            StringBuilder s = new StringBuilder("🔋 " + Math.round(soc) + " % · " + n1(queda) + " de " + n1(cap) + " kWh · último dato " + MiCarroWidget.hace(hora));
+            double[] h0 = CubiHistorialDisco.hoy(this);
+            double cHoy = CubiHistorial.consumo(h0[2], h0[3]), cGen = CubiHistorialDisco.consumoGeneral(this);
+            icono.poner(soc); icono.setVisibility(View.VISIBLE); pctTitulo.setText(Math.round(soc) + " %");
+            StringBuilder s = new StringBuilder("🔋 " + Math.round(soc) + " % · " + n1(queda) + " de " + n1(cap) + " kWh · último dato: " + MiCarroWidget.hace(hora));
             s.append("\nAutonomía: carro ").append(km0(rango)).append(" · hoy ").append(km0(queda / cHoy * 100)).append(" · promedio ").append(km0(queda / cGen * 100));
             double kw = p.getFloat("energia_kw", Float.NaN);
             if (p.getBoolean("energia_cargando", false) && System.currentTimeMillis() - hora < 15 * 60000L) {
@@ -251,6 +274,177 @@ public class MiCarroActivity extends Activity {
         double c = CubiHistorial.consumo(hy[2], hy[3]);
         hoyEnergia.setText(hy[0] < 0.1 ? "Hoy: sin recorridos guardados"
                 : "Hoy: " + n1(hy[0]) + " km · " + Math.round(hy[1]) + " % gastado · " + n1(hy[2]) + " kWh · " + (Double.isNaN(c) ? "—" : n1(c)) + " kWh/100 km" + (hy[0] > hy[3] + 0.05 ? " (parte aprox.)" : ""));
+        pintarHistorial();
+    }
+
+    // ---------- historial, resumen y cargas (salen de historial_carro.json) ----------
+    private LinearLayout caja() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(Math.round(12 * dp), Math.round(8 * dp), Math.round(12 * dp), Math.round(8 * dp));
+        l.setBackground(vidrio(0x1fffffff, 14));
+        LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(-1, -2); lt.topMargin = Math.round(8 * dp);
+        hoja.addView(l, lt);
+        return l;
+    }
+    private static long diaDe(long t) {
+        Calendar c = Calendar.getInstance(); c.setTimeInMillis(t);
+        c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+    private static String lug(String s) { return s == null || s.isEmpty() || s.equals("-") ? "—" : s; }
+    private static String dur(long ms) { long m = Math.max(0, ms / 60000); return m < 60 ? m + " min" : m / 60 + " h " + String.format(Locale.US, "%02d", m % 60) + " min"; }
+    private static String pct0(double v) { return Double.isNaN(v) ? "?" : Math.round(v) + " %"; }
+    private static String nombreDia(long d) {
+        long hoy = diaDe(System.currentTimeMillis());
+        if (d == hoy) return "Hoy";
+        if (d == diaDe(hoy - 12 * 3600000L)) return "Ayer";
+        String s = new java.text.SimpleDateFormat("EEE d/MM", new Locale("es")).format(new java.util.Date(d));
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+    // {km, kWh con % conocido, km con % conocido} de una lista de tramos
+    private double[] suma(List<CubiHistorial.Tramo> l) {
+        double km = 0, kwh = 0, kmP = 0;
+        for (CubiHistorial.Tramo x : l) { km += x.km; if (x.conPorcentaje() && !x.aprox) { kwh += CubiHistorialDisco.kwh(this, x.pct()); kmP += x.km; } }
+        return new double[]{km, kwh, kmP};
+    }
+    private TextView fila(String s, int color, float sp) { TextView t = texto(s, sp, color, false); t.setPadding(0, Math.round(4 * dp), 0, Math.round(4 * dp)); return t; }
+    private TextView subtitulo(String s) { TextView t = texto(s, 13, GRIS, true); t.setPadding(0, 0, 0, Math.round(4 * dp)); return t; }
+    private static long t0(Object o) { return o instanceof CubiHistorial.Tramo ? ((CubiHistorial.Tramo) o).t0 : ((CubiHistorial.Carga) o).t0; }
+    private static void en(TreeMap<Long, List<Object>> m, long d, Object o) { if (!m.containsKey(d)) m.put(d, new ArrayList<>()); m.get(d).add(o); }
+
+    private void pintarHistorial() {
+        List<CubiHistorial.Tramo> ts = CubiHistorialDisco.tramos(this);
+        List<CubiHistorial.Carga> cs = CubiHistorialDisco.cargas(this);
+        // --- historial por día, el más reciente arriba ---
+        histBox.removeAllViews();
+        histBox.addView(subtitulo("Historial de recorridos"));
+        TreeMap<Long, List<Object>> porDia = new TreeMap<>(java.util.Collections.reverseOrder());
+        for (CubiHistorial.Tramo x : ts) en(porDia, diaDe(x.t0), x);
+        for (CubiHistorial.Carga x : cs) en(porDia, diaDe(x.t0), x);
+        if (porDia.isEmpty()) histBox.addView(fila("Todavía no hay recorridos guardados.", GRIS, 13));
+        int n = 0;
+        for (Map.Entry<Long, List<Object>> e : porDia.entrySet()) {
+            if (!verTodo && n++ >= 7) break;
+            final long dia = e.getKey();
+            List<Object> items = e.getValue();
+            java.util.Collections.sort(items, (a, b) -> Long.compare(t0(a), t0(b)));
+            List<CubiHistorial.Tramo> dts = new ArrayList<>();
+            for (Object o : items) if (o instanceof CubiHistorial.Tramo) dts.add((CubiHistorial.Tramo) o);
+            double[] r = suma(dts); double c = CubiHistorial.consumo(r[1], r[2]);
+            boolean abierto = diasAbiertos.contains(dia);
+            TextView cab = fila((abierto ? "▾ " : "▸ ") + nombreDia(dia) + " · " + n1(r[0]) + " km · " + (Double.isNaN(c) ? "—" : n1(c)) + " kWh/100 km", TINTA, 15);
+            cab.setTypeface(Typeface.DEFAULT_BOLD);
+            cab.setOnClickListener(v -> { if (!diasAbiertos.remove(dia)) diasAbiertos.add(dia); pintarHistorial(); });
+            histBox.addView(cab);
+            if (!abierto) continue;
+            for (Object o : items) {
+                TextView t;
+                if (o instanceof CubiHistorial.Tramo) {
+                    CubiHistorial.Tramo x = (CubiHistorial.Tramo) o;
+                    StringBuilder s = new StringBuilder(lug(x.de) + " (" + pct0(x.bat0) + ") → " + lug(x.a) + " (" + pct0(x.bat1) + ")\n" + n1(x.km) + " km · " + dur(x.t1 - x.t0));
+                    if (x.conPorcentaje()) {
+                        double kwh = CubiHistorialDisco.kwh(this, x.pct()), cx = CubiHistorial.consumo(kwh, x.km);
+                        s.append(" · ").append(n1(kwh)).append(" kWh · ").append(Double.isNaN(cx) ? "—" : n1(cx)).append(" kWh/100 km");
+                    }
+                    if (x.aprox) s.append(" · aprox.");
+                    t = fila(s.toString(), TINTA, 13);
+                } else t = fila("⚡ " + textoCarga((CubiHistorial.Carga) o), VERDE, 13);
+                t.setPadding(Math.round(14 * dp), Math.round(2 * dp), 0, Math.round(6 * dp));
+                histBox.addView(t);
+            }
+        }
+        if (porDia.size() > 7) {
+            TextView ver = fila(verTodo ? "Ver menos" : "Ver todo", 0xff4fc3ff, 14); ver.setTypeface(Typeface.DEFAULT_BOLD);
+            ver.setOnClickListener(v -> { verTodo = !verTodo; pintarHistorial(); });
+            histBox.addView(ver);
+        }
+
+        // --- resumen de la semana o del mes ---
+        resumenBox.removeAllViews();
+        int nd = verMes ? 30 : 7;
+        LinearLayout cab = new LinearLayout(this); cab.setOrientation(LinearLayout.HORIZONTAL); cab.setGravity(Gravity.CENTER_VERTICAL);
+        cab.addView(subtitulo("Resumen"), new LinearLayout.LayoutParams(0, -2, 1));
+        for (int i = 0; i < 2; i++) {
+            final boolean mes = i == 1;
+            TextView b = pastilla(mes ? "Mes" : "Semana", mes == verMes ? 0xff0a84ff : 0x26ffffff, TINTA); b.setTextSize(13);
+            b.setOnClickListener(v -> { verMes = mes; pintarHistorial(); });
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.leftMargin = Math.round(6 * dp);
+            cab.addView(b, l);
+        }
+        resumenBox.addView(cab);
+        Calendar k = Calendar.getInstance(); k.setTimeInMillis(diaDe(System.currentTimeMillis())); k.add(Calendar.DAY_OF_MONTH, -(nd - 1));
+        long desde = k.getTimeInMillis();
+        double[] kmDia = new double[nd]; String[] et = new String[nd];
+        List<CubiHistorial.Tramo> dentro = new ArrayList<>();
+        for (CubiHistorial.Tramo x : ts) if (x.t0 >= desde) { dentro.add(x); int i = (int) Math.round((diaDe(x.t0) - desde) / 86400000.0); if (i >= 0 && i < nd) kmDia[i] += x.km; }
+        int ncargas = 0; for (CubiHistorial.Carga x : cs) if (x.t0 >= desde) ncargas++;
+        for (int i = 0; i < nd; i++) {
+            k.setTimeInMillis(desde); k.add(Calendar.DAY_OF_MONTH, i);
+            et[i] = verMes ? (i % 5 == 0 || i == nd - 1 ? String.valueOf(k.get(Calendar.DAY_OF_MONTH)) : "") : new java.text.SimpleDateFormat("EEE", new Locale("es")).format(k.getTime()).substring(0, 1).toUpperCase();
+        }
+        BarrasView barras = new BarrasView(this); barras.poner(kmDia, et, !verMes);
+        resumenBox.addView(barras, new LinearLayout.LayoutParams(-1, Math.round(110 * dp)));
+        double[] r = suma(dentro); double c = CubiHistorial.consumo(r[1], r[2]);
+        resumenBox.addView(fila(n1(r[0]) + " km · " + (Double.isNaN(c) ? "—" : n1(c)) + " kWh/100 km promedio · " + ncargas + (ncargas == 1 ? " carga" : " cargas"), TINTA, 14));
+
+        // --- últimas cargas ---
+        cargasBox.removeAllViews();
+        cargasBox.addView(subtitulo("Últimas cargas"));
+        if (cs.isEmpty()) cargasBox.addView(fila("Todavía no hay cargas guardadas.", GRIS, 13));
+        for (int i = cs.size() - 1; i >= 0 && i >= cs.size() - 8; i--) {
+            CubiHistorial.Carga x = cs.get(i);
+            cargasBox.addView(fila("⚡ " + nombreDia(diaDe(x.t0)) + " " + MiCarroWidget.hora(x.t0) + "\n" + textoCarga(x), VERDE, 13));
+        }
+    }
+    // "Carga en X 38 % → 90 %, +30,3 kWh, 52 min, ~35 kW" (lo que no se midió se omite)
+    private String textoCarga(CubiHistorial.Carga x) {
+        StringBuilder s = new StringBuilder("Carga en " + lug(x.lugar) + " " + pct0(x.bat0) + " → " + pct0(x.bat1) + ", +" + n1(CubiHistorialDisco.kwh(this, x.bat1 - x.bat0)) + " kWh");
+        if (!x.aprox) s.append(", ").append(dur(x.t1 - x.t0));
+        if (!Double.isNaN(x.kw)) s.append(", ~").append(Math.round(x.kw)).append(" kW");
+        if (x.aprox) s.append(" · aprox.");
+        return s.toString();
+    }
+
+    // batería dibujada: contorno redondeado, relleno según el % (verde más de 50, naranja 20 a 50, rojo menos de 20)
+    static final class BateriaView extends View {
+        private double soc;
+        private final android.graphics.Paint pn = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        BateriaView(android.content.Context c) { super(c); }
+        void poner(double s) { soc = Math.max(0, Math.min(100, s)); invalidate(); }
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float w = getWidth(), h = getHeight(), d = getResources().getDisplayMetrics().density, g = 2 * d, nub = 3 * d;
+            int col = soc > 50 ? 0xff30d158 : soc >= 20 ? 0xffff9f43 : 0xffff453a;
+            pn.setStyle(android.graphics.Paint.Style.STROKE); pn.setStrokeWidth(g); pn.setColor(0xffdfe4f5);
+            android.graphics.RectF cuerpo = new android.graphics.RectF(g / 2, g / 2, w - nub - g / 2, h - g / 2);
+            cv.drawRoundRect(cuerpo, 5 * d, 5 * d, pn);
+            pn.setStyle(android.graphics.Paint.Style.FILL);
+            cv.drawRoundRect(new android.graphics.RectF(w - nub, h * 0.32f, w, h * 0.68f), d, d, pn);
+            pn.setColor(col);
+            float in = g * 1.8f, ancho = (cuerpo.width() - 2 * in) * (float) (soc / 100);
+            if (ancho > 0) cv.drawRoundRect(new android.graphics.RectF(cuerpo.left + in, cuerpo.top + in, cuerpo.left + in + Math.max(ancho, 2 * d), cuerpo.bottom - in), 3 * d, 3 * d, pn);
+        }
+    }
+    // barras de km por día
+    static final class BarrasView extends View {
+        private double[] v = new double[0]; private String[] et = new String[0]; private boolean valores;
+        private final android.graphics.Paint pn = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        BarrasView(android.content.Context c) { super(c); }
+        void poner(double[] km, String[] e, boolean val) { v = km; et = e; valores = val; invalidate(); }
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float d = getResources().getDisplayMetrics().density, w = getWidth(), h = getHeight(), pie = 16 * d, tope = 14 * d;
+            double max = 1; for (double x : v) max = Math.max(max, x);
+            float paso = w / Math.max(1, v.length), ancho = paso * 0.62f;
+            pn.setTextAlign(android.graphics.Paint.Align.CENTER); pn.setTextSize(10 * d);
+            for (int i = 0; i < v.length; i++) {
+                float cx = paso * (i + 0.5f), alto = Math.max((float) (v[i] / max) * (h - pie - tope), 2 * d);
+                pn.setColor(v[i] > 0 ? 0xff4fc3ff : 0x26ffffff);
+                cv.drawRoundRect(new android.graphics.RectF(cx - ancho / 2, h - pie - alto, cx + ancho / 2, h - pie), 3 * d, 3 * d, pn);
+                pn.setColor(0xff9aa3bf);
+                cv.drawText(et[i], cx, h - 3 * d, pn);
+                if (valores && v[i] > 0) { pn.setColor(0xfff5f7ff); cv.drawText(String.valueOf(Math.round(v[i])), cx, h - pie - alto - 3 * d, pn); }
+            }
+        }
     }
 
     // ---------- datos ----------
