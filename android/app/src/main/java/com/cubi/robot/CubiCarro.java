@@ -810,7 +810,7 @@ public class CubiCarro extends CarAppService {
         boolean fundido;                                              // el mapa y los datos van translúcidos sobre el fondo de Zelda
         String falla;                                               // el último error al dibujar, si hubo
         private android.graphics.Bitmap cuadroZ, mascZ;                // el cuadro de ahora (la gata, sin fondo) y su silueta
-        private Paint bordeV, bordeH, bordeD;                                 // el desvanecido de los bordes del clip del bache
+        private Paint bordeV, bordeH, bordeD; private float bordeDw;                              // el desvanecido de los bordes del clip del bache
         private final Paint pm = new Paint(Paint.FILTER_BITMAP_FLAG);   // pinta la silueta como recorte: deja de la capa solo donde la silueta es blanca
         { pm.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)); pm.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 1,0,0,0,0})); }
         private String cuadroDe = "", clipDe = "";
@@ -996,12 +996,12 @@ public class CubiCarro extends CarAppService {
                 if (idx >= 24 && idx < 80) c.drawRect(0, 0, bw, 648, bordeV);   // arriba solo mientras vuela: quieta, a Charlotte las orejas le llegan al borde
                 c.drawRect(0, 0, bw, 648, bordeH);
             }
-            if (clip.equals("baile") && gata.equals("charlotte")) {   // el JPG trae las manos cortadas en su borde derecho (en pantalla el izquierdo, por el espejo): se desvanecen en vez de cortarse en seco
-                if (bordeD == null) {
-                    bordeD = new Paint(); bordeD.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            if (gata.equals("charlotte") ? clip.equals("baile") || clip.equals("susto") : clip.equals("frenon")) {   // estos JPG traen la gata cortada en su borde derecho
+                if (bordeD == null) { bordeD = new Paint(); bordeD.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)); }
+                if (bordeDw != bw) { bordeDw = bw;                      // (en pantalla el izquierdo, por el espejo): se desvanecen en vez de cortarse en seco; cada clip tiene su ancho
                     bordeD.setShader(new android.graphics.LinearGradient(0, 0, bw, 0, new int[]{0xff000000, 0xff000000, 0}, new float[]{0, 0.9f, 1}, android.graphics.Shader.TileMode.CLAMP));
                 }
-                c.drawRect(0, 0, bw, 648, bordeD);
+                c.drawRect(0, 0, bw, b.getHeight(), bordeD);
             }
             c.restore();
             if (conTexto && musicaZ && sv != null) {                  // la letra (o el nombre de la canción) y el artista, por delante
