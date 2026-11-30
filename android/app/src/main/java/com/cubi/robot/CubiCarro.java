@@ -810,6 +810,7 @@ public class CubiCarro extends CarAppService {
         boolean fundido;                                              // el mapa y los datos van translúcidos sobre el fondo de Zelda
         String falla;                                               // el último error al dibujar, si hubo
         private android.graphics.Bitmap cuadroZ, mascZ;                // el cuadro de ahora (la gata, sin fondo) y su silueta
+        private Paint bordeV, bordeH;                                 // el desvanecido de los bordes del clip del bache
         private final Paint pm = new Paint(Paint.FILTER_BITMAP_FLAG);   // pinta la silueta como recorte: deja de la capa solo donde la silueta es blanca
         { pm.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)); pm.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 1,0,0,0,0})); }
         private String cuadroDe = "", clipDe = "";
@@ -985,6 +986,16 @@ public class CubiCarro extends CarAppService {
             android.graphics.BitmapShader sil = new android.graphics.BitmapShader(mascZ, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
             mm.setScale(b.getWidth() / (float) mascZ.getWidth(), b.getHeight() / (float) mascZ.getHeight()); sil.setLocalMatrix(mm);
             pm.setShader(sil); c.drawPaint(pm); pm.setShader(null);   // llena toda la capa: fuera de la silueta todo queda transparente
+            if (clip.equals("bache")) {                               // sale volando por arriba y vuelve por un lado: se desvanece en el borde
+                if (bordeV == null) {                                  // del cuadro en vez de cortarse en seco (un tercio arriba, un octavo a los lados)
+                    bordeV = new Paint(); bordeV.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+                    bordeV.setShader(new android.graphics.LinearGradient(0, 0, 0, 648 * 0.33f, 0, 0xff000000, android.graphics.Shader.TileMode.CLAMP));
+                    bordeH = new Paint(bordeV);
+                    bordeH.setShader(new android.graphics.LinearGradient(0, 0, bw, 0, new int[]{0, 0xff000000, 0xff000000, 0}, new float[]{0, 0.12f, 0.88f, 1}, android.graphics.Shader.TileMode.CLAMP));
+                }
+                if (idx >= 24 && idx < 80) c.drawRect(0, 0, bw, 648, bordeV);   // arriba solo mientras vuela: quieta, a Charlotte las orejas le llegan al borde
+                c.drawRect(0, 0, bw, 648, bordeH);
+            }
             c.restore();
             if (conTexto && musicaZ && sv != null) {                  // la letra (o el nombre de la canción) y el artista, por delante
                 if (anchoZ) letra(c, sv, libre + (x1 - libre) * 0.06f, y0 + vh * 0.2f, (x1 - libre) * 0.88f, vh * 0.62f);
