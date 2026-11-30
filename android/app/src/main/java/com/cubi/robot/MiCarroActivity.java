@@ -44,6 +44,7 @@ public class MiCarroActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private MapView vista;
     private GoogleMap mapa;
+    private LinearLayout hoja;
     private Marker carro;
     private Polyline linea;
     private TextView chip, lejos, hoyKm, aviso, bRecorrido, crudo;
@@ -77,7 +78,7 @@ public class MiCarroActivity extends Activity {
                     try { m.setMapStyle(new MapStyleOptions(CubiGoogle.ESTILO)); } catch (Throwable t) { }
                     try { if (puedoUbicar()) m.setMyLocationEnabled(true); } catch (Throwable t) { }
                     m.getUiSettings().setMapToolbarEnabled(false);
-                    m.setPadding(0, Math.round(40 * dp), 0, Math.round(300 * dp));
+                    ajustarPadding();
                     pintarMapa();
                 });
             } catch (Throwable t) { vista = null; }
@@ -91,6 +92,8 @@ public class MiCarroActivity extends Activity {
         FrameLayout.LayoutParams lh = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         lh.setMargins(Math.round(10 * dp), 0, Math.round(10 * dp), Math.round(12 * dp));
         raiz.addView(hoja, lh);
+        this.hoja = hoja;
+        hoja.addOnLayoutChangeListener((v, l, t, rr, bb, ol, ot, orr, ob) -> { if (t != ot) { ajustarPadding(); pintarMapa(); } });
 
         String nom = getSharedPreferences("cubi", 0).getString("carroNombre", "");
         hoja.addView(texto(nom.isEmpty() ? "Mi carro" : nom, 26, TINTA, true));   // el nombre que se le puso en Conexiones
@@ -102,9 +105,11 @@ public class MiCarroActivity extends Activity {
         fila.setOrientation(LinearLayout.HORIZONTAL);
         fila.setPadding(0, Math.round(10 * dp), 0, 0);
         chip = pastilla("Buscando el carro…", 0x26ffffff, TINTA);
-        fila.addView(chip);
+        chip.setSingleLine(true); chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        fila.addView(chip, new LinearLayout.LayoutParams(0, -2, 1));
         // volver a preguntarle al rastreador ya mismo
-        TextView act = pastilla("🔄 Actualizar", 0x26ffffff, TINTA);
+        TextView act = pastilla("🔄", 0x26ffffff, TINTA);
+        act.setContentDescription("Actualizar");
         act.setOnClickListener(v -> { chip.setText("Preguntando al rastreador…"); refrescar(); });
         LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(-2, -2); la.leftMargin = Math.round(8 * dp);
         fila.addView(act, la);
@@ -123,11 +128,14 @@ public class MiCarroActivity extends Activity {
         hoja.addView(ir);
 
         bRecorrido = boton("Recorrido", false, v -> { verRecorrido = !verRecorrido; pintarDias(); cargarRecorrido(); });
-        LinearLayout.LayoutParams lr = new LinearLayout.LayoutParams(-1, -2); lr.topMargin = Math.round(10 * dp);
-        hoja.addView(bRecorrido, lr);
+        LinearLayout ir2 = new LinearLayout(this);
+        ir2.setOrientation(LinearLayout.HORIZONTAL);
+        ir2.setPadding(0, Math.round(10 * dp), 0, 0);
+        ir2.addView(bRecorrido, new LinearLayout.LayoutParams(0, -2, 1));
+        ir2.addView(new View(this), new LinearLayout.LayoutParams(Math.round(10 * dp), 1));
         // ver el carro en la app de Google Maps (sirve aunque no haya llave para el mapa de aquí)
-        LinearLayout.LayoutParams lg = new LinearLayout.LayoutParams(-1, -2); lg.topMargin = Math.round(10 * dp);
-        hoja.addView(boton("🗺️ Ver en Google Maps", vista == null, v -> verEnMaps()), lg);
+        ir2.addView(boton("🗺️ Google Maps", vista == null, v -> verEnMaps()), new LinearLayout.LayoutParams(0, -2, 1));
+        hoja.addView(ir2);
         LinearLayout fd = new LinearLayout(this);
         fd.setOrientation(LinearLayout.HORIZONTAL);
         fd.setPadding(0, Math.round(10 * dp), 0, 0);
@@ -157,6 +165,10 @@ public class MiCarroActivity extends Activity {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color); g.setCornerRadius(radio * dp); g.setStroke(Math.max(1, Math.round(dp)), 0x29ffffff);
         return g;
+    }
+    private void ajustarPadding() {
+        if (mapa == null || hoja == null || hoja.getHeight() == 0) return;
+        mapa.setPadding(0, Math.round(40 * dp), 0, hoja.getHeight() + Math.round(12 * dp));
     }
     private TextView texto(String s, float sp, int color, boolean negrita) {
         TextView t = new TextView(this);
