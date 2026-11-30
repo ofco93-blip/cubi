@@ -801,8 +801,8 @@ void tareaPantalla(void *) {
       const dib::Rect &r = e.rs.r[k];
       const int w = r.x1 - r.x0, h = r.y1 - r.y0;
       if (w <= 0 || h <= 0) continue;
-      const int k = placa175 ? giro175 & 3 : 0;
-      if (k) mandarGirado(e.mem, r, k);
+      const int gk = placa175 ? giro175 & 3 : 0;
+      if (gk) mandarGirado(e.mem, r, gk);
       else if (w == dib::RW) panel->draw16bitRGBBitmap(panX, panY + r.y0, e.mem + (uint32_t)r.y0 * dib::RW, dib::RW, h);
       else {   // se abre la ventana una vez y se manda renglón por renglón desde la memoria (antes se copiaba a otra: PSRAM a PSRAM)
         panel->startWrite();
