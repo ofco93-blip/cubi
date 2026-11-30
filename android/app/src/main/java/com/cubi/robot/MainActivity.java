@@ -213,13 +213,21 @@ public class MainActivity extends Activity {
     }
 
     private byte[] descargar(String url) throws Exception {
+        try (InputStream in = abrir(url)) { return leer(in); }
+    }
+
+    private static InputStream abrir(String url) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setInstanceFollowRedirects(true);
         c.setConnectTimeout(10000);
         c.setReadTimeout(30000);
-        try (InputStream in = c.getInputStream()) {
-            return leer(in);
-        }
+        return c.getInputStream();
+    }
+
+    static void copiar(InputStream in, OutputStream o) throws Exception {
+        byte[] b = new byte[65536];
+        int n;
+        while ((n = in.read(b)) > 0) o.write(b, 0, n);
     }
 
     // número de compilación: el tag es v2.0.N y N es el versionCode de esa app
@@ -233,12 +241,13 @@ public class MainActivity extends Activity {
 
     // Android Auto solo muestra en el carro apps que figuren instaladas por Play Store. Se pasa por el instalador del
     // celular pidiéndole esa marca (lo mismo que hace AAAD); si no se puede, se instala como antes.
-    private void instalarApk(byte[] apk) throws Exception {
+    // El APK pesa cientos de MB: va del flujo directo al archivo, nunca entero en memoria (si no, OutOfMemory).
+    private void instalarApk(InputStream apk) throws Exception {
+        File d = new File(getCacheDir(), "apk");
+        d.mkdirs();
+        File f = new File(d, "cubi.apk");
+        try (OutputStream o = new FileOutputStream(f)) { copiar(apk, o); }
         try {
-            File d = new File(getCacheDir(), "apk");
-            d.mkdirs();
-            File f = new File(d, "cubi.apk");
-            try (OutputStream o = new FileOutputStream(f)) { o.write(apk); }
             Uri u = androidx.core.content.FileProvider.getUriForFile(this, "com.cubi.robot.archivos", f);
             startActivityForResult(new Intent(Intent.ACTION_INSTALL_PACKAGE).setData(u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     .putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, "com.android.vending").putExtra(Intent.EXTRA_RETURN_RESULT, true), 8);
@@ -249,8 +258,8 @@ public class MainActivity extends Activity {
         PackageInstaller pi = getPackageManager().getPackageInstaller();
         int id = pi.createSession(new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL));
         try (PackageInstaller.Session s = pi.openSession(id)) {
-            try (OutputStream o = s.openWrite("cubi.apk", 0, apk.length)) {
-                o.write(apk);
+            try (OutputStream o = s.openWrite("cubi.apk", 0, f.length()); InputStream fi = new FileInputStream(f)) {
+                copiar(fi, o);
                 s.fsync(o);
             }
             Intent i = new Intent(this, MainActivity.class).setAction("cubi.INSTALADA");
@@ -264,7 +273,7 @@ public class MainActivity extends Activity {
         if (i != null && "cubi.AUTO".equals(i.getAction())) {
             i.setAction("");   // una sola vez: sin esto la ventana de instalar salía repetida   // reinstala esta misma versión con la marca, para que salga en Android Auto
             new Thread(() -> {
-                try (InputStream in = new FileInputStream(getApplicationInfo().sourceDir)) { instalarApk(leer(in)); } catch (Exception e) { js("toast('No pude reinstalar')"); }
+                try (InputStream in = new FileInputStream(getApplicationInfo().sourceDir)) { instalarApk(in); } catch (Exception e) { js("toast('No pude reinstalar')"); }
             }).start();
             return;
         }
@@ -771,7 +780,7 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 try {
                     js("toast('Descargando la app nueva…')");
-                    instalarApk(descargar(urlArchivo(ultimaVersion(), "Cubi.apk")));
+                    try (InputStream in = abrir(urlArchivo(ultimaVersion(), "Cubi.apk"))) { instalarApk(in); }
                 } catch (Exception e) {
                     js("toast(" + JSONObject.quote("No pude actualizar la app: " + e.getMessage()) + ")");
                 }
