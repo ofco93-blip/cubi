@@ -667,10 +667,44 @@ static void metros(int m, char *b, size_t n) {
 // El aro del giro, por el borde (como un "cargando"): se va llenando con el reloj desde 300 m y queda completo en el
 // giro. Sólido, con las puntas redondas y un brillo suave; por lo lleno corre un destello de la salida a la punta.
 static void aroBorde(float frac, const Col &c);
+static void aroCuadro(float frac, const Col &c);
 static void aroGiro(float frac) {
   static const Col COLS[4] = {{70, 220, 130}, {255, 140, 40}, {76, 139, 245}, {60, 210, 240}};
   if (aroColor < 0 || aroColor > 3) return;
-  aroBorde(frac, COLS[aroColor]);
+  if (placa18) aroCuadro(frac, COLS[aroColor]); else aroBorde(frac, COLS[aroColor]);   // la cuadrada: el aro va por su borde cuadrado
+}
+// El mismo aro, para la 1.8 cuadrada: por el borde de un rectángulo de puntas redondas, desde arriba al centro y con el
+// reloj. Solo se recorren las franjas del borde (no todo el cuadro). ponytail: sin puntas redondas, la que avanza es plana.
+static void aroCuadro(float frac, const Col &c) {
+  const float m = 7, rr = 38, w = 4, g = 8, cx = FW / 2.f, cy = FH / 2.f, hx = FW / 2.f - m - rr, hy = FH / 2.f - m - rr, arc = PI / 2 * rr;
+  const float per = 4 * hx + 4 * hy + 4 * arc, lleno = per * lim(frac, 0, 1), brillo = fmodf(tAhora * 0.9f, 1) * lleno;
+  const int banda = (int)(m + rr + g + 2);                       // filas de arriba y de abajo que tocan el aro (con las esquinas)
+  for (int y = 0; y < FH; y++) {
+    const bool entera = y < banda || y >= FH - banda;
+    for (int lado = 0; lado < (entera ? 1 : 2); lado++) {
+      const int xa = entera ? 0 : lado ? FW - (int)(m + g + 2) : 0, xb = entera ? FW : lado ? FW : (int)(m + g + 2);
+      for (int x = xa; x < xb; x++) {
+        const float ax = x + .5f - cx, ay = y + .5f - cy, ex = fabsf(ax) - hx, ey = fabsf(ay) - hy;
+        float d, s;                                              // d: distancia al borde; s: cuánto se ha recorrido hasta ahí
+        if (ex > 0 && ey > 0) {                                  // una esquina
+          d = raiz(ex * ex + ey * ey) - rr;
+          if (ax > 0 && ay < 0) s = hx + atan2f(ex, ey) * rr;
+          else if (ax > 0) s = hx + arc + 2 * hy + atan2f(ey, ex) * rr;
+          else if (ay > 0) s = 3 * hx + 2 * arc + 2 * hy + atan2f(ex, ey) * rr;
+          else s = 3 * hx + 3 * arc + 4 * hy + atan2f(ey, ex) * rr;
+        } else if (ex > ey) {                                    // los lados
+          d = ex - rr; s = ax > 0 ? hx + arc + (ay + hy) : 3 * hx + 3 * arc + 2 * hy + (hy - ay);
+        } else {                                                 // arriba y abajo
+          d = ey - rr; s = ay < 0 ? (ax >= 0 ? ax : per + ax) : hx + 2 * arc + 2 * hy + (hx - ax);
+        }
+        const float dd = fabsf(d); if (dd > g) continue;
+        const float aro = lim(w + .5f - dd, 0, 1);
+        const float a = s <= lleno ? fmaxf(aro, lim(1 - (dd - w) / (g - w), 0, 1) * 0.28f) : aro * 0.18f;
+        if (a > 0.01f) mezclar(x, y, c, a);
+        if (s <= lleno && aro > 0) { const float atras = brillo - s; if (atras >= 0 && atras < 90) mezclar(x, y, BLANCO, aro * 0.65f * (1 - atras / 90) * lim(w + .5f - dd - 1, 0, 1)); }
+      }
+    }
+  }
 }
 static void aroBorde(float frac, const Col &c) {
   const float R = C - 7, w = 4, g = 8, lleno = 2 * PI * lim(frac, 0, 1), brillo = fmodf(tAhora * 0.9f, 1) * lleno;
@@ -842,6 +876,7 @@ static void pintarCuadrada() {
   if (nav) {
     const int gm = giroM >= 0 ? max(0, giroM - (int)(raiz(velX * velX + velY * velY) * (tAhora - giroT))) : -1;
     if (!strcmp(giroDir, "fin")) snprintf(b, sizeof b, giroM >= 0 && giroM > 15 ? "Llegando" : "Llegaste"); else if (gm >= 0) metros(gm, b, sizeof b); else b[0] = 0;
+    if (gm >= 0 && gm <= 300 && strcmp(giroDir, "fin")) aroGiro(1 - gm / 300.f);   // el aro cuadrado: se llena desde 300 m del giro
     flecha(cx, 72, 92, giroDir);
     if (b[0]) textoS(b, cx, 150, 44 * k, BLANCO, 1, false, L - 20);
     if (giroCalle[0]) textoS(giroCalle, cx, 186, 18, Col{205, 218, 255}, 1, false, L - 20);

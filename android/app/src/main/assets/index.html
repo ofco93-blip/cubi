@@ -96,7 +96,7 @@ details.mas[open] > summary { border-bottom: 1px solid var(--line); }
 [data-paq="11"] .eyes i { background: #35b85f; box-shadow: none; }
 .paq[data-paq="11"] .eyes, #pantalla[data-paq="11"] { background: #f28c28; }
 .paq[data-paq="11"] .eyes { border-radius: 14px; padding: .1em .3em; }
-.pantalla { width: 200px; height: 160px; border-radius: 36px; background: #000; border: 1px solid var(--borde); display: grid; place-content: center;
+.pantalla { width: 180px; height: 180px; border-radius: 50%; background: #000; border: 1px solid var(--borde); display: grid; place-content: center;
   box-shadow: 0 0 50px -8px color-mix(in srgb, var(--cara) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, .1); }
 .pantalla .eyes { font-size: 78px; }
 .pantalla .eyes i { animation: parpadeo 5s infinite; }
@@ -170,7 +170,7 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
   </div>
 </div>
 
-<!-- ================= CUBI: el robot cuadrado ================= -->
+<!-- ================= GIGI: la pantalla redonda ================= -->
 <section id="tab-cubi">
   <div class="card"><div class="hero">
     <div class="pantalla" id="pantalla" data-paq="1"><span class="eyes"><i></i><i></i></span></div>
@@ -234,10 +234,10 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
   </div>
 </section>
 
-<!-- ================= MAPI: la pantalla redonda del mapa ================= -->
+<!-- ================= MAPI: la pantalla cuadrada del mapa ================= -->
 <section id="tab-mapi" hidden>
   <div class="card"><div class="hero">
-    <div class="redonda"></div>
+    <div class="redonda" style="width:184px;height:151px;border-radius:26px"></div>
     <b id="mapiEstado" style="text-align:center">Buscando a Mapi…</b>
     <p class="note" style="text-align:center">Va por su cuenta: se conecta directo a este celular, no pasa por Gigi.</p>
   </div></div>
@@ -259,7 +259,7 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
     <div class="fila"><span>Tamaño de la flecha<small id="mapiFlechaV">100 %</small></span><input type="range" id="mapiFlecha" min="0.6" max="2.5" step="0.1" value="1" style="width:50%"></div>
     <div class="fila"><span>Tamaño de los números<small id="mapiLetraV">100 %</small></span><input type="range" id="mapiLetra" min="0.7" max="1.5" step="0.05" value="1" style="width:50%"></div>
     <div class="fila"><span>Ancho de la ruta<small id="mapiRutaV">100 %</small></span><input type="range" id="mapiRuta" min="0.5" max="1" step="0.05" value="1" style="width:50%"></div>
-    <div class="fila"><span>Girar la pantalla<small id="mapiGiroV">0°</small></span><input type="range" id="mapiGiro" min="-180" max="180" step="1" value="0" style="width:50%"></div>
+    <div class="fila"><span>Pantalla al revés<small>Si Mapi va montada de cabeza</small></span><label class="sw"><input type="checkbox" id="mapiVoltear"><i></i></label></div>
     <div class="fila"><span>Consumo promedio del carro<small>kWh/100 km, el que muestra el carro desde que lo restableciste. De ahí sale la autonomía.</small></span><input type="number" id="consumoCarro" min="8" max="35" step="0.1" inputmode="decimal" style="width:5.5em"></div>
     <div class="fila"><span>Aro del giro<small>Se va llenando desde 300 m y queda completo en el giro</small></span></div>
     <div class="aros" id="mapiAros"></div>
@@ -606,7 +606,9 @@ $('mapiEstilo').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('m
   };
   pinta();
 }
-['mapiZoom', 'mapiFlecha', 'mapiLetra', 'mapiRuta', 'mapiGiro'].forEach(k => {   // se ve en Mapi al segundo, mientras se mueve
+if (A() && A().mapiAjuste) $('mapiVoltear').checked = Math.abs(A().mapiAjuste('mapiGiro')) > 90;
+$('mapiVoltear').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('mapiGiro', e.target.checked ? 180 : 0); };
+['mapiZoom', 'mapiFlecha', 'mapiLetra', 'mapiRuta'].forEach(k => {   // se ve en Mapi al segundo, mientras se mueve
   const pon = v => { $(k + 'V').textContent = k === 'mapiGiro' ? Math.round(v) + '°' : Math.round(v * 100) + ' %'; };
   if (A() && A().mapiAjuste) { $(k).value = A().mapiAjuste(k); pon(A().mapiAjuste(k)); }
   $(k).oninput = e => { pon(+e.target.value); if (A() && A().mapiAjustar) A().mapiAjustar(k, +e.target.value); };
