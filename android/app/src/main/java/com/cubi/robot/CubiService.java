@@ -105,6 +105,34 @@ public class CubiService extends Service {
     static final int PEDAZO = 240;  // bytes del firmware por escritura (cabe en el MTU de 247)
 
     static CubiService yo;  // la interfaz lo usa directo (mismo proceso)
+    // ---- Baches (prueba): cuándo saltó la gata por última vez. El botón de la app lo pone a mano; el detector, con el
+    // acelerómetro del celular, si se prende en la app. La pantalla del carro lo lee en cada cuadro.
+    static volatile long bacheDesde = -1;
+    private android.hardware.SensorEventListener bacheOido;
+    private float bacheG = 9.81f; private long bacheUltimo;
+    static void bache(String por) { bacheDesde = System.currentTimeMillis(); if (yo != null) CubiCarroDatos.registrar(yo, "BACHE " + por); }
+    void bacheDetector(boolean si) {
+        getSharedPreferences("cubi", 0).edit().putBoolean("bacheDetector", si).apply();
+        android.hardware.SensorManager sm = getSystemService(android.hardware.SensorManager.class);
+        if (sm == null) return;
+        if (bacheOido != null) { sm.unregisterListener(bacheOido); bacheOido = null; }
+        if (!si) return;
+        android.hardware.Sensor ac = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+        if (ac == null) return;
+        bacheOido = new android.hardware.SensorEventListener() {
+            @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+                float m = (float) Math.sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]);
+                bacheG += (m - bacheG) * 0.02f;                       // la gravedad de base, promediada despacio
+                float golpe = Math.abs(m - bacheG);
+                long ya = System.currentTimeMillis();
+                // ponytail: umbral fijo (~0,6 g de sacudón) y 20 s de calma entre saltos; afinar con lo que anote la caja negra
+                if (golpe > BACHE_UMBRAL && ya - bacheUltimo > 20000 && kmh >= 5) { bacheUltimo = ya; bache(String.format(Locale.US, "detectado: %.1f m/s2 a %d km/h", golpe, (int) kmh)); }
+            }
+            @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
+        };
+        sm.registerListener(bacheOido, ac, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+    }
+    static final float BACHE_UMBRAL = 6f;                         // m/s² de sacudón sobre la gravedad para contar como bache
 
     interface Oyente { void js(String code); }
     Oyente oyente;
@@ -162,6 +190,7 @@ public class CubiService extends Service {
                 .build();
         // "Hola Cubi" prendido de entrada (se apaga en la app); no escucha mientras el celular tiene un video sonando
         oidoQuiere = getSharedPreferences("cubi", 0).getBoolean("oido", true);
+        if (getSharedPreferences("cubi", 0).getBoolean("bacheDetector", false)) bacheDetector(true);
         clima();
         primerPlano();
         gps();

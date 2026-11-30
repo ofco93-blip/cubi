@@ -578,6 +578,11 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return "No pude leer el registro: " + e; }
         }
 
+        // pruebas del bache: el botón hace saltar a la gata ya mismo; el interruptor prende el detector del acelerómetro
+        @JavascriptInterface public void bacheProbar() { CubiService.bache("botón de prueba"); }
+        @JavascriptInterface public boolean bacheDetector() { return getSharedPreferences("cubi", 0).getBoolean("bacheDetector", false); }
+        @JavascriptInterface public void bacheDetectorPon(boolean si) { if (CubiService.yo != null) CubiService.yo.bacheDetector(si); else getSharedPreferences("cubi", 0).edit().putBoolean("bacheDetector", si).apply(); }
+
         @JavascriptInterface
         public void carroPon(String k, int v) {
             android.content.SharedPreferences.Editor e = getSharedPreferences("cubi", 0).edit();

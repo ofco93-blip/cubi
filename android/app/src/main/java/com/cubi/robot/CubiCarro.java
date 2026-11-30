@@ -880,7 +880,10 @@ public class CubiCarro extends CarAppService {
                 clip = "senala"; tinte = null; alReves = sv.navDir.equals("maps_izq");
                 j = (int) (((ahora - giroDesde) * 24 / 1000) % vuelta);
             } else giroDesde = 0;
-            android.graphics.Bitmap b = assets == null ? null : cuadro(clip, n - 1 - (j < n ? j : vuelta - j));
+            int idx = n - 1 - (j < n ? j : vuelta - j);
+            long enBache = ahora - CubiService.bacheDesde;              // un bache (o el botón de prueba): sale volando y vuelve
+            if (enBache >= 0 && enBache < BACHE_N * 1000L / 24) { clip = "bache"; idx = (int) (enBache * 24 / 1000); tinte = null; alReves = false; }
+            android.graphics.Bitmap b = assets == null ? null : cuadro(clip, idx);
             int tm = fondo >= 0 && fondo < TEMA.length ? fondo : 4;   // automático: siempre oscuro
             // el color del fondo: el del tema o, durante una reacción al clima, teñido (entra y sale suave con el bucle)
             float ft = tinte == null ? 0 : Math.max(0, Math.min(1, Math.min(j, vuelta - j) / 14f));
@@ -1026,6 +1029,7 @@ public class CubiCarro extends CarAppService {
         // Arriba a la izquierda, como la foto de perfil de una app: la carita redonda de la gata que sale. Tocarla abre un
         // menucito con las dos (se cierra solo a los 6 s); tocar una la escoge.
         static final String[] GATAS = {"zelda", "charlotte"}, NOMBRES = {"Zelda", "Charlotte"};
+        static final int BACHE_N = 144;                               // cuadros del clip del bache (6 s a 24 por segundo)
         static final float[] BAJA_PATAS = {0f, 0.3f};                  // cuánto baja cada gata sobre la pastilla del clima (en altos de la pastilla): Zelda ya trae las patas hasta abajo
         private final RectF gataR = new RectF(), menuR = new RectF(), caraR = new RectF();
         private final RectF[] opR = {new RectF(), new RectF()};
