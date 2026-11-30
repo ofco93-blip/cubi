@@ -116,7 +116,7 @@ public class CubiService extends Service {
     // Frenón: una frenada fuerte (la velocidad del GPS cae de golpe yendo a buena marcha). Mismo interruptor que el detector de baches.
     static void frenon(String por) { bacheClip = "frenon"; bacheDesde = System.currentTimeMillis(); if (yo != null) CubiCarroDatos.registrar(yo, "FRENON " + por); }
     private float vAntes = -1; private long vCuando, frenonUltimo;
-    static final float FRENON_UMBRAL = 6f;                        // m/s² de desaceleración (unos 22 km/h menos en un segundo) para contar como frenón
+    static final float FRENON_UMBRAL = 5f;                        // m/s² de desaceleración (unos 22 km/h menos en un segundo) para contar como frenón
     private void frenonDetector(Location l, long ahora) {
         if (!l.hasSpeed()) return;
         float v = l.getSpeed(); long dt = ahora - vCuando;
@@ -148,7 +148,7 @@ public class CubiService extends Service {
         };
         sm.registerListener(bacheOido, ac, android.hardware.SensorManager.SENSOR_DELAY_GAME);
     }
-    static final float BACHE_UMBRAL = 6f;                         // m/s² de sacudón sobre la gravedad para contar como bache
+    static final float BACHE_UMBRAL = 5f;                         // m/s² de sacudón sobre la gravedad para contar como bache
 
     interface Oyente { void js(String code); }
     Oyente oyente;

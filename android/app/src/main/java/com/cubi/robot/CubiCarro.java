@@ -810,7 +810,7 @@ public class CubiCarro extends CarAppService {
         boolean fundido;                                              // el mapa y los datos van translúcidos sobre el fondo de Zelda
         String falla;                                               // el último error al dibujar, si hubo
         private android.graphics.Bitmap cuadroZ, mascZ;                // el cuadro de ahora (la gata, sin fondo) y su silueta
-        private Paint bordeV, bordeH;                                 // el desvanecido de los bordes del clip del bache
+        private Paint bordeV, bordeH, bordeD;                                 // el desvanecido de los bordes del clip del bache
         private final Paint pm = new Paint(Paint.FILTER_BITMAP_FLAG);   // pinta la silueta como recorte: deja de la capa solo donde la silueta es blanca
         { pm.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)); pm.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 1,0,0,0,0})); }
         private String cuadroDe = "", clipDe = "";
@@ -996,6 +996,13 @@ public class CubiCarro extends CarAppService {
                 if (idx >= 24 && idx < 80) c.drawRect(0, 0, bw, 648, bordeV);   // arriba solo mientras vuela: quieta, a Charlotte las orejas le llegan al borde
                 c.drawRect(0, 0, bw, 648, bordeH);
             }
+            if (clip.equals("baile") && gata.equals("charlotte")) {   // el JPG trae las manos cortadas en su borde derecho (en pantalla el izquierdo, por el espejo): se desvanecen en vez de cortarse en seco
+                if (bordeD == null) {
+                    bordeD = new Paint(); bordeD.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+                    bordeD.setShader(new android.graphics.LinearGradient(0, 0, bw, 0, new int[]{0xff000000, 0xff000000, 0}, new float[]{0, 0.9f, 1}, android.graphics.Shader.TileMode.CLAMP));
+                }
+                c.drawRect(0, 0, bw, 648, bordeD);
+            }
             c.restore();
             if (conTexto && musicaZ && sv != null) {                  // la letra (o el nombre de la canción) y el artista, por delante
                 if (anchoZ) letra(c, sv, libre + (x1 - libre) * 0.06f, y0 + vh * 0.2f, (x1 - libre) * 0.88f, vh * 0.62f);
@@ -1166,7 +1173,7 @@ public class CubiCarro extends CarAppService {
                 float dib = grados.isEmpty() ? 0 : ph * 0.95f, x = x0 + mg * 2;
                 float w1 = ph * 0.45f + dib + wi + wl + ph * 0.45f, w2 = ph * 0.45f + wa + (wa > 0 && wk > 0 ? ph * 0.7f : 0) + wk + ph * 0.45f;
                 float fin = Math.min(x + Math.max(w1, w2), cx - medio);
-                vidrio(c, x, t2, fin, bm); finIzq = fin; climaX0 = x; climaX1 = fin;
+                vidrio(c, x0, t2, fin, bm); finIzq = fin; climaX0 = x0; climaX1 = fin;   // sale pegada al borde izquierdo, como una pestaña
                 p.setStyle(Paint.Style.FILL); p.setColor(0x40ffffff); c.drawRect(x + ph * 0.4f, t + ph * 0.02f, fin - ph * 0.4f, t + ph * 0.02f + Math.max(1, ph * 0.03f), p);   // la rayita entre los dos renglones
                 float q = x + ph * 0.45f;
                 noche = sv != null && sv.climaNoche;
@@ -1204,7 +1211,7 @@ public class CubiCarro extends CarAppService {
                 if (wl > libre) wl = 0;
                 if (wl + wa > libre) wa = 0;                              // y antes que la ciudad se va la altura
                 float fin = Math.min(x + ph * 0.45f + dib + wi + we + wl + wa + ph * 0.45f, cx - medio);
-                vidrio(c, x, t, fin, bm); finIzq = fin; climaX0 = x; climaX1 = fin;
+                vidrio(c, x0, t, fin, bm); finIzq = fin; climaX0 = x0; climaX1 = fin;
                 x += ph * 0.45f;
                 noche = sv != null && sv.climaNoche;
                 if (dib > 0) { clima(c, x + ph * 0.36f, t + ph / 2, ph * 0.3f, estado.toLowerCase(Locale.ROOT)); x += dib; }
@@ -1531,15 +1538,17 @@ public class CubiCarro extends CarAppService {
         // Una cápsula de vidrio: translúcida (deja ver el fondo), más clara arriba, con borde de luz y su sombra.
         // ponytail: no desenfoca lo que tiene detrás (el vidrio de verdad lo hace); en este lienzo eso cuesta un cuadro aparte.
         private android.graphics.Shader vidSh; private float vidT = -1, vidB = -1;
+        private final Path vp = new Path();
         private void vidrio(Canvas c, float xa, float ya, float xb, float yb) {
             float rr = (yb - ya) / 2;
+            float[] rad = {0, 0, rr, rr, rr, rr, 0, 0};                   // pestaña: esquinas izquierdas rectas (pegada al borde), derecha redonda
             if (vidSh == null || vidT != ya || vidB != yb) {
                 vidT = ya; vidB = yb;
                 vidSh = new android.graphics.LinearGradient(0, ya, 0, yb, new int[]{0x70ffffff, 0x30ffffff, 0x48ffffff}, new float[]{0, 0.55f, 1}, android.graphics.Shader.TileMode.CLAMP);
             }
-            p.setStyle(Paint.Style.FILL); p.setColor(0x3d05070c); c.drawRoundRect(xa, ya + rr * 0.12f, xb, yb + rr * 0.12f, rr, rr, p);   // la sombra, que además oscurece el fondo para que se lea la letra
-            p.setColor(0xffffffff); p.setShader(vidSh); c.drawRoundRect(xa, ya, xb, yb, rr, rr, p); p.setShader(null);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f, rr * 0.07f)); p.setColor(0xb3ffffff); c.drawRoundRect(xa, ya, xb, yb, rr, rr, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(0x3d05070c); vp.rewind(); vp.addRoundRect(xa, ya + rr * 0.12f, xb, yb + rr * 0.12f, rad, Path.Direction.CW); c.drawPath(vp, p);   // la sombra, que además oscurece el fondo para que se lea la letra
+            p.setColor(0xffffffff); vp.rewind(); vp.addRoundRect(xa, ya, xb, yb, rad, Path.Direction.CW); p.setShader(vidSh); c.drawPath(vp, p); p.setShader(null);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f, rr * 0.07f)); p.setColor(0xb3ffffff); c.drawPath(vp, p);
             p.setStyle(Paint.Style.FILL);
         }
         // el dibujito del clima: sol, nube, o nube con gotas
