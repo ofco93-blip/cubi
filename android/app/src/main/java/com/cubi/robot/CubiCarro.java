@@ -1166,8 +1166,11 @@ public class CubiCarro extends CarAppService {
                 float dib = grados.isEmpty() ? 0 : ph * 0.95f, x = x0 + mg * 2;
                 float w1 = ph * 0.45f + dib + wi + wl + ph * 0.45f, w2 = ph * 0.45f + wa + (wa > 0 && wk > 0 ? ph * 0.7f : 0) + wk + ph * 0.45f;
                 float fin = Math.min(x + Math.max(w1, w2), cx - medio);
-                vidrio(c, x, t2, fin, bm); finIzq = fin; climaX0 = x; climaX1 = fin;
-                p.setStyle(Paint.Style.FILL); p.setColor(0x40ffffff); c.drawRect(x + ph * 0.4f, t + ph * 0.02f, fin - ph * 0.4f, t + ph * 0.02f + Math.max(1, ph * 0.03f), p);   // la rayita entre los dos renglones
+                // sale del borde izquierdo, como una repisa: recta por ese lado (lo redondo queda fuera) y redonda a la derecha.
+                // climaX0 sigue siendo donde empieza el texto, para que la gata quede donde estaba
+                c.save(); c.clipRect(x0, t2 - ph, fin + ph, bm + ph); vidrio(c, x0 - ph * 2, t2, fin, bm); c.restore();
+                finIzq = fin; climaX0 = x; climaX1 = fin;
+                p.setStyle(Paint.Style.FILL); p.setColor(0x40ffffff); c.drawRect(x0, t + ph * 0.02f, fin - ph * 0.4f, t + ph * 0.02f + Math.max(1, ph * 0.03f), p);   // la rayita entre los dos renglones
                 float q = x + ph * 0.45f;
                 noche = sv != null && sv.climaNoche;
                 if (dib > 0) { clima(c, q + ph * 0.36f, t2 + ph * 0.5f, ph * 0.3f, estado.toLowerCase(Locale.ROOT)); q += dib; }
