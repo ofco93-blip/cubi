@@ -197,7 +197,7 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
     <div class="desliza" style="border-top:1px solid var(--line)"><div class="fila"><span>Volumen</span><span class="val" id="vVol"></span></div><input type="range" id="vol" min="0" max="100"></div>
     <div class="fila" style="border-top:1px solid var(--line)"><span>Sonidos del robot</span><label class="sw"><input type="checkbox" id="son"><i></i></label></div>
     <div class="fila"><span>Apagarse con el carro<small>Se despide al minuto de quitarle el USB</small></span><label class="sw"><input type="checkbox" id="carro"><i></i></label></div>
-    <div class="fila"><span>Girar la pantalla 180°</span><button class="enlace" id="rot">Girar</button></div>
+    <div class="fila"><span>Girar la pantalla<small>Según dónde te quede el USB-C</small></span><select id="gir" aria-label="Girar la pantalla"><option value="0">Normal</option><option value="1">90°</option><option value="2">180°</option><option value="3">270°</option></select></div>
   </div>
 
   <h2>Música</h2>
@@ -466,6 +466,7 @@ function pintarEstado(j) {
     if (j.carro !== undefined) $('carro').checked = !!j.carro;
     if (j.lab !== undefined) $('lab').checked = !!j.lab;
     if (j.hib !== undefined) $('hib').checked = !!j.hib;
+    if (j.gir !== undefined) $('gir').value = String(j.gir);
     if (j.wkg !== undefined) $('wkg').value = j.wkg;
     if (j.ojos !== undefined && document.activeElement !== $('ojos')) pintarColor('#' + j.ojos.toString(16).padStart(6, '0'));
     $('bri').value = j.bri; $('vol').value = j.vol; $('son').checked = !!j.son; $('mus').checked = !!j.mus; if (j.mc !== undefined) $('mc').checked = !!j.mc;
@@ -492,7 +493,7 @@ $('lab').onchange = e => mandar('/ajuste?lab=' + (e.target.checked ? 1 : 0));
 $('hib').onchange = e => mandar('/ajuste?hib=' + (e.target.checked ? 1 : 0));
 $('mus').onchange = e => mandar('/ajuste?mus=' + (e.target.checked ? 1 : 0));
 $('mc').onchange = e => mandar('/ajuste?mc=' + (e.target.checked ? 1 : 0));
-$('rot').onclick = () => mandar('/ajuste?rot=1');
+$('gir').onchange = e => mandar('/ajuste?gir=' + e.target.value);
 $('adl').onclick = () => { mandar('/ajuste?adl=1'); toast('Listo: frenar y arrancar quedaron al revés'); };
 const COLORES = ['#ffffff', '#5ee6ff', '#ff6fb0', '#ffd23f', '#7dff9a', '#b78cff', '#ff8a3d'];
 function pintarColor(c) {

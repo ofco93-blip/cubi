@@ -772,6 +772,26 @@ QueueHandle_t colaPantalla = nullptr;
 SemaphoreHandle_t pantallaLibre = nullptr;
 volatile uint32_t envioUs = 0, envioMax = 0, envioPx = 0;
 volatile bool envioPausa = false;   // "p" por el cable: no manda nada al panel (para medir si el envío frena el dibujo)   // cuánto tarda mandar un cuadro al panel (sale en el "t" del cable)
+// Gigi en la redonda se puede girar de a 90° (giro175: 0, 1, 2 o 3 cuartos de vuelta) según dónde quede el USB-C. El
+// dibujo no cambia: al mandar cada pedazo al panel se acomoda girado, renglón por renglón, en una fila de la RAM interna.
+volatile uint8_t giro175 = 0;
+static uint16_t filaGiro[dib::MAXD];
+static void mandarGirado(uint16_t *mem, const dib::Rect &r, int k) {
+  const int N = dib::RW, w = r.x1 - r.x0, h = r.y1 - r.y0;
+  int dx0, dy0, dw, dh;                                         // a dónde va el pedazo en el panel, ya girado
+  if (k == 2) { dx0 = N - r.x1; dy0 = N - r.y1; dw = w; dh = h; }
+  else if (k == 1) { dx0 = N - r.y1; dy0 = r.x0; dw = h; dh = w; }
+  else { dx0 = r.y0; dy0 = N - r.x1; dw = h; dh = w; }
+  panel->startWrite();
+  panel->writeAddrWindow(panX + dx0, panY + dy0, dw, dh);
+  for (int f = 0; f < dh; f++) {
+    if (k == 2) { const uint16_t *s = mem + (uint32_t)(r.y1 - 1 - f) * N + r.x1 - 1; for (int i = 0; i < dw; i++) filaGiro[i] = *(s - i); }
+    else if (k == 1) { const int x = r.x0 + f; for (int i = 0; i < dw; i++) filaGiro[i] = mem[(uint32_t)(r.y1 - 1 - i) * N + x]; }
+    else { const int x = r.x1 - 1 - f; for (int i = 0; i < dw; i++) filaGiro[i] = mem[(uint32_t)(r.y0 + i) * N + x]; }
+    bus->writePixels(filaGiro, dw);
+  }
+  panel->endWrite();
+}
 void tareaPantalla(void *) {
   Envio e;
   for (;;) {
@@ -781,7 +801,9 @@ void tareaPantalla(void *) {
       const dib::Rect &r = e.rs.r[k];
       const int w = r.x1 - r.x0, h = r.y1 - r.y0;
       if (w <= 0 || h <= 0) continue;
-      if (w == dib::RW) panel->draw16bitRGBBitmap(panX, panY + r.y0, e.mem + (uint32_t)r.y0 * dib::RW, dib::RW, h);
+      const int k = placa175 ? giro175 & 3 : 0;
+      if (k) mandarGirado(e.mem, r, k);
+      else if (w == dib::RW) panel->draw16bitRGBBitmap(panX, panY + r.y0, e.mem + (uint32_t)r.y0 * dib::RW, dib::RW, h);
       else {   // se abre la ventana una vez y se manda renglón por renglón desde la memoria (antes se copiaba a otra: PSRAM a PSRAM)
         panel->startWrite();
         panel->writeAddrWindow(panX + r.x0, panY + r.y0, w, h);
@@ -1137,6 +1159,11 @@ void touchUpdate(uint32_t now) {
   // dónde: el táctil da el punto en el panel vertical (368 x 448); se pasa a lo que se ve (acostado, 448 x 368)
   static int x0, y0, x, y; static bool arrastre;
   if (t) { x = (rotacion == 3 ? dib::RH - 1 - py : py) + dib::X0; y = (rotacion == 3 ? px : dib::RW - 1 - px) + dib::Y0; }
+  if (t && placa175 && (giro175 & 3)) {
+    const int N = dib::RW, qx = x - dib::X0, qy = y - dib::Y0, k = giro175 & 3;
+    const int mx = k == 1 ? qy : k == 2 ? N - 1 - qx : N - 1 - qy, my = k == 1 ? N - 1 - qx : k == 2 ? N - 1 - qy : qx;
+    x = mx + dib::X0; y = my + dib::Y0;
+  }
   if (t && !tPrev) { tDown = now; nextDemo = now + 1500; despertar(now); x0 = x; y0 = y; arrastre = false; }
   if (t && (abs(x - x0) > 40 || abs(y - y0) > 40)) arrastre = true;
   if (t && now > nextDemo && !arrastre && !panelAbierto) { reac(caras::CARICIA); nextDemo = now + 3000; }  // dejar el dedo: caricia
@@ -1212,7 +1239,7 @@ void energiaUpdate(uint32_t now) {
 }
 
 void guardar() {
-  prefs.putUChar("rot", rotacion); prefs.putUChar("vol", volumen); prefs.putBool("son", sonidoOn); prefs.putBool("mus", musicaOn); prefs.putBool("mc", musicaCel); prefs.putUChar("tam", tamCara); prefs.putBool("carro", apagarConCarro); prefs.putBool("lab", labios); prefs.putBool("hib", hibrido); prefs.putBool("bmic", bocaMic); prefs.putUInt("ojos", colorOjos);
+  prefs.putUChar("rot", rotacion); prefs.putUChar("vol", volumen); prefs.putBool("son", sonidoOn); prefs.putBool("mus", musicaOn); prefs.putBool("mc", musicaCel); prefs.putUChar("tam", tamCara); prefs.putBool("carro", apagarConCarro); prefs.putBool("lab", labios); prefs.putBool("hib", hibrido); prefs.putUChar("gir", giro175); prefs.putBool("bmic", bocaMic); prefs.putUInt("ojos", colorOjos);
   prefs.putFloat("uv", umbralVoz); prefs.putFloat("gb", ganBoca); prefs.putFloat("sk", sensK); prefs.putUChar("mg", micGan); prefs.putUChar("wkg", ganVoz); prefs.putChar("adl", adelante); prefs.putFloat("fr", umbralFreno);
 }
 
@@ -1336,6 +1363,7 @@ String atender(const String &ruta, const Params &p, int &cod) {
     if (p.has("mc")) musicaCel = p.get("mc") == "1";
     if (p.has("fr")) umbralFreno = constrain(p.get("fr").toFloat(), 0.15f, 0.9f);
     if (p.has("adl")) adelante = -adelante;  // al frenar se pone feliz: se invierte
+    if (p.has("gir")) { xSemaphoreTake(pantallaLibre, portMAX_DELAY); giro175 = p.get("gir").toInt() & 3; dib::todo(); xSemaphoreGive(pantallaLibre); }   // girar la redonda de a 90°
     if (p.has("rot")) { rotacion = rotacion == 3 ? 1 : 3; xSemaphoreTake(pantallaLibre, portMAX_DELAY); cv->setRotation(rotacion); memset(memorias[0], 0, dib::RW * dib::RH * 2); memset(memorias[1], 0, dib::RW * dib::RH * 2); dib::todo(); xSemaphoreGive(pantallaLibre); }
     if (p.has("uv")) umbralVoz = constrain(p.get("uv").toFloat(), 0.05f, 0.95f);
     if (p.has("gb")) ganBoca = constrain(p.get("gb").toFloat(), 0.3f, 3.f);
@@ -1349,7 +1377,7 @@ String atender(const String &ruta, const Params &p, int &cod) {
     int bat = pmuOk && pmuPila ? pmuPct : -1;
     return String("{\"emo\":\"") + EMO_NOM[emo] + "\",\"modo\":" + modo + ",\"estado\":" + estado +
       ",\"estilo\":\"" + EST_NOM[estilo] + "\",\"bpm\":" + int(aBpm) + ",\"bat\":" + bat + ",\"usb\":" + (pmuOk && pmuUsb ? 1 : 0) +
-      ",\"carga\":" + (pmuOk && pmuCarga ? 1 : 0) + ",\"vol\":" + volumen + ",\"son\":" + sonidoOn + ",\"mus\":" + musicaOn + ",\"mc\":" + musicaCel + ",\"tam\":" + tamCara + ",\"carro\":" + apagarConCarro + ",\"lab\":" + labios + ",\"hib\":" + hibrido + ",\"bm\":" + bocaMic + ",\"ojos\":" + colorOjos +
+      ",\"carga\":" + (pmuOk && pmuCarga ? 1 : 0) + ",\"vol\":" + volumen + ",\"son\":" + sonidoOn + ",\"mus\":" + musicaOn + ",\"mc\":" + musicaCel + ",\"tam\":" + tamCara + ",\"carro\":" + apagarConCarro + ",\"lab\":" + labios + ",\"hib\":" + hibrido + ",\"gir\":" + giro175 + ",\"bm\":" + bocaMic + ",\"ojos\":" + colorOjos +
       ",\"bri\":" + brillo + ",\"ver\":\"" VERSION "\"" + ",\"uv\":" + String(umbralVoz, 2) + ",\"gb\":" + String(ganBoca, 2) +
       ",\"sk\":" + String(sensK, 1) + ",\"mg\":" + micGan + ",\"adl\":" + int(adelante) + ",\"fr\":" + String(umbralFreno, 2) + ",\"curvas\":" + int(pesoIzq) + ",\"wk\":" + int(vozEstado) + ",\"wkg\":" + ganVoz + ",\"wkus\":" + vozUs + ",\"fw\":" + VERSION_FW +
       ",\"cps\":" + String(1000000UL / max((uint32_t)33000, frameUs)) + ",\"paq\":" + String(caras::paqueteAhora()) + "}";  // cuadros por segundo del último cuadro
@@ -1544,7 +1572,7 @@ void setup() {
   sonidoOn = prefs.getBool("son", true); musicaOn = prefs.getBool("mus", true); musicaCel = prefs.getBool("mc", true);
   tamCara = prefs.getUChar("tam", 120); caras::tamano(tamCara / 100.f);
   apagarConCarro = prefs.getBool("carro", true);
-  labios = prefs.getBool("lab", true); hibrido = prefs.getBool("hib", false); bocaMic = prefs.getBool("bmic", true); ponerColor(prefs.getUInt("ojos", 0xFFFFFF));
+  labios = prefs.getBool("lab", true); hibrido = prefs.getBool("hib", false); giro175 = prefs.getUChar("gir", 0) & 3; bocaMic = prefs.getBool("bmic", true); ponerColor(prefs.getUInt("ojos", 0xFFFFFF));
   caras::paquete(prefs.getUChar("paq", caras::MINIMALISTA));
   umbralVoz = prefs.getFloat("uv", UMBRAL_VOZ); ganBoca = prefs.getFloat("gb", GANANCIA_BOCA);
   sensK = prefs.getFloat("sk", SONIDO_K); micGan = prefs.getUChar("mg", GANANCIA_MIC); ganVoz = prefs.getUChar("wkg", GANANCIA_DESPERTAR); adelante = prefs.getChar("adl", ADELANTE_SIGNO); umbralFreno = UMBRAL_FRENO;
