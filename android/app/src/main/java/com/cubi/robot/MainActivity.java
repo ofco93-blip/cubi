@@ -263,8 +263,8 @@ public class MainActivity extends Activity {
                 s.fsync(o);
             }
             Intent i = new Intent(this, MainActivity.class).setAction("cubi.INSTALADA");
-            int f = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-            s.commit(PendingIntent.getActivity(this, 7, i, f).getIntentSender());
+            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+            s.commit(PendingIntent.getActivity(this, 7, i, fl).getIntentSender());
         }
     }
 
