@@ -882,7 +882,7 @@ public class CubiCarro extends CarAppService {
             } else giroDesde = 0;
             int idx = n - 1 - (j < n ? j : vuelta - j);
             long enBache = ahora - CubiService.bacheDesde;              // un bache (o el botón de prueba): sale volando y vuelve
-            if (enBache >= 0 && enBache < BACHE_N * 1000L / 24) { clip = "bache"; idx = (int) (enBache * 24 / 1000); tinte = null; alReves = false; }
+            if (enBache >= 0 && enBache < BACHE_N * 1000L / 24) { clip = CubiService.bacheClip; idx = (int) (enBache * 24 / 1000); tinte = null; alReves = false; }
             android.graphics.Bitmap b = assets == null ? null : cuadro(clip, idx);
             int tm = fondo >= 0 && fondo < TEMA.length ? fondo : 4;   // automático: siempre oscuro
             // el color del fondo: el del tema o, durante una reacción al clima, teñido (entra y sale suave con el bucle)
@@ -979,8 +979,8 @@ public class CubiCarro extends CarAppService {
             float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * BAJA_PATAS[GATAS[1].equals(gata) ? 1 : 0] : repisa;   // + : las patas montadas sobre la pastilla (cada gata a su altura)   // Zelda se para encima de la burbuja (la alta)
             if (conBarra && burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));   // con Google: la pastilla primero y ella encima, con las patas sobre ella
             float izq = (alReves ? x0 + (rx - 288) * scz : x0 + (1280 - rx - bw) * scz) + zDx;
-            c.saveLayer(izq - 1, pisoZ - 648 * scz - 1, izq + bw * scz + 1, pisoZ, null);
-            mz.setScale(alReves ? scz : -scz, scz); mz.postTranslate(alReves ? izq : izq + bw * scz, pisoZ - 648 * scz); c.concat(mz);
+            c.saveLayer(izq - 1, pisoZ - b.getHeight() * scz - 1, izq + bw * scz + 1, pisoZ, null);
+            mz.setScale(alReves ? scz : -scz, scz); mz.postTranslate(alReves ? izq : izq + bw * scz, pisoZ - b.getHeight() * scz); c.concat(mz);
             p.setFilterBitmap(true); p.setColor(0xffffffff); c.drawBitmap(b, 0, 0, p);
             android.graphics.BitmapShader sil = new android.graphics.BitmapShader(mascZ, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
             mm.setScale(b.getWidth() / (float) mascZ.getWidth(), b.getHeight() / (float) mascZ.getHeight()); sil.setLocalMatrix(mm);

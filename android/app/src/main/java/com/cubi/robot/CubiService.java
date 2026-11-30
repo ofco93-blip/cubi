@@ -108,9 +108,25 @@ public class CubiService extends Service {
     // ---- Baches (prueba): cuándo saltó la gata por última vez. El botón de la app lo pone a mano; el detector, con el
     // acelerómetro del celular, si se prende en la app. La pantalla del carro lo lee en cada cuadro.
     static volatile long bacheDesde = -1;
+    static volatile String bacheClip = "bache";                    // qué clip sale: el bache, o uno de sus variantes (mareo, susto), o el frenón
+    private static final String[] BACHES = {"bache", "mareo", "susto"};
     private android.hardware.SensorEventListener bacheOido;
     private float bacheG = 9.81f; private long bacheUltimo;
-    static void bache(String por) { bacheDesde = System.currentTimeMillis(); if (yo != null) CubiCarroDatos.registrar(yo, "BACHE " + por); }
+    static void bache(String por) { bacheClip = BACHES[new java.util.Random().nextInt(BACHES.length)]; bacheDesde = System.currentTimeMillis(); if (yo != null) CubiCarroDatos.registrar(yo, "BACHE " + por); }
+    // Frenón: una frenada fuerte (la velocidad del GPS cae de golpe yendo a buena marcha). Mismo interruptor que el detector de baches.
+    static void frenon(String por) { bacheClip = "frenon"; bacheDesde = System.currentTimeMillis(); if (yo != null) CubiCarroDatos.registrar(yo, "FRENON " + por); }
+    private float vAntes = -1; private long vCuando, frenonUltimo;
+    static final float FRENON_UMBRAL = 6f;                        // m/s² de desaceleración (unos 22 km/h menos en un segundo) para contar como frenón
+    private void frenonDetector(Location l, long ahora) {
+        if (!l.hasSpeed()) return;
+        float v = l.getSpeed(); long dt = ahora - vCuando;
+        // ponytail: con el GPS (una muestra por segundo) solo se ven frenadas de verdad fuertes; si queda corto, usar el acelerómetro
+        if (vAntes * 3.6f >= 15 && dt > 0 && dt <= 3000 && (vAntes - v) * 1000f / dt >= FRENON_UMBRAL && ahora - frenonUltimo > 20000
+                && getSharedPreferences("cubi", 0).getBoolean("bacheDetector", false)) {
+            frenonUltimo = ahora; frenon(String.format(Locale.US, "detectado: %.1f m/s2 de %d a %d km/h", (vAntes - v) * 1000f / dt, (int) (vAntes * 3.6f), (int) (v * 3.6f)));
+        }
+        vAntes = v; vCuando = ahora;
+    }
     void bacheDetector(boolean si) {
         getSharedPreferences("cubi", 0).edit().putBoolean("bacheDetector", si).apply();
         android.hardware.SensorManager sm = getSystemService(android.hardware.SensorManager.class);
@@ -1324,6 +1340,7 @@ public class CubiService extends Service {
         navRefrescar();
         mapaGps(l);
         if (l.hasSpeed()) kmh = l.getSpeed() * 3.6f;
+        frenonDetector(l, ahora);
         altura(l);
         getSharedPreferences("cubi", 0).edit()
             .putString("lugar", String.format(Locale.US, "%.2f,%.2f", l.getLatitude(), l.getLongitude())).apply();
