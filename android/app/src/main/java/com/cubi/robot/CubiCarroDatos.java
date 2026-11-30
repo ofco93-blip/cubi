@@ -68,9 +68,11 @@ public class CubiCarroDatos extends CubiCarro {
             cuentas.promKWh = p.getFloat("energia_prom_kwh", 0); cuentas.promKm = p.getFloat("energia_prom_km", 0);
             cuentas.capacidad = p.getFloat("energia_capacidad", 58.3f); cuentas.semilla = p.getFloat("energia_semilla", 14f);
             registrar(cc, "AUTOPRUEBA " + CubiEnergia.autoprueba());
+            registrar(cc, "AUTOPRUEBA HISTORIAL " + CubiHistorial.autoprueba());
         }
         cuentas.viajeKWh = 0; cuentas.viajeKm = 0; cuentas.energia = Double.NaN; cuentas.cargando = false; cuentas.kw = Double.NaN;
         crudo = ""; avisoCarga = false;
+        try { CubiHistorialDisco.conectar(cc); } catch (Throwable e) { Log.w(TAG, "historial", e); }   // la primera lectura de esta conexión decide si hubo una carga que no se vio
         registrar(cc, "CONEXION nivel=" + cc.getCarAppApiLevel());
         if (cc.getCarAppApiLevel() < 3) { registrar(cc, "Android Auto muy viejo para dar datos del carro"); return; }
         final boolean fuel = dado(cc, P_FUEL);
@@ -175,11 +177,13 @@ public class CubiCarroDatos extends CubiCarro {
                     if (ultima >= 0 && Math.abs(bat - ultima) >= 2) registrar(cc, "TRAMO SIN REGISTRO de " + ultima + " a " + bat + " %");
                 }
                 cuentas.lectura(System.currentTimeMillis(), bat, rango == null ? Double.NaN : rango / 1000.0);
+                try { CubiHistorialDisco.lectura(cc, System.currentTimeMillis(), cuentas.energia / cuentas.capacidad * 100); } catch (Throwable e) { Log.w(TAG, "historial", e); }
                 String linea = cuentas.linea();
                 registrar(cc, "CUENTAS " + linea + " | viaje_km=" + cuentas.viajeKm + " viaje_kwh=" + cuentas.viajeKWh);
                 // lo último que se supo del carro: lo leerán la app del celular y el robot
                 p.edit().putFloat("energia_bat", bat).putLong("energia_hora", System.currentTimeMillis()).putString("energia_linea", linea)
                         .putBoolean("energia_cargando", cuentas.cargando)
+                        .putFloat("energia_soc", (float) (cuentas.energia / cuentas.capacidad * 100)).putFloat("energia_rango", (float) cuentas.rangoCarro).putFloat("energia_kw", (float) cuentas.kw)
                         .putFloat("energia_prom_kwh", (float) cuentas.promKWh).putFloat("energia_prom_km", (float) cuentas.promKm).apply();
                 if (!cuentas.cargando) avisoCarga = false;
                 else if (!avisoCarga && !Double.isNaN(cuentas.kw)) { avisoCarga = true; avisar(cc); }   // ya se sabe a cuánto carga
@@ -199,7 +203,8 @@ public class CubiCarroDatos extends CubiCarro {
             gps = l -> {
                 if (l.getAccuracy() > 30) return;
                 boolean anda = l.hasSpeed() && l.getSpeed() >= 1f;   // parado, el GPS baila y sumaría metros falsos
-                if (antes != null && anda) cuentas.metros(antes.distanceTo(l));
+                if (antes != null && anda) { float m = antes.distanceTo(l); cuentas.metros(m); try { CubiHistorialDisco.metros(cc, System.currentTimeMillis(), m, l.getLatitude(), l.getLongitude()); } catch (Throwable e) { } }
+                else try { CubiHistorialDisco.tic(cc); } catch (Throwable e) { }
                 if (antes == null || anda) antes = l;
             };
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000, 0, gps, Looper.getMainLooper());

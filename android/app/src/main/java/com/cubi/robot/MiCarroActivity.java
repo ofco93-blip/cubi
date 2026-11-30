@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -18,6 +19,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.google.android.gms.maps.CameraUpdateFactory;
@@ -47,7 +49,7 @@ public class MiCarroActivity extends Activity {
     private LinearLayout hoja;
     private Marker carro;
     private Polyline linea;
-    private TextView chip, lejos, hoyKm, aviso, bRecorrido, crudo;
+    private TextView chip, lejos, hoyKm, aviso, bRecorrido, crudo, bateria, hoyEnergia;
     private TextView[] dias;
     private SinoTrack.Posicion pos;
     private boolean verRecorrido, encuadrado, kmPedido;
@@ -56,7 +58,7 @@ public class MiCarroActivity extends Activity {
     private float dp;
 
     private final Runnable cada = new Runnable() {
-        @Override public void run() { refrescar(); ui.postDelayed(this, 20000); }
+        @Override public void run() { refrescar(); pintarEnergia(); ui.postDelayed(this, 20000); }
     };
 
     @Override
@@ -91,15 +93,27 @@ public class MiCarroActivity extends Activity {
         hoja.setBackground(vidrio(0xeb141a30, 28));
         FrameLayout.LayoutParams lh = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         lh.setMargins(Math.round(10 * dp), 0, Math.round(10 * dp), Math.round(12 * dp));
-        raiz.addView(hoja, lh);
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(hoja);
+        raiz.addView(sv, lh);
         this.hoja = hoja;
-        hoja.addOnLayoutChangeListener((v, l, t, rr, bb, ol, ot, orr, ob) -> { if (t != ot) { ajustarPadding(); pintarMapa(); } });
+        sv.addOnLayoutChangeListener((v, l, t, rr, bb, ol, ot, orr, ob) -> { if (t != ot) { ajustarPadding(); pintarMapa(); } });
 
         String nom = getSharedPreferences("cubi", 0).getString("carroNombre", "");
         hoja.addView(texto(nom.isEmpty() ? "Mi carro" : nom, 26, TINTA, true));   // el nombre que se le puso en Conexiones
         aviso = texto(vista == null ? (CubiGoogle.llave(this).isEmpty() ? "Sin llave de Google no hay mapa: pon la tuya en Conexiones." : "Falta aceptar los términos de Google en Conexiones para ver el mapa.") : "", 13, GRIS, false);
         aviso.setVisibility(vista == null ? View.VISIBLE : View.GONE);
         hoja.addView(aviso);
+        // las dos tarjetas de energía: batería y autonomía, y lo de hoy (salen del historial guardado en el celular)
+        bateria = texto("", 14, TINTA, false); hoyEnergia = texto("", 14, TINTA, false);
+        for (TextView t : new TextView[]{bateria, hoyEnergia}) {
+            t.setPadding(Math.round(12 * dp), Math.round(8 * dp), Math.round(12 * dp), Math.round(8 * dp));
+            t.setBackground(vidrio(0x1fffffff, 14));
+            LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(-1, -2); lt.topMargin = Math.round(8 * dp);
+            hoja.addView(t, lt);
+        }
+        pintarEnergia();
 
         LinearLayout fila = new LinearLayout(this);
         fila.setOrientation(LinearLayout.HORIZONTAL);
@@ -167,8 +181,8 @@ public class MiCarroActivity extends Activity {
         return g;
     }
     private void ajustarPadding() {
-        if (mapa == null || hoja == null || hoja.getHeight() == 0) return;
-        mapa.setPadding(0, Math.round(40 * dp), 0, hoja.getHeight() + Math.round(12 * dp));
+        if (mapa == null || hoja == null || !(hoja.getParent() instanceof View) || ((View) hoja.getParent()).getHeight() == 0) return;
+        mapa.setPadding(0, Math.round(40 * dp), 0, ((View) hoja.getParent()).getHeight() + Math.round(12 * dp));
     }
     private TextView texto(String s, float sp, int color, boolean negrita) {
         TextView t = new TextView(this);
@@ -207,6 +221,36 @@ public class MiCarroActivity extends Activity {
         }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH));
         d.getDatePicker().setMaxDate(System.currentTimeMillis());
         d.show();
+    }
+
+    // ---------- tarjetas de energía ----------
+    private static String n1(double v) { return String.format(Locale.US, "%.1f", v).replace('.', ','); }
+    private static String km0(double v) { return Double.isNaN(v) || v <= 0 ? "—" : Math.round(v) + " km"; }
+
+    // Batería y autonomía (lo último que mandó el carro por Android Auto) y Hoy (del historial). Si el carro no ha dado datos, lo dice.
+    private void pintarEnergia() {
+        SharedPreferences p = getSharedPreferences("cubi", 0);
+        try { CubiHistorialDisco.tic(this); } catch (Throwable ignored) { }     // cierra el tramo o la carga que ya se acabó
+        long hora = p.getLong("energia_hora", 0);
+        if (hora == 0 || !p.contains("energia_soc")) bateria.setText("Batería: sin dato todavía. Llega por Android Auto cuando el celular está conectado al carro.");
+        else {
+            double cap = p.getFloat("energia_capacidad", 58.3f), soc = p.getFloat("energia_soc", 0), queda = soc / 100 * cap;
+            double rango = p.getFloat("energia_rango", Float.NaN) * CubiCarro.Lienzo.WLTP_DE_NEDC;     // la del carro, en WLTP
+            double[] hy = CubiHistorialDisco.hoy(this);
+            double cHoy = CubiHistorial.consumo(hy[2], hy[3]), cGen = CubiHistorialDisco.consumoGeneral(this);
+            StringBuilder s = new StringBuilder("🔋 " + Math.round(soc) + " % · " + n1(queda) + " de " + n1(cap) + " kWh · último dato " + MiCarroWidget.hace(hora));
+            s.append("\nAutonomía: carro ").append(km0(rango)).append(" · hoy ").append(km0(queda / cHoy * 100)).append(" · promedio ").append(km0(queda / cGen * 100));
+            double kw = p.getFloat("energia_kw", Float.NaN);
+            if (p.getBoolean("energia_cargando", false) && System.currentTimeMillis() - hora < 15 * 60000L) {
+                s.append("\n⚡ Cargando");
+                if (kw > 0.3) { double h = (cap - queda) / kw; s.append(' ').append(n1(kw)).append(" kW · lleno en ").append((int) h).append(" h ").append(String.format(Locale.US, "%02d", (int) (h * 60) % 60)).append(" min"); }
+            }
+            bateria.setText(s);
+        }
+        double[] hy = CubiHistorialDisco.hoy(this);
+        double c = CubiHistorial.consumo(hy[2], hy[3]);
+        hoyEnergia.setText(hy[0] < 0.1 ? "Hoy: sin recorridos guardados"
+                : "Hoy: " + n1(hy[0]) + " km · " + Math.round(hy[1]) + " % gastado · " + n1(hy[2]) + " kWh · " + (Double.isNaN(c) ? "—" : n1(c)) + " kWh/100 km" + (hy[0] > hy[3] + 0.05 ? " (parte aprox.)" : ""));
     }
 
     // ---------- datos ----------
