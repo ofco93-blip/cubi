@@ -227,7 +227,7 @@ public class CubiCarroDatos extends CubiCarro {
     static String ultima = "";
     static synchronized void registrar(Context cc, String linea) {
         // sin lugares ni coordenadas: lo que va entre “comillas” (nombres de sitios) y los números de latitud/longitud
-        linea = linea.replaceAll("“[^”]*”", "el destino").replaceAll("-?\d{1,3}\.\d{4,}", "#");
+        linea = linea.replaceAll("“[^”]*”", "el destino").replaceAll("-?\\d{1,3}\\.\\d{4,}", "#");
         Log.i(TAG, linea);
         if (linea.equals(ultima)) return;
         ultima = linea;
