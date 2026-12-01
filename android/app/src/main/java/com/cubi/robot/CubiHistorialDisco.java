@@ -58,7 +58,8 @@ final class CubiHistorialDisco {
     }
     // copia de tramos y cargas para dibujar las listas sin tocar lo que sigue cambiando
     static synchronized List<CubiHistorial.Tramo> tramos(Context c) { return new ArrayList<>(historial(c).tramos); }
-    static synchronized List<CubiHistorial.Carga> cargas(Context c) { return new ArrayList<>(historial(c).cargas); }
+    static synchronized List<CubiHistorial.Carga> cargas(Context c) {   // las ya guardadas de menos de 3 % eran el % bailando: se quedan en el archivo pero no se muestran ni se cuentan
+        List<CubiHistorial.Carga> r = new ArrayList<>(); for (CubiHistorial.Carga x : historial(c).cargas) if (x.bat1 - x.bat0 >= CubiHistorial.CARGA_MIN) r.add(x); return r; }
     static synchronized double kwh(Context c, double puntos) { return historial(c).kwh(puntos); }
 
     // el usuario cambia una carga entre casa (1), público (2) o que decida la app (0)

@@ -13,8 +13,8 @@ final class CubiHistorial {
     static final long PARADO_MS = 20 * 60 * 1000;      // parado más de esto = se acabó el tramo
     static final long QUIETO_MS = 60 * 1000;           // sin moverse este rato, un % que sube ya es carga y no frenada regenerativa
     static final long CARGA_FIN_MS = 20 * 60 * 1000;   // sin subir el % este rato, se acabó la carga (con 2,3 kW sube 1 % cada ~15 min)
-    static final double CARGA_APROX_MIN = 2;           // al volver a conectar, un salto de 2 % o más es una carga que no se vio
-    static final double CARGA_MIN = 1;                 // una carga vista en vivo de menos de 1 % es ruido y no se guarda
+    static final double CARGA_APROX_MIN = 3;           // al volver a conectar, un salto de 3 % o más es una carga que no se vio
+    static final double CARGA_MIN = 3;                 // una carga vista en vivo de menos de 3 % (o de menos de 5 min) es ruido: el % baila un punto y no se guarda
     static final double TRAMO_MIN_KM = 0.2;            // un tramo de menos de esto es el GPS bailando y no se guarda
     static final int MAX = 2000;                       // tramos (y cargas) que se recuerdan
 
@@ -108,7 +108,7 @@ final class CubiHistorial {
     }
     void cerrarCarga() {
         Carga c = carga; carga = null;
-        if (c == null || c.bat1 - c.bat0 < CARGA_MIN) return;
+        if (c == null || c.bat1 - c.bat0 < CARGA_MIN || c.t1 - c.t0 < 300000) return;
         cerrarTramo();                                    // una carga de verdad corta el tramo (si fue ruido, el tramo sigue)
         guardar(c);
     }
