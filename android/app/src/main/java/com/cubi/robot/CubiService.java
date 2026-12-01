@@ -222,6 +222,7 @@ public class CubiService extends Service {
         @Override public void run() {
             if (SinoTrack.configurado(CubiService.this) && MiCarroWidget.avisoActivo(CubiService.this))
                 new Thread(() -> MiCarroWidget.revisar(getApplicationContext(), false)).start();
+            if (gpsActivo() && enCarro() != (oyeGps != null)) gps();   // se subió o se bajó del carro
             ui.postDelayed(this, 2 * 60000);
         }
     };
@@ -371,6 +372,7 @@ public class CubiService extends Service {
                     listo = true;
                 }
                 avisar("conectado");
+                ui.post(CubiService.this::gps);
                 ui.post(CubiService.this::clima);
                 ui.post(CubiService.this::mandarHora);
                 ui.post(() -> { musicaPlay = false; videoMandado = false; enviar("musica|/musica?video=0"); revisarAsistente(); });  // al reconectar le cuenta si hay música
@@ -561,6 +563,12 @@ public class CubiService extends Service {
 
     // ---------- GPS: "¡llegamos!" sin Google Maps y el clima del camino ----------
     boolean gpsActivo() { return getSharedPreferences("cubi", 0).getBoolean("gps", false); }
+    // El GPS solo anda en el carro (Android Auto, Gigi o Mapi conectados): afuera era lo que más batería gastaba.
+    // Los viajes sin el celular igual salen del SinoTrack. ponytail: al bajarse se apaga en el siguiente repaso (≤ 2 min).
+    boolean enCarro() {
+        return listo || CubiMapi.listo() || carroMapa()
+                || ((UiModeManager) getSystemService(UI_MODE_SERVICE)).getCurrentModeType() == Configuration.UI_MODE_TYPE_CAR;
+    }
     void gpsOn(boolean si) { getSharedPreferences("cubi", 0).edit().putBoolean("gps", si).apply(); primerPlano(); gps(); }
     private LocationListener oyeGps;
     private Location antesGps, quietoEn, climaEn;
@@ -574,7 +582,7 @@ public class CubiService extends Service {
         LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
         if (oyeGps != null) { lm.removeUpdates(oyeGps); oyeGps = null; }
         kmh = -1;
-        if (!gpsActivo() || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
+        if (!gpsActivo() || !enCarro() || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
         oyeGps = this::posicion;
         // cada 5 s y sin distancia mínima: parado también tiene que avisar, si no nunca sabría que ya llegamos
         try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, navMapa() || carroMapa() ? 1000 : 5000, 0, oyeGps, Looper.getMainLooper()); }
