@@ -28,6 +28,7 @@ final class SinoTrack {
     private static final SecureRandom azar = new SecureRandom();
     private static volatile String galleta = "";            // por si el servidor guarda la sesión en una cookie
     static volatile String ultimoError = "";
+    private static final ThreadLocal<int[]> pag = ThreadLocal.withInitial(() -> new int[]{1, 1});   // {página que trajo el último pedido de este hilo, cuántas hay}
 
     // ---------- cómo se arma cada pedido (igual que la página web) ----------
     static String b64(String s) { return Base64.getEncoder().encodeToString(s.getBytes(StandardCharsets.UTF_8)); }
@@ -91,6 +92,7 @@ final class SinoTrack {
             JSONObject r = new JSONObject(b.toString("UTF-8").trim());
             String ok = r.optString("m_isResultOk", "false");
             if (!ok.equalsIgnoreCase("true") && !ok.equals("1")) { ultimoError = "el servidor dijo que no"; return null; }
+            pag.get()[0] = r.optInt("m_nAbsolutePage", 1); pag.get()[1] = r.optInt("m_nPageCount", 1);   // el recorrido llega en páginas de 200
             JSONArray campos = r.optJSONArray("m_arrField"), filas = r.optJSONArray("m_arrRecord");
             ArrayList<JSONObject> l = new ArrayList<>();
             for (int i = 0; filas != null && campos != null && i < filas.length(); i++) {
@@ -141,10 +143,12 @@ final class SinoTrack {
 
     // ---------- la última posición del carro ----------
     static final class Posicion {
-        String equipo = "", detalle = ""; long tiempo; double lat = Double.NaN, lon = Double.NaN; int rumbo, vel; long parque, estado = -1;   // detalle: los estados crudos del rastreador (sin coordenadas), solo para mirar
+        String equipo = "", detalle = ""; long tiempo; double lat = Double.NaN, lon = Double.NaN, volt = Double.NaN; int rumbo, vel; long parque, estado = -1;   // detalle: los estados crudos del rastreador (sin coordenadas), solo para mirar
         boolean andando() { return vel > 3; }
-        // el motor prendido: el bit 128 de nCarState, como lo lee la página de SinoTrack (isEngineOpen). -1 = no se sabe.
-        int prendido() { return estado < 0 ? -1 : (estado & 128) != 0 ? 1 : 0; }
+        // prendido: el Ora no tiene el cable ACC, así que nCarState no sirve (medido: 0 aun andando). La batería de 12 V sí:
+        // con el carro prendido el DC-DC la carga a ~14 V; apagado baja a ~12,9 V. -1 = no se sabe.
+        // ponytail: justo después de apagar tarda unos minutos en bajar de 13,4 V; afinar el umbral si da falsos "prendido".
+        int prendido() { return Double.isNaN(volt) ? -1 : volt >= VOLT_PRENDIDO ? 1 : 0; }
         // desde cuándo está parqueado (ms), o -1 si no se sabe. ponytail: nParkTime no está documentado; si es grande se
         // toma como la hora (unix) en que paró, si es chico como los segundos que lleva parado. Ajustar si sale raro.
         long parqueadoDesde() {
@@ -153,13 +157,14 @@ final class SinoTrack {
             return d > System.currentTimeMillis() + 60000 || d < 946684800000L ? -1 : d;
         }
         JSONObject json() {
-            try { return new JSONObject().put("e", equipo).put("t", tiempo).put("la", lat).put("lo", lon).put("r", rumbo).put("v", vel).put("p", parque).put("s", estado); } catch (Exception e) { return new JSONObject(); }
+            try { return new JSONObject().put("e", equipo).put("t", tiempo).put("la", lat).put("lo", lon).put("r", rumbo).put("v", vel).put("p", parque).put("s", estado).put("vo", Double.isNaN(volt) ? -1 : volt); } catch (Exception e) { return new JSONObject(); }
         }
         static Posicion de(JSONObject o) {
             if (o == null) return null;
             Posicion p = new Posicion();
             p.equipo = o.optString("e"); p.tiempo = o.optLong("t"); p.lat = o.optDouble("la", Double.NaN); p.lon = o.optDouble("lo", Double.NaN);
             p.rumbo = o.optInt("r"); p.vel = o.optInt("v"); p.parque = o.optLong("p"); p.estado = o.optLong("s", -1);
+            double vo = o.optDouble("vo", -1); p.volt = vo > 0 ? vo : Double.NaN;
             return Double.isNaN(p.lat) ? null : p;
         }
     }
@@ -185,6 +190,7 @@ final class SinoTrack {
         double d = num(f, "nDirection"), v = num(f, "nSpeed"), pk = num(f, "nParkTime");
         p.rumbo = Double.isNaN(d) ? 0 : (int) d; p.vel = Double.isNaN(v) ? 0 : (int) Math.round(v); p.parque = Double.isNaN(pk) ? 0 : (long) pk;
         double st = num(f, "nCarState"); p.estado = Double.isNaN(st) ? -1 : (long) st;
+        p.volt = voltaje(f.optString("strOther"));
         // caja negra: los estados crudos (sin ubicación), para comprobar qué bit es el motor en este rastreador
         final String est = "car=" + f.optString("nCarState") + " te=" + f.optString("nTEState") + " alarma=" + f.optString("nAlarmState") + " vel=" + p.vel
                 + " otro=" + f.optString("strOther").replaceAll("-?\\d+\\.\\d{4,}", "#");
@@ -194,16 +200,32 @@ final class SinoTrack {
         return p;
     }
 
-    // ---------- el recorrido entre dos horas (unix s): puntos {lat, lon, hora} ----------
-    // ponytail: no se conocen los nombres de los campos; se busca algo con "lat"/"lon" y "time". Si no sale, lista vacía.
+    static final double VOLT_PRENDIDO = 13.4;
+    // strOther trae "Voltages=12.9": la batería de 12 V del carro. NaN si no viene.
+    static double voltaje(String otro) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("Voltages=([\\d.]+)").matcher(otro == null ? "" : otro);
+        try { return m.find() ? Double.parseDouble(m.group(1)) : Double.NaN; } catch (Exception e) { return Double.NaN; }
+    }
+
+    // ---------- el recorrido entre dos horas (unix s): puntos {lat, lon, hora, km/h, voltios, odómetro m} ----------
+    // Campos (medidos en la página): nID, strTEID, nTime (unix s), dbLon, dbLat, nDirection, nSpeed (km/h), nGSMSignal,
+    // nGPSSignal, nFuel, nMileage (metros acumulados), nTemp, nCarState, nTEState, nAlarmState, strOther ("Voltages=14.0").
+    // Llega en páginas de 200: la página web repite EL MISMO pedido y el servidor entrega la siguiente (m_nAbsolutePage).
     static volatile boolean recorridoFallo;   // el último recorrido() no pudo preguntar (sin red o el servidor falló), no que no haya puntos
     static List<double[]> recorrido(Context c, String equipo, long desde, long hasta) {
         ArrayList<double[]> l = new ArrayList<>();
         if (!configurado(c) || equipo.isEmpty()) return l;
         String u = prefs(c).getString("sinoUser", ""), s = prefs(c).getString("sinoServer", SERVIDORES[0]);
-        List<JSONObject> r = pedir(s, u, "Proc_GetTrack", datos(equipo, String.valueOf(desde), String.valueOf(hasta), "10000"));
+        String d = datos(equipo, String.valueOf(desde), String.valueOf(hasta), "100000");
+        List<JSONObject> r = pedir(s, u, "Proc_GetTrack", d);
         if (r == null) recorridoFallo = true;
         if (r == null || r.isEmpty()) return l;
+        for (int vuelta = 0; pag.get()[1] > pag.get()[0] && vuelta < 100; vuelta++) {   // las demás páginas
+            List<JSONObject> mas = pedir(s, u, "Proc_GetTrack", d);
+            if (mas == null) { recorridoFallo = true; return new ArrayList<>(); }   // a medias no sirve: se reintenta entero después
+            if (mas.isEmpty()) break;
+            r.addAll(mas);
+        }
         String kLa = null, kLo = null, kT = null;
         for (java.util.Iterator<String> it = r.get(0).keys(); it.hasNext(); ) {
             String k = it.next(), m = k.toLowerCase();
@@ -214,7 +236,7 @@ final class SinoTrack {
         if (kLa == null || kLo == null) return l;
         for (JSONObject f : r) {
             double la = grados(num(f, kLa), 90), lo = grados(num(f, kLo), 180), t = kT == null ? Double.NaN : num(f, kT);
-            if (!Double.isNaN(la) && !Double.isNaN(lo) && (la != 0 || lo != 0)) l.add(new double[]{la, lo, t});
+            if (!Double.isNaN(la) && !Double.isNaN(lo) && (la != 0 || lo != 0)) l.add(new double[]{la, lo, t, num(f, "nSpeed"), voltaje(f.optString("strOther")), num(f, "nMileage")});
         }
         if (l.size() > 1 && !Double.isNaN(l.get(0)[2])) l.sort((a, b) -> Double.compare(a[2], b[2]));
         return l;
