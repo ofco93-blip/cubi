@@ -48,13 +48,14 @@ import java.util.Locale;
 // SinoTrack, y abajo una hoja de vidrio: si está parqueado o andando, qué tan lejos está, ir caminando o en carro, y el
 // recorrido del día. Se refresca cada 20 s mientras esté a la vista.
 public class MiCarroActivity extends Activity {
-    private static final int FONDO = 0xff0b0f1e, NARANJA = 0xffff9f43, VERDE = 0xff30d158, TINTA = 0xfff5f7ff, GRIS = 0xff9aa3bf;
+    private static final int FONDO = 0xff0b0f1e, NARANJA = 0xffff9f43, VERDE = 0xff30d158;
+    static final int TINTA = 0xfff5f7ff, GRIS = 0xff9aa3bf;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private MapView vista;
-    private GoogleMap mapa;
+    GoogleMap mapa;
     private LinearLayout hoja;
     private Marker carro;
-    private Polyline linea;
+    Polyline linea;
     private TextView chip, lejos, hoyKm, aviso, bRecorrido, crudo, bateria, hoyEnergia, pctTitulo;
     private BateriaView icono;
     private LinearLayout histBox, resumenBox, cargasBox, mantBox, contBox, precioBox, dondeBox;
@@ -63,14 +64,17 @@ public class MiCarroActivity extends Activity {
     private final Set<Long> diasAbiertos = new HashSet<>();
     private boolean verTodo, verMes;
     private TextView[] dias;
-    private SinoTrack.Posicion pos;
+    SinoTrack.Posicion pos;
     private boolean verRecorrido, encuadrado, kmPedido;
     private int dia;                    // 0 hoy, 1 ayer, 2 otro día
     private long otroDia;
-    private float dp;
+    float dp;
     private static final int BARRA = 64;     // alto de la barra de pestañas de abajo, en dp
     private int pestana;                  // 0 Carro, 1 Viajes, 2 Consumo, 3 Cargas
     private TextView[] botones;
+    private LinearLayout rastBox;
+    private MiCarroHistorial historialRastreador;
+    void quitarRecorrido() { if (linea != null) { linea.remove(); linea = null; } }
 
     private final Runnable cada = new Runnable() {
         @Override public void run() { refrescar(); pintarEnergia(); ui.postDelayed(this, 20000); }
@@ -142,7 +146,7 @@ public class MiCarroActivity extends Activity {
             hoja.addView(t, lt);
         }
         // cada caja es de una pestaña: 0 Carro, 1 Viajes, 2 Consumo, 3 Cargas
-        mantBox = caja(0); histBox = caja(1); contBox = caja(2); resumenBox = caja(2); precioBox = caja(2); dondeBox = caja(2); cargasBox = caja(3);
+        mantBox = caja(0); rastBox = caja(1); historialRastreador = new MiCarroHistorial(this, rastBox); histBox = caja(1); contBox = caja(2); resumenBox = caja(2); precioBox = caja(2); dondeBox = caja(2); cargasBox = caja(3);
         pintarEnergia();
 
         LinearLayout fila = new LinearLayout(this);
@@ -228,7 +232,7 @@ public class MiCarroActivity extends Activity {
     }
 
     // ---------- piezas de la hoja ----------
-    private GradientDrawable vidrio(int color, float radio) {
+    GradientDrawable vidrio(int color, float radio) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color); g.setCornerRadius(radio * dp); g.setStroke(Math.max(1, Math.round(dp)), 0x29ffffff);
         return g;
@@ -237,13 +241,13 @@ public class MiCarroActivity extends Activity {
         if (mapa == null || hoja == null || !(hoja.getParent() instanceof View) || ((View) hoja.getParent()).getHeight() == 0) return;
         mapa.setPadding(0, Math.round(40 * dp), 0, ((View) hoja.getParent()).getHeight() + Math.round((BARRA + 12) * dp));
     }
-    private TextView texto(String s, float sp, int color, boolean negrita) {
+    TextView texto(String s, float sp, int color, boolean negrita) {
         TextView t = new TextView(this);
         t.setText(s); t.setTextSize(sp); t.setTextColor(color);
         if (negrita) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }
-    private TextView pastilla(String s, int fondo, int color) {
+    TextView pastilla(String s, int fondo, int color) {
         TextView t = texto(s, 14, color, false);
         t.setPadding(Math.round(12 * dp), Math.round(6 * dp), Math.round(12 * dp), Math.round(6 * dp));
         t.setBackground(vidrio(fondo, 999));
@@ -293,7 +297,7 @@ public class MiCarroActivity extends Activity {
     }
 
     // ---------- tarjetas de energía ----------
-    private static String n1(double v) { return String.format(Locale.US, "%.1f", v).replace('.', ','); }
+    static String n1(double v) { return String.format(Locale.US, "%.1f", v).replace('.', ','); }
     private static String km0(double v) { return Double.isNaN(v) || v <= 0 ? "—" : Math.round(v) + " km"; }
 
     // Batería y autonomía (lo último que mandó el carro por Android Auto) y Hoy (del historial). Si el carro no ha dado datos, lo dice.
@@ -344,7 +348,7 @@ public class MiCarroActivity extends Activity {
         return c.getTimeInMillis();
     }
     private static String lug(String s) { return s == null || s.isEmpty() || s.equals("-") ? "—" : s; }
-    private static String dur(long ms) { long m = Math.max(0, ms / 60000); return m < 60 ? m + " min" : m / 60 + " h " + String.format(Locale.US, "%02d", m % 60) + " min"; }
+    static String dur(long ms) { long m = Math.max(0, ms / 60000); return m < 60 ? m + " min" : m / 60 + " h " + String.format(Locale.US, "%02d", m % 60) + " min"; }
     private static String pct0(double v) { return Double.isNaN(v) ? "?" : Math.round(v) + " %"; }
     private static String nombreDia(long d) {
         long hoy = diaDe(System.currentTimeMillis());
@@ -359,8 +363,8 @@ public class MiCarroActivity extends Activity {
         for (CubiHistorial.Tramo x : l) { km += x.km; if (x.conPorcentaje() && !x.aprox) { kwh += CubiHistorialDisco.kwh(this, x.pct()); kmP += x.km; } }
         return new double[]{km, kwh, kmP};
     }
-    private TextView fila(String s, int color, float sp) { TextView t = texto(s, sp, color, false); t.setPadding(0, Math.round(4 * dp), 0, Math.round(4 * dp)); return t; }
-    private TextView subtitulo(String s) { TextView t = texto(s, 13, GRIS, true); t.setPadding(0, 0, 0, Math.round(4 * dp)); return t; }
+    TextView fila(String s, int color, float sp) { TextView t = texto(s, sp, color, false); t.setPadding(0, Math.round(4 * dp), 0, Math.round(4 * dp)); return t; }
+    TextView subtitulo(String s) { TextView t = texto(s, 13, GRIS, true); t.setPadding(0, 0, 0, Math.round(4 * dp)); return t; }
     private static long t0(Object o) { return o instanceof CubiHistorial.Tramo ? ((CubiHistorial.Tramo) o).t0 : ((CubiHistorial.Carga) o).t0; }
     private static void en(TreeMap<Long, List<Object>> m, long d, Object o) { if (!m.containsKey(d)) m.put(d, new ArrayList<>()); m.get(d).add(o); }
 
@@ -501,7 +505,7 @@ public class MiCarroActivity extends Activity {
         for (View v : vs) l.addView(v);
         return l;
     }
-    private TextView chica(String s, boolean principal, View.OnClickListener al) {
+    TextView chica(String s, boolean principal, View.OnClickListener al) {
         TextView t = pastilla(s, principal ? 0xff0a84ff : 0x26ffffff, principal ? Color.WHITE : TINTA); t.setTextSize(13); t.setOnClickListener(al);
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = Math.round(8 * dp); t.setLayoutParams(l);
         return t;
@@ -797,7 +801,7 @@ public class MiCarroActivity extends Activity {
             });
         }).start();
     }
-    private void decir(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show(); }
+    void decir(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show(); }
 
     // ---------- dónde estoy yo (solo si ya hay permiso; no se pide aquí) ----------
     private boolean puedoUbicar() {
@@ -838,7 +842,7 @@ public class MiCarroActivity extends Activity {
     // ---------- el ciclo de vida del mapa ----------
     @Override protected void onStart() { super.onStart(); if (vista != null) vista.onStart(); }
     @Override protected void onResume() { super.onResume(); if (vista != null) vista.onResume(); ui.post(cada); ui.postDelayed(enVivo, 30000); }
-    @Override protected void onPause() { ui.removeCallbacks(cada); ui.removeCallbacks(enVivo); if (vista != null) vista.onPause(); super.onPause(); }
+    @Override protected void onPause() { if (historialRastreador != null) historialRastreador.parar(); ui.removeCallbacks(cada); ui.removeCallbacks(enVivo); if (vista != null) vista.onPause(); super.onPause(); }
     @Override protected void onStop() { if (vista != null) vista.onStop(); super.onStop(); }
     @Override protected void onDestroy() { if (vista != null) vista.onDestroy(); super.onDestroy(); }
     @Override public void onLowMemory() { super.onLowMemory(); if (vista != null) vista.onLowMemory(); }
