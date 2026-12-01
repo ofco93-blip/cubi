@@ -137,7 +137,7 @@ final class CubiHistorialDisco {
                         if (tr == null && ca == null) break;
                         la = tr != null ? (salida ? tr.la0 : tr.la1) : ca.la; lo = tr != null ? (salida ? tr.lo0 : tr.lo1) : ca.lo;
                     }
-                    String n = lugar(app, la, lo);
+                    String n = lugar(app, la, lo, tr != null);
                     if (n == null) break;                      // sin señal: se intenta en otra ocasión
                     synchronized (CubiHistorialDisco.class) {
                         if (tr != null) { if (salida) tr.de = n; else tr.a = n; } else ca.lugar = n;
@@ -150,14 +150,16 @@ final class CubiHistorialDisco {
         }).start();
     }
     // null = no se pudo (sin señal); "-" = se pudo pero no tiene nombre
-    private static String lugar(Context c, double la, double lo) {
+    private static String lugar(Context c, double la, double lo, boolean conBarrio) {
         try {
             List<Address> as = new Geocoder(c, new Locale("es")).getFromLocation(la, lo, 1);
             if (as == null) return null;
             if (as.isEmpty()) return "-";
             Address a = as.get(0);
             String n = a.getLocality() != null ? a.getLocality() : a.getSubAdminArea() != null ? a.getSubAdminArea() : a.getAdminArea();
-            return n == null ? "-" : n;
+            if (n == null) return "-";
+            String b = a.getSubLocality() != null ? a.getSubLocality() : a.getThoroughfare();   // el barrio (o la calle) sirve cuando salida y llegada son de la misma ciudad
+            return conBarrio && b != null && !b.isEmpty() && b.length() <= 28 && !n.equals("-") ? n + "|" + b : n;   // "Ciudad|Barrio"; MiCarroActivity.corto() decide cuál mostrar
         } catch (Throwable e) { return null; }
     }
 

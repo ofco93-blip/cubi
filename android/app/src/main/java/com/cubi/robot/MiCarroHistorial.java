@@ -40,7 +40,10 @@ final class MiCarroHistorial {
     private static final int[] X = {1, 10, 60};
     private final MiCarroActivity a;
     private final LinearLayout box, datos, viajesBox;
-    private final TextView bDesde, bHasta, bSolo, estado, resumen, bPlay, bVel, lectura;
+    private final TextView bDesde, bHasta, bSolo, estado, bPlay, bVel, lectura;
+    private final LinearLayout resumen;                          // cuadrícula 2x3 con los datos del rango
+    private final TextView[] chips = new TextView[4];            // Hoy, Ayer, 7 días, Este mes
+    private int atajoAct = 0;                                    // el chip de rango activo (-1 = rango escogido a mano)
     private final SeekBar barra;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<Object> marcas = new ArrayList<>();      // Polyline y Marker dibujados, para borrarlos
@@ -74,11 +77,12 @@ final class MiCarroHistorial {
 
     MiCarroHistorial(MiCarroActivity act, LinearLayout caja) {
         a = act; box = caja;
-        box.addView(a.subtitulo("Historial del rastreador"));
+        box.addView(a.subtitulo("Del rastreador (GPS del carro)"));
+        box.addView(a.nota("Todos los viajes del carro, con o sin tu celular. No trae % de batería."));
         // atajos
         LinearLayout at = new LinearLayout(a); at.setOrientation(LinearLayout.HORIZONTAL);
         String[] n = {"Hoy", "Ayer", "7 días", "Este mes"};
-        for (int i = 0; i < n.length; i++) { final int k = i; at.addView(a.chica(n[i], false, v -> atajo(k))); }
+        for (int i = 0; i < n.length; i++) { final int k = i; chips[i] = a.chica(n[i], false, v -> atajo(k)); at.addView(chips[i]); }
         box.addView(at);
         // desde y hasta
         bDesde = a.pastilla("", 0x26ffffff, MiCarroActivity.TINTA); bHasta = a.pastilla("", 0x26ffffff, MiCarroActivity.TINTA);
@@ -99,7 +103,7 @@ final class MiCarroHistorial {
 
         // lo que aparece cuando ya hay datos
         datos = new LinearLayout(a); datos.setOrientation(LinearLayout.VERTICAL); datos.setVisibility(View.GONE);
-        resumen = a.fila("", MiCarroActivity.TINTA, 13);
+        resumen = new LinearLayout(a); resumen.setOrientation(LinearLayout.VERTICAL);
         datos.addView(resumen);
         bPlay = a.pastilla("▶", 0xff0a84ff, Color.WHITE);
         bPlay.setOnClickListener(v -> alternar());
@@ -128,7 +132,7 @@ final class MiCarroHistorial {
         Calendar c = Calendar.getInstance(); hasta = c.getTimeInMillis();
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
         desde = c.getTimeInMillis();
-        etiquetas(); pintarSolo();
+        etiquetas(); pintarSolo(); pintarAtajos();
     }
 
     // ---------- filtro ----------
@@ -136,9 +140,10 @@ final class MiCarroHistorial {
     private static String hm(double s) { return new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date((long) (s * 1000))); }
     private void etiquetas() { bDesde.setText("Desde " + fh(desde)); bHasta.setText("Hasta " + fh(hasta)); }
     private void pintarSolo() {
-        bSolo.setText((solo ? "☑ " : "☐ ") + "Solo andando");
-        bSolo.setBackground(a.vidrio(solo ? 0xff0a84ff : 0x26ffffff, 999));
+        bSolo.setText("Solo en movimiento");
+        bSolo.setBackground(a.activo(solo));
     }
+    private void pintarAtajos() { for (int i = 0; i < chips.length; i++) chips[i].setBackground(a.activo(i == atajoAct)); }
     private void atajo(int k) {
         Calendar c = Calendar.getInstance(); hasta = c.getTimeInMillis();
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
@@ -146,6 +151,7 @@ final class MiCarroHistorial {
         else if (k == 2) c.add(Calendar.DAY_OF_MONTH, -6);
         else if (k == 3) c.set(Calendar.DAY_OF_MONTH, 1);
         desde = c.getTimeInMillis();
+        atajoAct = k; pintarAtajos();
         etiquetas(); consultar();
     }
     private void elegir(boolean inicio) {
@@ -155,6 +161,7 @@ final class MiCarroHistorial {
             new TimePickerDialog(a, AlertDialog.THEME_DEVICE_DEFAULT_DARK, (v2, h, mi) -> {
                 c.set(Calendar.HOUR_OF_DAY, h); c.set(Calendar.MINUTE, mi); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
                 if (inicio) desde = c.getTimeInMillis(); else hasta = c.getTimeInMillis();
+                atajoAct = -1; pintarAtajos();
                 etiquetas();
             }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), true).show();
         }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
@@ -252,10 +259,20 @@ final class MiCarroHistorial {
                 if (dt > 0 && dt <= 300) { if (mueve(q)) andando += dt; if (mueve(q) || (!Double.isNaN(q[4]) && q[4] >= SinoTrack.VOLT_PRENDIDO)) prendido += dt; }
             }
         }
-        resumen.setText("📏 " + MiCarroActivity.n1(km(vista)) + " km · ⏱️ andando " + MiCarroActivity.dur(andando * 1000) + " · 🔌 prendido " + MiCarroActivity.dur(prendido * 1000)
-                + "\n🚀 máx " + Math.round(max) + " km/h · promedio andando " + (nMov > 0 ? Math.round(suma / nMov) : 0) + " km/h"
-                + "\n🅿️ " + paradas(vista, PARADA_S).size() + " paradas de más de 5 min"
-                + (Double.isNaN(vmin) ? "" : " · 🔋 " + MiCarroActivity.n1(vmin) + " a " + MiCarroActivity.n1(vmax) + " V"));
+        resumen.removeAllViews();
+        String vv = Double.isNaN(vmin) ? "—" : MiCarroActivity.n1(vmin) + "–" + MiCarroActivity.n1(vmax) + " V";
+        String[][] cel = {{"Distancia", MiCarroActivity.n1(km(vista)) + " km"}, {"En movimiento", MiCarroActivity.dur(andando * 1000)}, {"Encendido", MiCarroActivity.dur(prendido * 1000)},
+                {"Vel. máx / prom.", Math.round(max) + " / " + (nMov > 0 ? Math.round(suma / nMov) : 0) + " km/h"}, {"Paradas > 5 min", String.valueOf(paradas(vista, PARADA_S).size())}, {"Batería 12 V", vv}};
+        for (int f = 0; f < 2; f++) {
+            LinearLayout fl = new LinearLayout(a); fl.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < 3; c++) {
+                String[] ce = cel[f * 3 + c];
+                LinearLayout x = new LinearLayout(a); x.setOrientation(LinearLayout.VERTICAL); x.setPadding(0, Math.round(6 * a.dp), 0, Math.round(6 * a.dp));
+                x.addView(a.texto(ce[1], 14, MiCarroActivity.TINTA, true)); x.addView(a.texto(ce[0], 11, MiCarroActivity.GRIS, false));
+                fl.addView(x, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            resumen.addView(fl);
+        }
         datos.setVisibility(View.VISIBLE);
         dibujar();
     }
@@ -279,7 +296,7 @@ final class MiCarroHistorial {
         GoogleMap m = a.mapa; if (m == null) return;
         parar(); limpiar(); a.quitarRecorrido();
         if (solo) { List<double[]> s = new ArrayList<>(); for (double[] p : vista) if (mueve(p)) s.add(p); rep = s; } else rep = vista;
-        if (rep.size() < 2) { estado.setText("No hay puntos andando en ese rango."); barra.setMax(0); return; }
+        if (rep.size() < 2) { estado.setText("No hay puntos en movimiento en ese rango."); barra.setMax(0); return; }
         // para no ahogar el mapa: como mucho ~3000 puntos dibujados
         int paso = Math.max(1, (rep.size() + MAX_DIBUJO - 1) / MAX_DIBUJO);
         List<double[]> dib = new ArrayList<>();
@@ -329,6 +346,7 @@ final class MiCarroHistorial {
         if (barra.getProgress() >= rep.size() - 1) barra.setProgress(0);
         reloj = rep.get(barra.getProgress())[2];
         jugando = true; bPlay.setText("⏸"); ui.post(tic);
+        a.bajar(true);                                    // la hoja baja sola para que se vea el mapa
     }
     void parar() { jugando = false; ui.removeCallbacks(tic); bPlay.setText("▶"); }
 
@@ -340,7 +358,10 @@ final class MiCarroHistorial {
             List<Address> as = new Geocoder(a, new Locale("es")).getFromLocation(p[0], p[1], 1);
             if (as == null) return "—";
             String n = "—";
-            if (!as.isEmpty()) { Address d = as.get(0); String s = d.getLocality() != null ? d.getLocality() : d.getSubAdminArea() != null ? d.getSubAdminArea() : d.getAdminArea(); if (s != null) n = s; }
+            if (!as.isEmpty()) {
+                Address d = as.get(0); String s = d.getLocality() != null ? d.getLocality() : d.getSubAdminArea() != null ? d.getSubAdminArea() : d.getAdminArea();
+                if (s != null) { n = s; String b = d.getSubLocality() != null ? d.getSubLocality() : d.getThoroughfare(); if (b != null && !b.isEmpty() && b.length() <= 28) n = s + "|" + b; }   // "Ciudad|Barrio"
+            }
             synchronized (nombres) { nombres.put(clave(p), n); }
             return n;
         } catch (Throwable e) { return "—"; }
@@ -353,8 +374,11 @@ final class MiCarroHistorial {
             final long t0 = (long) todos.get(v[0])[2], t1 = (long) todos.get(v[1])[2];
             TextView t = a.fila("", MiCarroActivity.TINTA, 13);
             t.setText(textoViaje(v, null));
-            t.setOnClickListener(x -> { desde = t0 * 1000; hasta = t1 * 1000; etiquetas(); mostrar(t0, t1); });
-            viajesBox.addView(t); filas.add(t);
+            TextView fl = a.texto("›", 22, MiCarroActivity.GRIS, false); fl.setPadding(Math.round(12 * a.dp), 0, Math.round(4 * a.dp), 0);
+            LinearLayout fv = new LinearLayout(a); fv.setOrientation(LinearLayout.HORIZONTAL); fv.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            fv.addView(t, new LinearLayout.LayoutParams(0, -2, 1)); fv.addView(fl);
+            fv.setOnClickListener(x -> { desde = t0 * 1000; hasta = t1 * 1000; atajoAct = -1; pintarAtajos(); etiquetas(); mostrar(t0, t1); a.bajar(true); });
+            viajesBox.addView(fv); filas.add(t);
         }
         viajesBox.addView(a.fila("Toca un viaje para verlo solo en el mapa.", MiCarroActivity.GRIS, 12));
         final List<int[]> vs = viajes; final List<double[]> pts = todos;
@@ -362,14 +386,22 @@ final class MiCarroHistorial {
             for (int i = 0; i < vs.size() && i < 40; i++) {
                 if (mia != consulta) return;
                 final int[] v = vs.get(i); final TextView t = filas.get(i);
-                final String lugares = lugar(pts.get(v[0])) + " → " + lugar(pts.get(v[1]));
+                final String lugares = MiCarroActivity.corto(lugar(pts.get(v[0])), lugar(pts.get(v[1])));
                 a.runOnUiThread(() -> { if (mia == consulta) t.setText(textoViaje(v, lugares)); });
             }
         }).start();
     }
     private String textoViaje(int[] v, String lugares) {
         double[] p0 = todos.get(v[0]), p1 = todos.get(v[1]);
-        return "🚗 " + fh((long) (p0[2] * 1000)) + " – " + hm(p1[2]) + " · " + MiCarroActivity.n1(km(todos.subList(v[0], v[1] + 1))) + " km · " + MiCarroActivity.dur((long) ((p1[2] - p0[2]) * 1000))
-                + (lugares == null ? "" : "\n" + lugares);
+        return fh((long) (p0[2] * 1000)) + " – " + hm(p1[2]) + " · " + MiCarroActivity.n1(km(todos.subList(v[0], v[1] + 1))) + " km · " + MiCarroActivity.dur((long) ((p1[2] - p0[2]) * 1000))
+                + bateriaDe(p0[2], p1[2]) + (lugares == null ? "" : "\n" + lugares);
+    }
+    // si el celular midió ese mismo recorrido, su % de batería y kWh (el rastreador solo no los trae)
+    private String bateriaDe(double s0, double s1) {
+        for (CubiHistorial.Tramo x : CubiHistorialDisco.tramos(a)) {
+            if (x.sinCelular || x.aprox || !x.conPorcentaje() || x.t1 < s0 * 1000 - 120000 || x.t0 > s1 * 1000 + 120000) continue;
+            return " · " + Math.round(x.pct()) + " % · " + MiCarroActivity.n1(CubiHistorialDisco.kwh(a, x.pct())) + " kWh";
+        }
+        return "";
     }
 }
