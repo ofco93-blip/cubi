@@ -146,9 +146,9 @@ final class SinoTrack {
         String equipo = "", detalle = ""; long tiempo; double lat = Double.NaN, lon = Double.NaN, volt = Double.NaN; int rumbo, vel; long parque, estado = -1;   // detalle: los estados crudos del rastreador (sin coordenadas), solo para mirar
         boolean andando() { return vel > 3; }
         // prendido: el Ora no tiene el cable ACC, así que nCarState no sirve (medido: 0 aun andando). La batería de 12 V sí:
-        // con el carro prendido el DC-DC la carga a ~14 V; apagado baja a ~12,9 V. -1 = no se sabe.
+        // con el carro prendido el DC-DC la carga a 13,4–14 V; apagado baja a 12,9–13,2 V. -1 = no se sabe.
         // ponytail: justo después de apagar tarda unos minutos en bajar de 13,4 V; afinar el umbral si da falsos "prendido".
-        int prendido() { return Double.isNaN(volt) ? -1 : volt >= VOLT_PRENDIDO ? 1 : 0; }
+        int prendido() { return andando() ? 1 : Double.isNaN(volt) ? -1 : volt >= VOLT_PRENDIDO ? 1 : 0; }   // andando = prendido aunque el voltaje baje
         // desde cuándo está parqueado (ms), o -1 si no se sabe. ponytail: nParkTime no está documentado; si es grande se
         // toma como la hora (unix) en que paró, si es chico como los segundos que lleva parado. Ajustar si sale raro.
         long parqueadoDesde() {
@@ -200,7 +200,7 @@ final class SinoTrack {
         return p;
     }
 
-    static final double VOLT_PRENDIDO = 13.4;
+    static final double VOLT_PRENDIDO = 13.3;   // medido: andando 13,4–14 V; apagado 12,9–13,2 V
     // strOther trae "Voltages=12.9": la batería de 12 V del carro. NaN si no viene.
     static double voltaje(String otro) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("Voltages=([\\d.]+)").matcher(otro == null ? "" : otro);

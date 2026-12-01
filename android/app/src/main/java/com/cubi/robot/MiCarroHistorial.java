@@ -249,7 +249,7 @@ final class MiCarroHistorial {
             if (!Double.isNaN(p[4])) { vmin = Double.isNaN(vmin) ? p[4] : Math.min(vmin, p[4]); vmax = Double.isNaN(vmax) ? p[4] : Math.max(vmax, p[4]); }
             if (i > 0) {
                 double[] q = vista.get(i - 1); double dt = p[2] - q[2];
-                if (dt > 0 && dt <= 300) { if (mueve(q)) andando += dt; if (!Double.isNaN(q[4]) && q[4] >= SinoTrack.VOLT_PRENDIDO) prendido += dt; }
+                if (dt > 0 && dt <= 300) { if (mueve(q)) andando += dt; if (mueve(q) || (!Double.isNaN(q[4]) && q[4] >= SinoTrack.VOLT_PRENDIDO)) prendido += dt; }
             }
         }
         resumen.setText("📏 " + MiCarroActivity.n1(km(vista)) + " km · ⏱️ andando " + MiCarroActivity.dur(andando * 1000) + " · 🔌 prendido " + MiCarroActivity.dur(prendido * 1000)
