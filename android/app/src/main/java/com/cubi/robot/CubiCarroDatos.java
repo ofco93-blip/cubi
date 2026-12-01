@@ -54,6 +54,7 @@ public class CubiCarroDatos extends CubiCarro {
                 new Handler(Looper.getMainLooper()).postDelayed(() -> avisar(cc), 6000);   // da tiempo a que el carro conteste
             }
             @Override public void onDestroy(@NonNull LifecycleOwner o) {
+                CubiGoogle.fin(s.getCarContext(), "terminó la sesión de Android Auto");
                 try { if (gps != null) ((LocationManager) s.getCarContext().getSystemService(Context.LOCATION_SERVICE)).removeUpdates(gps); } catch (Throwable e) { }
                 gps = null; antes = null;
             }
@@ -225,6 +226,8 @@ public class CubiCarroDatos extends CubiCarro {
     // Solo escribe cuando la línea cambia. Al llegar a 2 MB guarda ese como datos_carro_anterior.txt y sigue en uno nuevo.
     static String ultima = "";
     static synchronized void registrar(Context cc, String linea) {
+        // sin lugares ni coordenadas: lo que va entre “comillas” (nombres de sitios) y los números de latitud/longitud
+        linea = linea.replaceAll("“[^”]*”", "el destino").replaceAll("-?\d{1,3}\.\d{4,}", "#");
         Log.i(TAG, linea);
         if (linea.equals(ultima)) return;
         ultima = linea;

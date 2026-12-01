@@ -646,6 +646,7 @@ public class CubiService extends Service {
     volatile String resumen = ""; volatile long resumenCuando;
     private void llegue(String motivo) {
         CubiCarroDatos.registrar(this, "DESTINO_QUITADO llegada: " + motivo);   // caja negra: el destino se quitaba solo a medio camino
+        CubiGoogle.fin(this, "llegada");
         if (viajeDesde > 0 && viajeM > 200) {
             long min = Math.max(1, (System.currentTimeMillis() - viajeDesde) / 60000);
             resumen = "Llegaste" + (destNombre.isEmpty() || destNombre.equals("el destino") ? "" : " a " + destNombre) + "  ·  " + String.format(Locale.US, "%.1f km", viajeM / 1000).replace('.', ',')
@@ -2019,7 +2020,7 @@ public class CubiService extends Service {
                 && ahora - llegadaAvisada > 60000) {
             llegadaAvisada = ahora;
             navDecision = "¡llegamos!"; navDir = "llegamos";
-            if (!destinoTexto().isEmpty()) llegue("el aviso de Maps: " + s);   // Maps dijo que llegó: la ruta propia también se acaba
+            if (!destinoTexto().isEmpty()) llegue("el aviso de Maps");   // Maps dijo que llegó: la ruta propia también se acaba
             enviar("asis|/r?n=llegamos");
             return;
         }

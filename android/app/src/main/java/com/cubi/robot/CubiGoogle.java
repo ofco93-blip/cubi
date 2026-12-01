@@ -66,6 +66,7 @@ final class CubiGoogle {
                     nav = n; pidiendo = false; estado = "Google: listo.";
                     aplicarVoz(c);
                     try { n.registerServiceForNavUpdates(c.getPackageName(), CubiGiros.class.getName(), 1); } catch (Throwable t) { }   // los giros llegan a CubiGiros
+                    try { n.addArrivalListener(e -> { if (e.isFinalDestination()) fin(c, "llegada (Google avisa)"); }); } catch (Throwable t) { }
                     try { n.addRouteChangedListener(CubiGoogle::rutaDeGoogle); } catch (Throwable t) { }   // si Google recalcula, Mapi pinta la nueva
                     if (!Double.isNaN(irLat)) ir(irLat, irLon);
                 }
@@ -172,6 +173,22 @@ final class CubiGoogle {
     // el rumbo del mapa de Google en la pantalla del carro (hacia dónde mira la cámara que sigue al carro): Mapi gira igual
     static volatile float rumboG = Float.NaN; static volatile long rumboGT;
     static float rumbo() { return System.currentTimeMillis() - rumboGT < 3000 ? rumboG : Float.NaN; }
+    // Termina la guía de Google sola cuando acaba el viaje (si no, el NavigationService sigue vivo y el mapa prendido). Caja negra: sin lugares.
+    static void fin(Context c, String motivo) {
+        if (Double.isNaN(irLat) && !guiando()) return;
+        parar(); quietoDesde = 0;
+        CubiCarroDatos.registrar(c, "NAV_FIN " + motivo);
+    }
+    private static long quietoDesde;
+    // se llama con cada ubicación: llegada (< 50 m del destino) o quieto > 5 min con el celular ya sin Android Auto
+    static void vigilar(Context c, android.location.Location l, boolean carro) {
+        if (Double.isNaN(irLat)) { quietoDesde = 0; return; }
+        if (l.distanceTo(destinoLoc()) < 50) { fin(c, "llegada a menos de 50 m"); return; }
+        if (carro || l.getSpeed() >= 0.83f) { quietoDesde = 0; return; }   // 3 km/h
+        long t = System.currentTimeMillis();
+        if (quietoDesde == 0) quietoDesde = t; else if (t - quietoDesde > 300000) fin(c, "quieto 5 min sin Android Auto");
+    }
+    private static android.location.Location destinoLoc() { android.location.Location d = new android.location.Location(""); d.setLatitude(irLat); d.setLongitude(irLon); return d; }
     static void parar() {
         irLat = Double.NaN; sinGiro();
         Navigator n = nav;
