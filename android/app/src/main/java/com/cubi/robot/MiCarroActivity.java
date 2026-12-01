@@ -341,13 +341,14 @@ public class MiCarroActivity extends Activity {
         if (Double.isNaN(soc)) { bateria.addView(fila("Batería: sin dato todavía. Llega por Android Auto cuando el celular está conectado al carro.", TINTA, 14)); icono.setVisibility(View.GONE); pctTitulo.setText(""); }
         else {
             double queda = soc / 100 * cap;
-            double rango = p.getFloat("energia_rango", Float.NaN) * CubiCarro.Lienzo.WLTP_DE_NEDC;     // la del carro, en WLTP
+            double nedc = p.getFloat("energia_rango", Float.NaN), rango = nedc * CubiCarro.Lienzo.WLTP_DE_NEDC;     // el carro la da en NEDC; WLTP es la pasada
             double[] h0 = CubiHistorialDisco.hoy(this);
             double cHoy = CubiHistorial.consumo(h0[2], h0[3]), cGen = CubiHistorialDisco.consumoGeneral(this);
             icono.poner(soc); icono.setVisibility(View.VISIBLE); pctTitulo.setText(Math.round(soc) + " %");
             bateria.addView(par("Batería", Math.round(soc) + " % · " + n1(queda) + " de " + n1(cap) + " kWh", TINTA));
             bateria.addView(par("Último dato", MiCarroWidget.hace(hora), GRIS));
-            bateria.addView(par("Autonomía del carro", km0(rango), TINTA));
+            bateria.addView(par("Autonomía NEDC (la del carro)", km0(nedc), TINTA));
+            bateria.addView(par("Autonomía WLTP", km0(rango), TINTA));
             bateria.addView(par("Autonomía hoy", km0(queda / cHoy * 100), TINTA));
             bateria.addView(par("Autonomía promedio", km0(queda / cGen * 100), TINTA));
             double kw = p.getFloat("energia_kw", Float.NaN);
