@@ -707,8 +707,8 @@ public class CubiService extends Service {
         if (k.isEmpty() || q.trim().isEmpty()) return null;
         try {
             final Location aqui = antesGps;
-            JSONObject b = new JSONObject().put("textQuery", q).put("languageCode", "es");
-            if (aqui != null) b.put("locationBias", new JSONObject().put("circle", new JSONObject().put("radius", 30000)
+            JSONObject b = new JSONObject().put("textQuery", q).put("languageCode", "es").put("regionCode", CubiGoogleApis.pais(this).toUpperCase(Locale.ROOT));
+            if (aqui != null) b.put("locationBias", new JSONObject().put("circle", new JSONObject().put("radius", 50000.0)
                     .put("center", new JSONObject().put("latitude", aqui.getLatitude()).put("longitude", aqui.getLongitude()))));
             HttpURLConnection h = (HttpURLConnection) new URL("https://places.googleapis.com/v1/places:searchText").openConnection();
             h.setConnectTimeout(8000); h.setReadTimeout(10000); h.setRequestMethod("POST"); h.setDoOutput(true);
@@ -737,8 +737,14 @@ public class CubiService extends Service {
                 r.add(new String[]{nom, dir, String.format(Locale.US, "%.6f,%.6f", la, lo), km});
             }
             CubiGoogle.busca = "";
+            if (aqui != null) r.sort((x, y) -> Double.compare(dist(x[2], aqui), dist(y[2], aqui)));   // del más cercano al más lejano
             return r;
         } catch (Throwable e) { return null; }
+    }
+    private static double dist(String punto, Location a) {
+        String[] p = punto.split(",");
+        double la = Double.parseDouble(p[0]), lo = Double.parseDouble(p[1]);
+        return Math.hypot((la - a.getLatitude()) * 111.32, (lo - a.getLongitude()) * 111.32 * Math.cos(Math.toRadians(la)));
     }
     // la huella (SHA-1) con la que está firmada la app: Google la pide si la llave está restringida a esta app
     private String huella() {

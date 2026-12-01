@@ -68,14 +68,23 @@ final class CubiGoogleApis {
     static volatile String ultimoError = "";
     static String km(double m) { return m < 0 ? "" : m < 10000 ? String.format(Locale.US, "%.1f km", m / 1000).replace('.', ',') : Math.round(m / 1000) + " km"; }
 
+    // el país donde está el celular (red del celular, si no el idioma), en minúscula; por defecto Colombia
+    static String pais(Context c) {
+        String p = null;
+        try { p = ((android.telephony.TelephonyManager) c.getApplicationContext().getSystemService(Context.TELEPHONY_SERVICE)).getNetworkCountryIso(); } catch (Throwable t) { }
+        if (p == null || p.length() != 2) p = Locale.getDefault().getCountry();
+        return p == null || p.length() != 2 ? "co" : p.toLowerCase(Locale.ROOT);
+    }
+
     // ---------- sugerencias mientras se escribe: {nombre, dónde queda, "pid:ID", "3,2 km"} ----------
     static List<String[]> sugerencias(Context c, String q, double lat, double lon, String sesion) {
         try {
             JSONObject b = new JSONObject().put("input", q).put("languageCode", "es").put("sessionToken", sesion);
             if (!Double.isNaN(lat)) {
                 JSONObject centro = new JSONObject().put("latitude", lat).put("longitude", lon);
-                b.put("locationBias", new JSONObject().put("circle", new JSONObject().put("center", centro).put("radius", 30000.0))).put("origin", centro);
+                b.put("locationBias", new JSONObject().put("circle", new JSONObject().put("center", centro).put("radius", 50000.0))).put("origin", centro);   // 50 km: lo máximo que deja Google para el sesgo
             }
+            b.put("includedRegionCodes", new JSONArray().put(pais(c)));   // solo el país donde estoy
             JSONObject r = pedir(c, "https://places.googleapis.com/v1/places:autocomplete", b.toString(), null);
             if (r == null) return null;
             ArrayList<String[]> l = new ArrayList<>();

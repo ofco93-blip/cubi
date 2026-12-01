@@ -44,6 +44,14 @@ public class MiCarroWidget extends AppWidgetProvider {
         new Thread(() -> { try { revisar(c, true); } finally { pr.finish(); } }).start();
     }
 
+    // el botón 🔄 del widget: vuelve a pedir la posición y el estado al rastreador (no toca ningún firmware)
+    @Override
+    public void onReceive(Context c, Intent i) {
+        if (!"cubi.CARRO_ACTUALIZAR".equals(i.getAction())) { super.onReceive(c, i); return; }
+        final PendingResult pr = goAsync();
+        new Thread(() -> { try { revisar(c, true); } finally { pr.finish(); } }).start();
+    }
+
     // "SOY YO": no vuelve a avisar hasta que el carro se parquee otra vez (receptor aparte, no exportado: otra app no
     // puede callar el aviso)
     public static class SoyYo extends android.content.BroadcastReceiver {
@@ -188,6 +196,7 @@ public class MiCarroWidget extends AppWidgetProvider {
             v.setTextViewText(R.id.wChico, d > 0 ? "desde las " + hora(d) : "visto " + hace(p.tiempo * 1000));
         }
         v.setOnClickPendingIntent(R.id.wTodo, PendingIntent.getActivity(c, 3, new Intent(c, MiCarroActivity.class), PendingIntent.FLAG_IMMUTABLE));
+        v.setOnClickPendingIntent(R.id.wActualizar, PendingIntent.getBroadcast(c, 4, new Intent(c, MiCarroWidget.class).setAction("cubi.CARRO_ACTUALIZAR"), PendingIntent.FLAG_IMMUTABLE));
         m.updateAppWidget(ids, v);
     }
 

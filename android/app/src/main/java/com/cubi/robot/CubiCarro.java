@@ -146,7 +146,7 @@ public class CubiCarro extends CarAppService {
             buscando = true; aviso = ""; invalidate();
             new Thread(() -> {
                 java.util.List<String[]> r = null; String a = "";
-                try { r = CubiService.yo == null ? null : CubiService.yo.sitios(q, true); if (r == null || r.isEmpty()) a = "No encontré “" + q + "”. Prueba con otro nombre o agrega la ciudad."; }
+                try { r = CubiService.yo == null ? null : CubiService.yo.sitios(q, true); r = conFavoritos(getCarContext(), q, r); if (r == null || r.isEmpty()) a = "No encontré “" + q + "”. Prueba con otro nombre o agrega la ciudad."; }
                 catch (Exception e) { a = "No pude buscar (¿hay internet?)."; }
                 final java.util.List<String[]> rr = r; final String aa = a;
                 new Handler(Looper.getMainLooper()).post(() -> {
@@ -156,6 +156,33 @@ public class CubiCarro extends CarAppService {
                     invalidate();
                 });
             }).start();
+        }
+        // "primero lo de casa": los favoritos (Casa, Trabajo...) que coinciden con lo escrito salen de primeros, con su
+        // distancia, si quedan a menos de 50 km (si no, estoy lejos de casa y no estorban)
+        private static String sinTilde(String t) {
+            return java.text.Normalizer.normalize(t.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim();
+        }
+        static java.util.List<String[]> conFavoritos(android.content.Context c, String q, java.util.List<String[]> r) {
+            String n = sinTilde(q);
+            CubiService sv = CubiService.yo;
+            if (n.length() < 3) return r;
+            java.util.ArrayList<String[]> l = new java.util.ArrayList<>();
+            for (String[] f : favoritosConPunto(c)) {
+                String nom = sinTilde(f[0]), dst = sinTilde(f[1]);
+                if (!nom.contains(n) && !dst.contains(n)) continue;
+                String km = "fav";
+                try {
+                    String[] ll = f[2].split(",");
+                    if (sv != null && !Double.isNaN(sv.posLat)) {
+                        double la = Double.parseDouble(ll[0]), d = Math.hypot((la - sv.posLat) * 111.32, (Double.parseDouble(ll[1]) - sv.posLon) * 111.32 * Math.cos(Math.toRadians(la)));
+                        if (d > 50) continue;
+                        km = CubiGoogleApis.km(d * 1000);
+                    }
+                } catch (Exception e) { continue; }
+                l.add(new String[]{"★ " + f[0], f[1], f[2], km});
+            }
+            if (r != null) l.addAll(r);
+            return l;
         }
         // los favoritos se guardan desde la app (pestaña Mapa): nombre y destino escrito; van con estrella y sin punto fijo
         static java.util.List<String[]> favoritos(android.content.Context c) {
@@ -230,7 +257,7 @@ public class CubiCarro extends CarAppService {
                         new Thread(() -> {
                             CubiService sv = CubiService.yo;
                             java.util.List<String[]> r = CubiGoogleApis.sugerencias(getCarContext(), q, sv == null ? Double.NaN : sv.posLat, sv == null ? 0 : sv.posLon, sesion);
-                            new Handler(Looper.getMainLooper()).post(() -> { if (yo == tecleo && r != null && !r.isEmpty()) { ops = r; aviso = ""; invalidate(); } });
+                            new Handler(Looper.getMainLooper()).post(() -> { if (yo == tecleo && r != null && !r.isEmpty()) { ops = conFavoritos(getCarContext(), q, r); aviso = ""; invalidate(); } });
                         }).start();
                     }, 350);
                 }
@@ -873,9 +900,11 @@ public class CubiCarro extends CarAppService {
             if (cc == null) climaDe = "";
             else if (!cc.equals(climaDe)) { climaDe = cc; climaCiclo = ciclo + 1; }
             if (cc != null && (ciclo == climaCiclo || ciclo == climaCiclo + 1 || ciclo % 6 == 5)) { clip = cc; tinte = cc.equals("calor") ? CALOR : cc.equals("frio") ? FRIO : LLUVIA; }
-            // Cerca de un giro (150 m) lo señala: el clip señala a un lado y para el otro se pinta sin espejo. Arranca de una
+            // Cerca de un giro (a menos de 120 m o a unos 8 s) lo señala, pero SOLO si el carro anda (más de 5 km/h): quieto
+            // (semáforo, trancón) no señala. El clip señala a un lado y para el otro se pinta sin espejo. Arranca de una
             // (no espera a que acabe el bucle) y lleva su propio reloj.
-            boolean giro = sv != null && sv.metrosGiro() > 0 && sv.metrosGiro() <= 150 && ahora - sv.navCuando < 60000 && (sv.navDir.equals("maps_izq") || sv.navDir.equals("maps_der"));
+            double mg = sv == null ? -1 : sv.metrosGiro();
+            boolean giro = sv != null && sv.kmh > 5 && mg > 0 && (mg <= 120 || mg / (sv.kmh / 3.6) <= 8) && ahora - sv.navCuando < 60000 && (sv.navDir.equals("maps_izq") || sv.navDir.equals("maps_der"));
             if (giro) {
                 if (giroDesde == 0) giroDesde = ahora;
                 clip = "senala"; tinte = null; alReves = sv.navDir.equals("maps_izq");
