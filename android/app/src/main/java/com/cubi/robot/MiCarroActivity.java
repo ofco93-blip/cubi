@@ -17,6 +17,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -56,7 +57,9 @@ public class MiCarroActivity extends Activity {
     private Polyline linea;
     private TextView chip, lejos, hoyKm, aviso, bRecorrido, crudo, bateria, hoyEnergia, pctTitulo;
     private BateriaView icono;
-    private LinearLayout histBox, resumenBox, cargasBox;
+    private LinearLayout histBox, resumenBox, cargasBox, mantBox, contBox, precioBox, dondeBox;
+    private boolean verReinicios, pendienteVivo;
+    private String frecuente = "";          // el lugar donde más se ha cargado (para marcar casa / público)
     private final Set<Long> diasAbiertos = new HashSet<>();
     private boolean verTodo, verMes;
     private TextView[] dias;
@@ -71,6 +74,10 @@ public class MiCarroActivity extends Activity {
 
     private final Runnable cada = new Runnable() {
         @Override public void run() { refrescar(); pintarEnergia(); ui.postDelayed(this, 20000); }
+    };
+    // el recorrido de hoy se redibuja cada 30 s mientras esté abierto, a la vista y el carro se mueva (sin mover la cámara)
+    private final Runnable enVivo = new Runnable() {
+        @Override public void run() { if (verRecorrido && dia == 0 && pos != null && pos.andando()) cargarRecorrido(true); ui.postDelayed(this, 30000); }
     };
 
     @Override
@@ -94,6 +101,7 @@ public class MiCarroActivity extends Activity {
                     m.getUiSettings().setMapToolbarEnabled(false);
                     ajustarPadding();
                     pintarMapa();
+                    if (verRecorrido && pos != null) cargarRecorrido(false);
                 });
             } catch (Throwable t) { vista = null; }
         }
@@ -133,7 +141,8 @@ public class MiCarroActivity extends Activity {
             LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(-1, -2); lt.topMargin = Math.round(8 * dp);
             hoja.addView(t, lt);
         }
-        histBox = caja(); resumenBox = caja(); cargasBox = caja();
+        // cada caja es de una pestaña: 0 Carro, 1 Viajes, 2 Consumo, 3 Cargas
+        mantBox = caja(0); histBox = caja(1); contBox = caja(2); resumenBox = caja(2); precioBox = caja(2); dondeBox = caja(2); cargasBox = caja(3);
         pintarEnergia();
 
         LinearLayout fila = new LinearLayout(this);
@@ -208,6 +217,9 @@ public class MiCarroActivity extends Activity {
         pestana = getSharedPreferences("cubi", 0).getInt("carroPestana", 0);
         if (pestana < 0 || pestana > 3) pestana = 0;
         elegirPestana(pestana);
+        if (getIntent().getBooleanExtra("vivo", false)) {   // vino del aviso "tu carro se está moviendo": pestaña Carro con el recorrido de hoy en vivo
+            verRecorrido = true; dia = 0; pendienteVivo = true; elegirPestana(0); pintarDias();
+        }
 
         setContentView(raiz);
         pos = MiCarroWidget.guardada(this);      // lo último que se supo, mientras llega lo nuevo
@@ -250,7 +262,7 @@ public class MiCarroActivity extends Activity {
         getSharedPreferences("cubi", 0).edit().putInt("carroPestana", k).apply();
         for (int i = 0; i < hoja.getChildCount(); i++) {
             View v = hoja.getChildAt(i);
-            int de = v == histBox ? 1 : v == resumenBox ? 2 : v == cargasBox ? 3 : 0;
+            int de = v.getTag() instanceof Integer ? (Integer) v.getTag() : 0;
             boolean ver = de == k;
             if (v == aviso) ver = ver && vista == null;
             v.setVisibility(ver ? View.VISIBLE : View.GONE);
@@ -316,8 +328,9 @@ public class MiCarroActivity extends Activity {
     }
 
     // ---------- historial, resumen y cargas (salen de historial_carro.json) ----------
-    private LinearLayout caja() {
+    private LinearLayout caja(int pest) {
         LinearLayout l = new LinearLayout(this);
+        l.setTag(pest);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(Math.round(12 * dp), Math.round(8 * dp), Math.round(12 * dp), Math.round(8 * dp));
         l.setBackground(vidrio(0x1fffffff, 14));
@@ -354,6 +367,8 @@ public class MiCarroActivity extends Activity {
     private void pintarHistorial() {
         List<CubiHistorial.Tramo> ts = CubiHistorialDisco.tramos(this);
         List<CubiHistorial.Carga> cs = CubiHistorialDisco.cargas(this);
+        frecuente = CubiHistorialDisco.lugarFrecuente(this);
+        final double pm = precioMedio(cs);      // 0 = no hay precio puesto: no se muestra ningún costo
         // --- historial por día, el más reciente arriba ---
         histBox.removeAllViews();
         histBox.addView(subtitulo("Historial de recorridos"));
@@ -380,14 +395,15 @@ public class MiCarroActivity extends Activity {
                 TextView t;
                 if (o instanceof CubiHistorial.Tramo) {
                     CubiHistorial.Tramo x = (CubiHistorial.Tramo) o;
-                    StringBuilder s = new StringBuilder(lug(x.de) + " (" + pct0(x.bat0) + ") → " + lug(x.a) + " (" + pct0(x.bat1) + ")\n" + n1(x.km) + " km · " + dur(x.t1 - x.t0));
+                    StringBuilder s = new StringBuilder((x.sinCelular ? "🚗 sin tu celular · " : "") + lug(x.de) + " (" + pct0(x.bat0) + ") → " + lug(x.a) + " (" + pct0(x.bat1) + ")\n" + n1(x.km) + " km · " + dur(x.t1 - x.t0));
                     if (x.conPorcentaje()) {
                         double kwh = CubiHistorialDisco.kwh(this, x.pct()), cx = CubiHistorial.consumo(kwh, x.km);
                         s.append(" · ").append(n1(kwh)).append(" kWh · ").append(Double.isNaN(cx) ? "—" : n1(cx)).append(" kWh/100 km");
+                        if (pm > 0) s.append(" · ").append(peso(kwh * pm));
                     }
                     if (x.aprox) s.append(" · aprox.");
                     t = fila(s.toString(), TINTA, 13);
-                } else t = fila("⚡ " + textoCarga((CubiHistorial.Carga) o), VERDE, 13);
+                } else { final CubiHistorial.Carga cg = (CubiHistorial.Carga) o; t = fila("⚡ " + textoCarga(cg), VERDE, 13); t.setOnClickListener(v -> cambiarTipo(cg)); }
                 t.setPadding(Math.round(14 * dp), Math.round(2 * dp), 0, Math.round(6 * dp));
                 histBox.addView(t);
             }
@@ -425,6 +441,12 @@ public class MiCarroActivity extends Activity {
         resumenBox.addView(barras, new LinearLayout.LayoutParams(-1, Math.round(110 * dp)));
         double[] r = suma(dentro); double c = CubiHistorial.consumo(r[1], r[2]);
         resumenBox.addView(fila(n1(r[0]) + " km · " + (Double.isNaN(c) ? "—" : n1(c)) + " kWh/100 km promedio · " + ncargas + (ncargas == 1 ? " carga" : " cargas"), TINTA, 14));
+        if (pm > 0) {
+            double gasto = 0, rodar = 0;
+            for (CubiHistorial.Carga x : cs) if (x.t0 >= desde) gasto += CubiHistorialDisco.kwh(this, x.bat1 - x.bat0) * CubiCarroCuentas.precioDe(this, CubiHistorial.esCasa(x, frecuente));
+            for (CubiHistorial.Tramo x : dentro) if (x.conPorcentaje()) rodar += CubiHistorialDisco.kwh(this, x.pct()) * pm;
+            resumenBox.addView(fila((verMes ? "Mes (30 días): " : "Semana: ") + "cargas " + peso(gasto) + " · rodar (estimado) " + peso(rodar), TINTA, 14));
+        }
 
         // --- últimas cargas ---
         cargasBox.removeAllViews();
@@ -432,8 +454,12 @@ public class MiCarroActivity extends Activity {
         if (cs.isEmpty()) cargasBox.addView(fila("Todavía no hay cargas guardadas.", GRIS, 13));
         for (int i = cs.size() - 1; i >= 0; i--) {
             CubiHistorial.Carga x = cs.get(i);
-            cargasBox.addView(fila("⚡ " + nombreDia(diaDe(x.t0)) + " " + MiCarroWidget.hora(x.t0) + "\n" + textoCarga(x), VERDE, 13));
+            TextView tc = fila("⚡ " + nombreDia(diaDe(x.t0)) + " " + MiCarroWidget.hora(x.t0) + "\n" + textoCarga(x), VERDE, 13);
+            tc.setOnClickListener(v -> cambiarTipo(x));
+            cargasBox.addView(tc);
         }
+        if (!cs.isEmpty()) cargasBox.addView(fila("Toca una carga para marcarla casa o cargador público.", GRIS, 12));
+        pintarMant(ts); pintarContadores(ts); pintarPrecio(); pintarDonde(ts);
     }
     // "Carga en X 38 % → 90 %, +30,3 kWh, 52 min, ~35 kW" (lo que no se midió se omite)
     private String textoCarga(CubiHistorial.Carga x) {
@@ -441,7 +467,182 @@ public class MiCarroActivity extends Activity {
         if (!x.aprox) s.append(", ").append(dur(x.t1 - x.t0));
         if (!Double.isNaN(x.kw)) s.append(", ~").append(Math.round(x.kw)).append(" kW");
         if (x.aprox) s.append(" · aprox.");
+        boolean casa = CubiHistorial.esCasa(x, frecuente);
+        s.append(" · ").append(casa ? "🏠 casa" : "🔌 público");
+        if (CubiCarroCuentas.hayPrecio(this)) s.append(" · ").append(peso(CubiHistorialDisco.kwh(this, x.bat1 - x.bat0) * CubiCarroCuentas.precioDe(this, casa)));
         return s.toString();
+    }
+
+    // ---------- costo en pesos, contadores, consumo por velocidad y mantenimiento ----------
+    private static String peso(double v) { return "$ " + String.format(Locale.US, "%,.0f", v).replace(',', '.'); }
+    private static String fecha(long t) { return new java.text.SimpleDateFormat("d/MM/yy", Locale.US).format(new java.util.Date(t)); }
+    private static String fechaHora(long t) { return new java.text.SimpleDateFormat("d/MM HH:mm", Locale.US).format(new java.util.Date(t)); }
+
+    // Precio con el que se cuesta cada viaje: el promedio de lo que ha costado el kWh cargado (casa y público, ponderado por
+    // kWh); sin cargas, el de casa. 0 = no hay precio puesto y no se muestra ningún costo.
+    private double precioMedio(List<CubiHistorial.Carga> cs) {
+        if (!CubiCarroCuentas.hayPrecio(this)) return 0;
+        double kwh = 0, costo = 0;
+        for (CubiHistorial.Carga x : cs) { double k = CubiHistorialDisco.kwh(this, x.bat1 - x.bat0); kwh += k; costo += k * CubiCarroCuentas.precioDe(this, CubiHistorial.esCasa(x, frecuente)); }
+        return kwh > 0 ? costo / kwh : CubiCarroCuentas.precioDe(this, true);
+    }
+    private AlertDialog.Builder dialogo(String titulo) { return new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle(titulo); }
+    private EditText campo(String pista, double v, boolean numero) {
+        EditText e = new EditText(this);
+        if (numero) e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        e.setHint(pista);
+        if (v > 0) e.setText(v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v));
+        return e;
+    }
+    private static double leer(EditText e) { try { return Double.parseDouble(e.getText().toString().trim().replace(',', '.')); } catch (Exception x) { return 0; } }
+    private LinearLayout columna(View... vs) {
+        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
+        int p = Math.round(20 * dp); l.setPadding(p, p / 2, p, 0);
+        for (View v : vs) l.addView(v);
+        return l;
+    }
+    private TextView chica(String s, boolean principal, View.OnClickListener al) {
+        TextView t = pastilla(s, principal ? 0xff0a84ff : 0x26ffffff, principal ? Color.WHITE : TINTA); t.setTextSize(13); t.setOnClickListener(al);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = Math.round(8 * dp); t.setLayoutParams(l);
+        return t;
+    }
+    private LinearLayout filaDe(View... vs) {
+        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); l.setGravity(Gravity.CENTER_VERTICAL); l.setPadding(0, Math.round(4 * dp), 0, Math.round(4 * dp));
+        for (View v : vs) l.addView(v);
+        return l;
+    }
+
+    // la carga fue en casa (1), en cargador público (2) o que decida la app (0)
+    private void cambiarTipo(CubiHistorial.Carga x) {
+        dialogo("Esta carga fue en…").setItems(new String[]{"🏠 Casa", "🔌 Cargador público", "Que decida la app"}, (d, i) -> { CubiHistorialDisco.cambiarTipo(this, x, i == 0 ? 1 : i == 1 ? 2 : 0); pintarHistorial(); }).show();
+    }
+
+    private void pintarPrecio() {
+        precioBox.removeAllViews();
+        precioBox.addView(subtitulo("Precio del kWh"));
+        if (!CubiCarroCuentas.hayPrecio(this)) {
+            precioBox.addView(fila("Pon cuánto pagas el kWh y verás lo que cuesta cada viaje, cada carga y el mes.", GRIS, 13));
+            precioBox.addView(boton("Poner precio del kWh", true, v -> pedirPrecios()));
+            return;
+        }
+        double pc = CubiCarroCuentas.precioCasa(this), pp = CubiCarroCuentas.precioPublico(this);
+        precioBox.addView(fila("🏠 En casa: " + (pc > 0 ? peso(pc) : "sin poner") + " · 🔌 Público: " + (pp > 0 ? peso(pp) : "sin poner"), TINTA, 14));
+        precioBox.addView(fila("Cada carga usa el precio de su tipo; cada viaje, el promedio de cómo has cargado (ponderado por kWh).", GRIS, 12));
+        precioBox.addView(filaDe(chica("Cambiar precios", false, v -> pedirPrecios())));
+    }
+    private void pedirPrecios() {
+        final EditText a = campo("En casa (pesos por kWh)", CubiCarroCuentas.precioCasa(this), true), b = campo("En cargador público (pesos por kWh)", CubiCarroCuentas.precioPublico(this), true);
+        dialogo("Precio del kWh (pesos)").setView(columna(a, b)).setPositiveButton("Guardar", (d, w) -> { CubiCarroCuentas.ponerPrecios(this, leer(a), leer(b)); pintarHistorial(); }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void pintarContadores(List<CubiHistorial.Tramo> ts) {
+        contBox.removeAllViews();
+        LinearLayout cab = new LinearLayout(this); cab.setOrientation(LinearLayout.HORIZONTAL); cab.setGravity(Gravity.CENTER_VERTICAL);
+        cab.addView(subtitulo("Contadores"), new LinearLayout.LayoutParams(0, -2, 1));
+        cab.addView(chica("+ Contador", true, v -> nuevoContador()));
+        contBox.addView(cab);
+        List<CubiCarroCuentas.Contador> l = CubiCarroCuentas.contadores(this);
+        for (int i = 0; i < l.size(); i++) {
+            final int k = i; final CubiCarroCuentas.Contador ct = l.get(i);
+            List<CubiHistorial.Tramo> dentro = new ArrayList<>();
+            for (CubiHistorial.Tramo x : ts) if (x.t0 >= ct.t0) dentro.add(x);
+            final double[] r = suma(dentro); final double c = CubiHistorial.consumo(r[1], r[2]);
+            TextView t = fila(ct.nombre + " · " + n1(r[0]) + " km · " + (Double.isNaN(c) ? "—" : n1(c)) + " kWh/100 km", TINTA, 15); t.setTypeface(Typeface.DEFAULT_BOLD);
+            contBox.addView(t);
+            contBox.addView(fila("desde el " + fechaHora(ct.t0), GRIS, 12));
+            contBox.addView(filaDe(
+                    chica("Reiniciar", false, v -> { CubiCarroCuentas.reiniciar(this, k, r[0], c); pintarHistorial(); decir(ct.nombre + " en cero (lo anterior quedó en el registro)"); }),
+                    chica("Borrar", false, v -> dialogo("¿Borrar el contador " + ct.nombre + "?").setMessage("Se pierde lo que lleva contado. Los reinicios anteriores se quedan en el registro.")
+                            .setPositiveButton("Borrar", (d, w) -> { CubiCarroCuentas.borrar(this, k); pintarHistorial(); }).setNegativeButton("Cancelar", null).show())));
+        }
+        List<String> nombres = new ArrayList<>(); List<double[]> rs = CubiCarroCuentas.reinicios(this, nombres);
+        if (!rs.isEmpty()) {
+            TextView t = fila((verReinicios ? "▾ " : "▸ ") + "Registro de reinicios (" + rs.size() + ")", 0xff4fc3ff, 13);
+            t.setOnClickListener(v -> { verReinicios = !verReinicios; pintarHistorial(); });
+            contBox.addView(t);
+            for (int i = 0; verReinicios && i < Math.min(15, rs.size()); i++) {
+                double[] q = rs.get(i);
+                contBox.addView(fila(nombres.get(i) + " · " + fecha((long) q[0]) + " → " + fecha((long) q[1]) + " · " + n1(q[2]) + " km · " + (q[3] < 0 ? "—" : n1(q[3])) + " kWh/100 km", GRIS, 12));
+            }
+        }
+    }
+    private void nuevoContador() {
+        final EditText e = campo("Nombre (por ejemplo: Semana, Viaje)", 0, false);
+        dialogo("Contador nuevo").setView(columna(e)).setPositiveButton("Crear", (d, w) -> {
+            String n = e.getText().toString().trim();
+            if (!n.isEmpty()) { CubiCarroCuentas.agregar(this, n); pintarHistorial(); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
+
+    // consumo en ciudad y carretera, y por franja horaria; solo con tramos de % confiable y con 20 km o más en el grupo
+    private void pintarDonde(List<CubiHistorial.Tramo> ts) {
+        dondeBox.removeAllViews();
+        dondeBox.addView(subtitulo("Dónde gastas más"));
+        double[][] g = new double[5][2];     // km y kWh de: ciudad, carretera, mañana, tarde, noche
+        Calendar cal = Calendar.getInstance();
+        for (CubiHistorial.Tramo x : ts) {
+            if (x.aprox || !x.conPorcentaje() || x.km <= 0 || x.pct() < 0) continue;
+            double v = x.velProm(); if (Double.isNaN(v)) continue;
+            double kwh = CubiHistorialDisco.kwh(this, x.pct());
+            cal.setTimeInMillis(x.t0); int h = cal.get(Calendar.HOUR_OF_DAY);
+            int a = v < 60 ? 0 : 1, b = h >= 5 && h < 12 ? 2 : h >= 12 && h < 19 ? 3 : 4;
+            g[a][0] += x.km; g[a][1] += kwh; g[b][0] += x.km; g[b][1] += kwh;
+        }
+        String[] nm = {"🏙️ Ciudad (menos de 60 km/h)", "🛣️ Carretera (60 km/h o más)", "🌅 Mañana (5 a 12)", "☀️ Tarde (12 a 19)", "🌙 Noche (19 a 5)"};
+        for (int i = 0; i < 5; i++)
+            dondeBox.addView(fila(nm[i] + ": " + (g[i][0] < 20 ? "—" : n1(g[i][1] / g[i][0] * 100) + " kWh/100 km · " + Math.round(g[i][0]) + " km"), TINTA, 14));
+        dondeBox.addView(fila("Solo cuentan los viajes con % de batería confiable; con menos de 20 km en un grupo sale —.", GRIS, 12));
+    }
+
+    // el kilometraje del tablero: el odómetro de hoy se estima sumando los km del historial (celular y rastreador)
+    private void pintarMant(List<CubiHistorial.Tramo> ts) {
+        mantBox.removeAllViews();
+        mantBox.addView(subtitulo("Mantenimiento"));
+        if (!CubiCarroCuentas.hayOdo(this)) {
+            mantBox.addView(fila("Escribe lo que marca el tablero y la app te dice cuándo toca rotar llantas, la revisión y los frenos.", GRIS, 13));
+            mantBox.addView(boton("Poner kilometraje del tablero", false, v -> pedirOdo()));
+            return;
+        }
+        final double base = CubiCarroCuentas.odoBase(this), odo = base + CubiCarroCuentas.kmDesde(ts, CubiCarroCuentas.odoBaseT(this));
+        mantBox.addView(fila("Odómetro estimado: " + Math.round(odo) + " km (lo pusiste el " + fecha(CubiCarroCuentas.odoBaseT(this)) + " con " + Math.round(base) + " km)", TINTA, 14));
+        double[] dif = CubiCarroCuentas.odoDif(this);
+        if (dif != null) {
+            double z = (dif[0] - dif[1]) / dif[1] * 100;
+            mantBox.addView(fila("La app contó " + Math.round(dif[0]) + " km, el tablero " + Math.round(dif[1]) + " km: " + (z > 0 ? "+" : "") + n1(z) + " % de diferencia" + (z > 0.5 ? " (cuenta de más)" : z < -0.5 ? " (cuenta de menos)" : ""), GRIS, 12));
+        }
+        mantBox.addView(filaDe(chica("Corregir con el tablero", false, v -> pedirOdo())));
+        List<CubiCarroCuentas.Recordatorio> rs = CubiCarroCuentas.recordatorios(this);
+        long ahora = System.currentTimeMillis();
+        for (int i = 0; i < rs.size(); i++) {
+            final int k = i; CubiCarroCuentas.Recordatorio r = rs.get(i);
+            double uk = r.ultKm >= 0 ? r.ultKm : base; long ut = r.ultT >= 0 ? r.ultT : CubiCarroCuentas.odoBaseT(this);
+            List<String> partes = new ArrayList<>(); boolean vencido = false;
+            if (r.km > 0) { double falta = uk + r.km - odo; if (falta <= 0) { vencido = true; partes.add("pasado por " + Math.round(-falta) + " km"); } else partes.add("faltan " + Math.round(falta) + " km"); }
+            if (r.meses > 0) {
+                Calendar c = Calendar.getInstance(); c.setTimeInMillis(ut); c.add(Calendar.MONTH, r.meses);
+                if (c.getTimeInMillis() <= ahora) { vencido = true; partes.add("vencido desde el " + fecha(c.getTimeInMillis())); } else partes.add("vence el " + fecha(c.getTimeInMillis()));
+            }
+            TextView t = fila(r.nombre + (partes.isEmpty() ? " · sin intervalo" : " · " + android.text.TextUtils.join(" · ", partes)), vencido ? 0xffff453a : TINTA, 14);
+            t.setOnClickListener(v -> editarRecordatorio(k)); t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            mantBox.addView(filaDe(chica("Hecho", false, v -> { CubiCarroCuentas.hecho(this, k, odo); pintarHistorial(); }), t));
+        }
+        mantBox.addView(fila("Toca el nombre de un recordatorio para cambiar cada cuánto toca.", GRIS, 12));
+    }
+    private void pedirOdo() {
+        final boolean hay = CubiCarroCuentas.hayOdo(this);
+        List<CubiHistorial.Tramo> ts = CubiHistorialDisco.tramos(this);
+        final double contado = hay ? CubiCarroCuentas.kmDesde(ts, CubiCarroCuentas.odoBaseT(this)) : 0;
+        final EditText e = campo("Kilometraje del tablero (km)", hay ? Math.round(CubiCarroCuentas.odoBase(this) + contado) : 0, true);
+        dialogo("Kilometraje del tablero").setMessage("Escribe lo que marca el odómetro ahora.").setView(columna(e)).setPositiveButton("Guardar", (d, w) -> {
+            double v = leer(e);
+            if (v > 0) { CubiCarroCuentas.ponerOdo(this, v, contado); pintarHistorial(); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
+    private void editarRecordatorio(final int k) {
+        List<CubiCarroCuentas.Recordatorio> rs = CubiCarroCuentas.recordatorios(this);
+        if (k >= rs.size()) return;
+        final EditText a = campo("Cada cuántos km (0 = no cuenta)", rs.get(k).km, true), b = campo("Cada cuántos meses (0 = no cuenta)", rs.get(k).meses, true);
+        dialogo(rs.get(k).nombre).setView(columna(a, b)).setPositiveButton("Guardar", (d, w) -> { CubiCarroCuentas.cambiarIntervalo(this, k, (int) leer(a), (int) leer(b)); pintarHistorial(); }).setNegativeButton("Cancelar", null).show();
     }
 
     // batería dibujada: contorno redondeado, relleno según el % (verde más de 50, naranja 20 a 50, rojo menos de 20)
@@ -492,12 +693,15 @@ public class MiCarroActivity extends Activity {
             SinoTrack.Posicion p = SinoTrack.ultima(this);
             if (p != null) SinoTrack.prefs(this).edit().putString("sinoUltima", p.json().toString()).putLong("sinoUltimaEn", System.currentTimeMillis()).apply();
             String err = SinoTrack.ultimoError;
+            if (p != null) CubiHistorialDisco.llenarHuecos(this, false);   // recorridos de cuando el celular no estaba con el carro (como mucho cada 3 min)
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 if (p != null) pos = p;
                 else if (pos == null) chip.setText("No pude ver el carro: " + err);
                 pintar();
                 if (p != null && !kmPedido) { kmPedido = true; kmDeHoy(); }
+                if (pendienteVivo && pos != null) cargarRecorrido(false);
+                pintarHistorial();      // por si entraron recorridos nuevos del rastreador
             });
             MiCarroWidget.pintar(this);
         }).start();
@@ -568,23 +772,27 @@ public class MiCarroActivity extends Activity {
     }
     private long[] rangoDe(int d) { int antes = dia; dia = d; long[] r = rango(); dia = antes; return r; }
 
-    private void cargarRecorrido() {
-        if (linea != null) { linea.remove(); linea = null; }
+    private void cargarRecorrido() { cargarRecorrido(false); }
+    // silencioso = el refresco en vivo: no mueve la cámara ni avisa con mensajes
+    private void cargarRecorrido(boolean silencioso) {
+        if (!silencioso && linea != null) { linea.remove(); linea = null; }
         if (!verRecorrido || pos == null) return;
-        if (mapa == null) { decir("Sin mapa de Google no se puede dibujar el recorrido"); return; }
+        if (mapa == null) { if (vista == null && !silencioso) decir("Sin mapa de Google no se puede dibujar el recorrido"); return; }
+        pendienteVivo = false;
         final String eq = pos.equipo; final long[] r = rango(); final int cual = dia;
         new Thread(() -> {
             List<double[]> l = SinoTrack.recorrido(this, eq, r[0], r[1]);
             runOnUiThread(() -> {
                 if (isFinishing() || mapa == null || !verRecorrido || cual != dia) return;
+                if (l.size() < 2) { if (linea != null) { linea.remove(); linea = null; } if (!silencioso) decir("Ese día no hay recorrido"); return; }
                 if (linea != null) { linea.remove(); linea = null; }
-                if (l.size() < 2) { decir("Ese día no hay recorrido"); return; }
                 PolylineOptions o = new PolylineOptions().width(7 * dp).color(0xff4fc3ff).geodesic(false);
                 LatLngBounds.Builder bb = new LatLngBounds.Builder();
                 for (double[] q : l) { LatLng x = new LatLng(q[0], q[1]); o.add(x); bb.include(x); }
                 linea = mapa.addPolyline(o);
-                try { mapa.animateCamera(CameraUpdateFactory.newLatLngBounds(bb.build(), Math.round(50 * dp))); } catch (Throwable ignored) { }
                 double km = SinoTrack.km(l);
+                if (silencioso) { hoyKm.setText("Hoy " + n1(km) + " km"); return; }
+                try { mapa.animateCamera(CameraUpdateFactory.newLatLngBounds(bb.build(), Math.round(50 * dp))); } catch (Throwable ignored) { }
                 decir((cual == 0 ? "Hoy " : cual == 1 ? "Ayer " : "Ese día ") + (km < 10 ? String.format(Locale.US, "%.1f", km).replace('.', ',') : String.valueOf(Math.round(km))) + " km");
             });
         }).start();
@@ -629,8 +837,8 @@ public class MiCarroActivity extends Activity {
 
     // ---------- el ciclo de vida del mapa ----------
     @Override protected void onStart() { super.onStart(); if (vista != null) vista.onStart(); }
-    @Override protected void onResume() { super.onResume(); if (vista != null) vista.onResume(); ui.post(cada); }
-    @Override protected void onPause() { ui.removeCallbacks(cada); if (vista != null) vista.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (vista != null) vista.onResume(); ui.post(cada); ui.postDelayed(enVivo, 30000); }
+    @Override protected void onPause() { ui.removeCallbacks(cada); ui.removeCallbacks(enVivo); if (vista != null) vista.onPause(); super.onPause(); }
     @Override protected void onStop() { if (vista != null) vista.onStop(); super.onStop(); }
     @Override protected void onDestroy() { if (vista != null) vista.onDestroy(); super.onDestroy(); }
     @Override public void onLowMemory() { super.onLowMemory(); if (vista != null) vista.onLowMemory(); }

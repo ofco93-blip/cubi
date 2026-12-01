@@ -108,14 +108,14 @@ public class MiCarroWidget extends AppWidgetProvider {
         boolean fresca = ahora - p.tiempo * 1000 < 10 * 60000;   // una posición vieja (rastreador sin señal) no cuenta
         if (!sp.getBoolean("sinoAviso", true) || !fresca || sp.getBoolean("sinoAvisado", false) || sp.getBoolean("sinoSoyYo", false) || conElCarro()) return;
         sp.edit().putBoolean("sinoAvisado", true).apply();
-        CubiCarroDatos.registrar(c, "SINO aviso: el carro arrancó sin nadie conectado");
+        CubiCarroDatos.registrar(c, p.andando() ? "MOVIMIENTO_SIN_CEL" : "SINO aviso: el carro arrancó sin nadie conectado");
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("micarro", "Mi carro", NotificationManager.IMPORTANCE_HIGH));
-        PendingIntent ver = PendingIntent.getActivity(c, 1, new Intent(c, MiCarroActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent ver = PendingIntent.getActivity(c, 1, new Intent(c, MiCarroActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("vivo", true), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);   // "vivo": abre en la pestaña Carro con el recorrido de hoy refrescándose
         PendingIntent yo = PendingIntent.getBroadcast(c, 2, new Intent(c, SoyYo.class), PendingIntent.FLAG_IMMUTABLE);
         nm.notify(AVISO, new Notification.Builder(c, "micarro")
                 .setSmallIcon(R.drawable.ic_launcher)
-                .setContentTitle("🚨 Tu carro arrancó")
+                .setContentTitle(p.andando() ? "🚨 Tu carro se está moviendo" : "🚨 Tu carro arrancó")
                 .setContentText(p.andando() ? "Se está moviendo y tú no vas en él. Va a " + p.vel + " km/h." : "Lo prendieron y tú no estás en él.")
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setContentIntent(ver).setAutoCancel(true)

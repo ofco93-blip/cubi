@@ -61,6 +61,61 @@ final class CubiHistorialDisco {
     static synchronized List<CubiHistorial.Carga> cargas(Context c) { return new ArrayList<>(historial(c).cargas); }
     static synchronized double kwh(Context c, double puntos) { return historial(c).kwh(puntos); }
 
+    // el usuario cambia una carga entre casa (1), público (2) o que decida la app (0)
+    static synchronized void cambiarTipo(Context c, CubiHistorial.Carga x, int tipo) { x.tipo = tipo; escribir(c); }
+    static synchronized String lugarFrecuente(Context c) { return historial(c).lugarFrecuente(); }
+
+    // ---------- recorridos que solo vio el rastreador ----------
+    private static final long MAX_ATRAS = 14L * 86400000, TROZO = 86400000L;
+    private static long revisadoEn;
+    private static boolean llenando;
+
+    // Pide al SinoTrack (solo lectura) el recorrido desde donde se quedó la última revisión hasta ahora y guarda como tramos
+    // "sinCelular" lo que el celular no registró. Si algo falla, no avanza la marca y se reintenta la próxima vez.
+    // Corre en el hilo que lo llama (hay que llamarlo fuera del hilo de la pantalla). Máximo una vez cada 3 min salvo "forzar".
+    static void llenarHuecos(Context c, boolean forzar) {
+        final Context app = c.getApplicationContext();
+        long ahora = System.currentTimeMillis();
+        synchronized (CubiHistorialDisco.class) {
+            if (llenando || !forzar && ahora - revisadoEn < 3 * 60000) return;
+            llenando = true; revisadoEn = ahora;
+        }
+        try {
+            if (!SinoTrack.configurado(app)) return;
+            SinoTrack.Posicion p = MiCarroWidget.guardada(app);
+            if (p == null || p.equipo.isEmpty()) return;
+            long desde;
+            synchronized (CubiHistorialDisco.class) {
+                desde = SinoTrack.prefs(app).getLong("sinoRevisadoHasta", 0);
+                if (desde == 0) { for (CubiHistorial.Tramo x : historial(app).tramos) desde = Math.max(desde, x.t1); if (desde == 0) desde = ahora - 3 * 86400000L; }
+            }
+            desde = Math.max(desde, ahora - MAX_ATRAS);
+            if (ahora - desde < 5 * 60000) return;
+            java.util.ArrayList<double[]> pts = new java.util.ArrayList<>();
+            for (long a = desde; a < ahora; a += TROZO) {                 // por días: el rastreador entrega un máximo de puntos por pedido
+                SinoTrack.recorridoFallo = false;
+                List<double[]> l = SinoTrack.recorrido(app, p.equipo, a / 1000, Math.min(a + TROZO, ahora) / 1000);
+                if (SinoTrack.recorridoFallo) return;                     // sin red o el servidor falló: se reintenta la próxima vez
+                for (double[] q : l) if (!Double.isNaN(q[2])) pts.add(new double[]{q[0], q[1], q[2] > 1e12 ? q[2] : q[2] * 1000});
+            }
+            pts.sort((x, y) -> Double.compare(x[2], y[2]));
+            long[] enCurso = new long[1];
+            List<CubiHistorial.Tramo> viajes = CubiHistorial.viajesDe(pts, ahora, enCurso);
+            synchronized (CubiHistorialDisco.class) {
+                CubiHistorial hh = historial(app);
+                hh.agregarSino(viajes);
+                hh.repartirBateria();
+                SinoTrack.prefs(app).edit().putLong("sinoRevisadoHasta", enCurso[0] > 0 ? enCurso[0] : ahora).apply();
+                despues(app, false);                      // si entraron viajes: caja negra y nombres de lugares
+                escribir(app);                            // el % repartido puede cambiar aunque no entre nada nuevo
+            }
+        } catch (Throwable e) {
+            android.util.Log.w("CubiHistorial", "recorridos del rastreador", e);
+        } finally { synchronized (CubiHistorialDisco.class) { llenando = false; } }
+    }
+    // lo mismo en un hilo aparte
+    static void llenarHuecosAparte(Context c) { final Context app = c.getApplicationContext(); new Thread(() -> llenarHuecos(app, false)).start(); }
+
     // ---------- lugares: nombre corto con el buscador de direcciones del celular (sin señal queda "" y se muestra "—") ----------
     private static boolean nombrando;
     private static void nombrar(Context c) {
@@ -111,23 +166,25 @@ final class CubiHistorialDisco {
 
     private static JSONObject aJson(CubiHistorial.Tramo x) throws Exception {
         JSONObject o = new JSONObject().put("t0", x.t0).put("t1", x.t1).put("km", x.km).put("de", x.de).put("a", x.a).put("aprox", x.aprox);
+        if (x.sinCelular) o.put("sc", true);
         p(o, "b0", x.bat0); p(o, "b1", x.bat1); p(o, "la0", x.la0); p(o, "lo0", x.lo0); p(o, "la1", x.la1); p(o, "lo1", x.lo1);
         return o;
     }
     private static CubiHistorial.Tramo tramo(JSONObject o) {
         CubiHistorial.Tramo x = new CubiHistorial.Tramo();
-        x.t0 = o.optLong("t0"); x.t1 = o.optLong("t1"); x.km = o.optDouble("km"); x.de = o.optString("de"); x.a = o.optString("a"); x.aprox = o.optBoolean("aprox");
+        x.t0 = o.optLong("t0"); x.t1 = o.optLong("t1"); x.km = o.optDouble("km"); x.de = o.optString("de"); x.a = o.optString("a"); x.aprox = o.optBoolean("aprox"); x.sinCelular = o.optBoolean("sc");
         x.bat0 = d(o, "b0"); x.bat1 = d(o, "b1"); x.la0 = d(o, "la0"); x.lo0 = d(o, "lo0"); x.la1 = d(o, "la1"); x.lo1 = d(o, "lo1");
         return x;
     }
     private static JSONObject aJson(CubiHistorial.Carga x) throws Exception {
         JSONObject o = new JSONObject().put("t0", x.t0).put("t1", x.t1).put("b0", x.bat0).put("b1", x.bat1).put("lugar", x.lugar).put("aprox", x.aprox);
+        if (x.tipo != 0) o.put("tipo", x.tipo);
         p(o, "kw", x.kw); p(o, "la", x.la); p(o, "lo", x.lo);
         return o;
     }
     private static CubiHistorial.Carga carga(JSONObject o) {
         CubiHistorial.Carga x = new CubiHistorial.Carga();
-        x.t0 = o.optLong("t0"); x.t1 = o.optLong("t1"); x.bat0 = o.optDouble("b0"); x.bat1 = o.optDouble("b1"); x.lugar = o.optString("lugar"); x.aprox = o.optBoolean("aprox");
+        x.t0 = o.optLong("t0"); x.t1 = o.optLong("t1"); x.bat0 = o.optDouble("b0"); x.bat1 = o.optDouble("b1"); x.lugar = o.optString("lugar"); x.aprox = o.optBoolean("aprox"); x.tipo = o.optInt("tipo");
         x.kw = d(o, "kw"); x.la = d(o, "la"); x.lo = d(o, "lo");
         return x;
     }

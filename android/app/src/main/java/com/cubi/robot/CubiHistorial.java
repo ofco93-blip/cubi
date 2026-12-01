@@ -24,8 +24,11 @@ final class CubiHistorial {
         double la0 = Double.NaN, lo0 = Double.NaN, la1 = Double.NaN, lo1 = Double.NaN;   // solo en el archivo privado
         String de = "", a = "";                                                          // lugar de salida y de llegada
         boolean aprox;
+        boolean sinCelular;                                                              // lo contó el rastreador SinoTrack, no el celular
         boolean conPorcentaje() { return !Double.isNaN(bat0) && !Double.isNaN(bat1); }
         double pct() { return conPorcentaje() ? bat0 - bat1 : Double.NaN; }
+        // km/h promedio del tramo (de la salida a la última vez que se movió)
+        double velProm() { long ms = t1 - t0; return ms > 0 ? km / (ms / 3600000.0) : Double.NaN; }
     }
     static final class Carga {
         long t0, t1;
@@ -33,6 +36,7 @@ final class CubiHistorial {
         double la = Double.NaN, lo = Double.NaN;
         String lugar = "";
         boolean aprox;
+        int tipo;                                // 0 = que decida la app, 1 = casa, 2 = cargador público (lo escoge el usuario)
     }
 
     double capacidad = 58.3;                     // kWh
@@ -114,6 +118,92 @@ final class CubiHistorial {
         notas.add(String.format(Locale.US, "CARGA +%.0f%% %skWh %s%s", c.bat1 - c.bat0, num(kwh(c.bat1 - c.bat0)), c.aprox ? "" : min + "min", c.aprox ? "aprox" : ""));
     }
 
+    // ---------- recorridos que solo vio el rastreador (el celular no estaba con el carro) ----------
+    static final double SINO_PASO_M = 30;              // menos que esto entre dos puntos del rastreador es GPS bailando, no movimiento
+
+    // Corta los puntos del rastreador {lat, lon, hora ms} (en orden) en viajes con la misma regla del celular: parado más de
+    // PARADO_MS = viaje nuevo, menos de TRAMO_MIN_KM = se descarta. Un viaje que sigue en curso a la hora "hasta" no se devuelve:
+    // su inicio queda en enCurso[0] (0 si no hay), para volver a pedirlo desde ahí.
+    static List<Tramo> viajesDe(List<double[]> pts, long hasta, long[] enCurso) {
+        List<Tramo> r = new ArrayList<>(); enCurso[0] = 0;
+        Tramo cur = null; double[] prev = null, ult = null;
+        for (double[] p : pts) {
+            long t = (long) p[2];
+            if (cur != null && t - (long) ult[2] > PARADO_MS) { if (cur.km >= TRAMO_MIN_KM) r.add(cur); cur = null; }
+            if (prev != null) {
+                double d = CubiRadares.metros(prev[0], prev[1], p[0], p[1]);
+                if (d >= SINO_PASO_M) {
+                    if (cur == null) {
+                        boolean salto = t - (long) prev[2] > PARADO_MS;   // el rastreador calló: no se sabe cuándo salió, se parte de este punto
+                        double[] q = salto ? p : prev;
+                        cur = new Tramo(); cur.sinCelular = true; cur.aprox = true; cur.t0 = (long) q[2]; cur.la0 = q[0]; cur.lo0 = q[1];
+                        if (salto) d = 0;
+                    }
+                    if (d < 5000) cur.km += d / 1000;               // un brinco de más de 5 km es señal mala
+                    cur.t1 = t; cur.la1 = p[0]; cur.lo1 = p[1]; ult = p;
+                }
+            }
+            prev = p;
+        }
+        if (cur != null) { if (hasta - (long) ult[2] > PARADO_MS) { if (cur.km >= TRAMO_MIN_KM) r.add(cur); } else enCurso[0] = cur.t0; }
+        return r;
+    }
+
+    // Mete los viajes del rastreador. El que se cruza en el tiempo con un tramo del celular (o con uno ya metido) se descarta:
+    // gana el del celular. Devuelve cuántos entraron.
+    int agregarSino(List<Tramo> l) {
+        int n = 0;
+        for (Tramo x : l) {
+            boolean cruza = abierto != null && x.t1 >= abierto.t0;
+            for (Tramo y : tramos) if (x.t0 <= y.t1 && x.t1 >= y.t0) { cruza = true; break; }
+            if (cruza) continue;
+            tramos.add(x); n++;
+            notas.add("SINO_TRAMO " + num(x.km) + "km aprox");
+        }
+        if (n > 0) { tramos.sort((a, b) -> Long.compare(a.t0, b.t0)); while (tramos.size() > MAX) tramos.remove(0); }
+        return n;
+    }
+
+    // El % de los tramos del rastreador: entre el último % que vio el celular antes y el primero después, la diferencia se
+    // reparte entre los viajes de ese hueco en proporción a sus km. Si no hay % de los dos lados o no bajó, quedan sin %.
+    // Se rehace completo cada vez (es barato) para que un dato nuevo del celular mejore los de antes.
+    void repartirBateria() {
+        List<double[]> ob = new ArrayList<>();
+        for (Tramo x : tramos) if (!x.sinCelular) { if (!Double.isNaN(x.bat0)) ob.add(new double[]{x.t0, x.bat0}); if (!Double.isNaN(x.bat1)) ob.add(new double[]{x.t1, x.bat1}); }
+        for (Carga c : cargas) { ob.add(new double[]{c.t0, c.bat0}); ob.add(new double[]{c.t1, c.bat1}); }
+        if (!Double.isNaN(ultBat) && ultT > 0) ob.add(new double[]{ultT, ultBat});
+        ob.sort((a, b) -> Double.compare(a[0], b[0]));
+        java.util.LinkedHashMap<String, List<Tramo>> grupos = new java.util.LinkedHashMap<>();
+        for (Tramo x : tramos) {
+            if (!x.sinCelular) continue;
+            x.bat0 = Double.NaN; x.bat1 = Double.NaN;
+            int a = -1, b = -1;
+            for (int i = 0; i < ob.size(); i++) { if (ob.get(i)[0] <= x.t0) a = i; if (b < 0 && ob.get(i)[0] >= x.t1) b = i; }
+            if (a < 0 || b < 0) continue;
+            String k = a + ":" + b;
+            if (!grupos.containsKey(k)) grupos.put(k, new ArrayList<>());
+            grupos.get(k).add(x);
+        }
+        for (java.util.Map.Entry<String, List<Tramo>> e : grupos.entrySet()) {
+            String[] ab = e.getKey().split(":");
+            double b0 = ob.get(Integer.parseInt(ab[0]))[1], bajo = b0 - ob.get(Integer.parseInt(ab[1]))[1], total = 0, usado = 0;
+            if (bajo <= 0) continue;
+            for (Tramo x : e.getValue()) total += x.km;
+            for (Tramo x : e.getValue()) { x.bat0 = b0 - bajo * usado / total; usado += x.km; x.bat1 = b0 - bajo * usado / total; }
+        }
+    }
+
+    // ---------- casa o cargador público ----------
+    // el lugar donde más veces se ha cargado ("" si no hay nombres todavía)
+    String lugarFrecuente() {
+        java.util.HashMap<String, Integer> n = new java.util.HashMap<>();
+        String mejor = ""; int max = 0;
+        for (Carga c : cargas) if (!c.lugar.isEmpty() && !c.lugar.equals("-")) { int v = n.containsKey(c.lugar) ? n.get(c.lugar) + 1 : 1; n.put(c.lugar, v); if (v > max) { max = v; mejor = c.lugar; } }
+        return mejor;
+    }
+    // lo que escogió el usuario; si no, "casa" cuando el lugar es el más frecuente de las cargas
+    static boolean esCasa(Carga c, String frecuente) { return c.tipo == 1 || c.tipo == 0 && !frecuente.isEmpty() && c.lugar.equals(frecuente); }
+
     // ---------- cuentas para las tarjetas ----------
     // {km, % gastado, kWh, km con % conocido} de los tramos que terminan desde "desde" (ms), contando el que va en curso
     double[] resumen(long desde) {
@@ -151,6 +241,26 @@ final class CubiHistorial {
         h.conectar(); t += 60 * 60000; h.lectura(t, 95);                              // otra conexión: de 82 a 95 sin verse
         if (h.cargas.size() != 2 || !h.cargas.get(1).aprox) return "no registró la carga aproximada";
         if (h.abierto != null) return "la carga no cortó el tramo";
+        // recorridos del rastreador: dos viajes separados por 30 min parado, entre dos tramos del celular (90 -> 80 y 70 -> 65)
+        CubiHistorial g = new CubiHistorial(); long B = 1_000_000_000_000L;
+        Tramo a = new Tramo(); a.t0 = B; a.t1 = B + 600000; a.bat0 = 90; a.bat1 = 80; g.tramos.add(a);
+        Tramo z = new Tramo(); z.t0 = B + 20 * 3600000L; z.t1 = z.t0 + 600000; z.bat0 = 70; z.bat1 = 65; g.tramos.add(z);
+        List<double[]> pts = new ArrayList<>(); long u = B + 3600000L;
+        for (int i = 0; i <= 10; i++) pts.add(new double[]{4, -74 + i * 0.001, u + i * 60000});                          // ~1,1 km
+        pts.add(new double[]{4, -74 + 0.010, u + 40 * 60000});                                                            // parado 30 min
+        for (int i = 1; i <= 30; i++) pts.add(new double[]{4, -74 + 0.010 + i * 0.001, u + 40 * 60000 + i * 60000});     // ~3,3 km
+        long[] ec = new long[1];
+        List<Tramo> vs = viajesDe(pts, u + 5 * 3600000L, ec);
+        if (vs.size() != 2 || ec[0] != 0) return "viajes del rastreador: " + vs.size();
+        if (Math.abs(vs.get(0).km - 1.11) > 0.05 || Math.abs(vs.get(1).km - 3.34) > 0.1) return "km del rastreador " + vs.get(0).km + " y " + vs.get(1).km;
+        if (viajesDe(pts, u + 71 * 60000, ec).size() != 1 || ec[0] == 0) return "el viaje en curso no se dejó fuera";
+        List<Tramo> cruzado = new ArrayList<>(); Tramo q = new Tramo(); q.t0 = B + 300000; q.t1 = B + 400000; q.km = 1; cruzado.add(q);
+        if (g.agregarSino(cruzado) != 0) return "no ganó el tramo del celular";
+        if (g.agregarSino(vs) != 2) return "no entraron los viajes del rastreador";
+        g.repartirBateria();
+        Tramo s1 = null, s2 = null; for (Tramo t2 : g.tramos) if (t2.sinCelular) { if (s1 == null) s1 = t2; else s2 = t2; }
+        double fr = s1.km / (s1.km + s2.km);
+        if (Math.abs(s1.bat0 - 80) > 0.001 || Math.abs(s1.bat1 - (80 - 10 * fr)) > 0.01 || Math.abs(s2.bat1 - 70) > 0.001) return "% del rastreador " + s1.bat0 + " " + s1.bat1 + " " + s2.bat1;
         return "ok";
     }
 

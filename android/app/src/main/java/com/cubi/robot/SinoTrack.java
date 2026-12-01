@@ -196,11 +196,13 @@ final class SinoTrack {
 
     // ---------- el recorrido entre dos horas (unix s): puntos {lat, lon, hora} ----------
     // ponytail: no se conocen los nombres de los campos; se busca algo con "lat"/"lon" y "time". Si no sale, lista vacía.
+    static volatile boolean recorridoFallo;   // el último recorrido() no pudo preguntar (sin red o el servidor falló), no que no haya puntos
     static List<double[]> recorrido(Context c, String equipo, long desde, long hasta) {
         ArrayList<double[]> l = new ArrayList<>();
         if (!configurado(c) || equipo.isEmpty()) return l;
         String u = prefs(c).getString("sinoUser", ""), s = prefs(c).getString("sinoServer", SERVIDORES[0]);
         List<JSONObject> r = pedir(s, u, "Proc_GetTrack", datos(equipo, String.valueOf(desde), String.valueOf(hasta), "10000"));
+        if (r == null) recorridoFallo = true;
         if (r == null || r.isEmpty()) return l;
         String kLa = null, kLo = null, kT = null;
         for (java.util.Iterator<String> it = r.get(0).keys(); it.hasNext(); ) {

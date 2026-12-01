@@ -73,6 +73,7 @@ public class CubiCarroDatos extends CubiCarro {
         cuentas.viajeKWh = 0; cuentas.viajeKm = 0; cuentas.energia = Double.NaN; cuentas.cargando = false; cuentas.kw = Double.NaN;
         crudo = ""; avisoCarga = false;
         try { CubiHistorialDisco.conectar(cc); } catch (Throwable e) { Log.w(TAG, "historial", e); }   // la primera lectura de esta conexión decide si hubo una carga que no se vio
+        CubiHistorialDisco.llenarHuecosAparte(cc);         // lo que el rastreador vio mientras el celular no estaba con el carro
         registrar(cc, "CONEXION nivel=" + cc.getCarAppApiLevel());
         if (cc.getCarAppApiLevel() < 3) { registrar(cc, "Android Auto muy viejo para dar datos del carro"); return; }
         final boolean fuel = dado(cc, P_FUEL);
