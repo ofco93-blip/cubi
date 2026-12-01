@@ -65,6 +65,9 @@ public class MiCarroActivity extends Activity {
     private int dia;                    // 0 hoy, 1 ayer, 2 otro día
     private long otroDia;
     private float dp;
+    private static final int BARRA = 64;     // alto de la barra de pestañas de abajo, en dp
+    private int pestana;                  // 0 Carro, 1 Viajes, 2 Consumo, 3 Cargas
+    private TextView[] botones;
 
     private final Runnable cada = new Runnable() {
         @Override public void run() { refrescar(); pintarEnergia(); ui.postDelayed(this, 20000); }
@@ -101,7 +104,7 @@ public class MiCarroActivity extends Activity {
         hoja.setPadding(p, p, p, p);
         hoja.setBackground(vidrio(0xeb141a30, 28));
         FrameLayout.LayoutParams lh = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        lh.setMargins(Math.round(10 * dp), 0, Math.round(10 * dp), Math.round(12 * dp));
+        lh.setMargins(Math.round(10 * dp), 0, Math.round(10 * dp), Math.round((BARRA + 12) * dp));
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(hoja);
@@ -187,6 +190,25 @@ public class MiCarroActivity extends Activity {
         crudo = texto("", 11, GRIS, false); crudo.setPadding(0, Math.round(12 * dp), 0, 0); crudo.setTextIsSelectable(true);
         hoja.addView(crudo);
 
+        // barra de pestañas fija abajo: cada pestaña muestra solo sus tarjetas (las mismas de siempre, solo se esconden o se muestran)
+        LinearLayout barra = new LinearLayout(this);
+        barra.setOrientation(LinearLayout.HORIZONTAL);
+        barra.setBackgroundColor(0xf2141a30);
+        String[] ic = {"🚗", "🗺️", "📊", "⚡"}, nb = {"Carro", "Viajes", "Consumo", "Cargas"};
+        botones = new TextView[4];
+        for (int i = 0; i < 4; i++) {
+            final int k = i;
+            TextView t = texto(ic[i] + "\n" + nb[i], 12, GRIS, false);
+            t.setGravity(Gravity.CENTER);
+            t.setOnClickListener(v -> elegirPestana(k));
+            botones[i] = t;
+            barra.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        raiz.addView(barra, new FrameLayout.LayoutParams(-1, Math.round(BARRA * dp), Gravity.BOTTOM));
+        pestana = getSharedPreferences("cubi", 0).getInt("carroPestana", 0);
+        if (pestana < 0 || pestana > 3) pestana = 0;
+        elegirPestana(pestana);
+
         setContentView(raiz);
         pos = MiCarroWidget.guardada(this);      // lo último que se supo, mientras llega lo nuevo
         pintar();
@@ -201,7 +223,7 @@ public class MiCarroActivity extends Activity {
     }
     private void ajustarPadding() {
         if (mapa == null || hoja == null || !(hoja.getParent() instanceof View) || ((View) hoja.getParent()).getHeight() == 0) return;
-        mapa.setPadding(0, Math.round(40 * dp), 0, ((View) hoja.getParent()).getHeight() + Math.round(12 * dp));
+        mapa.setPadding(0, Math.round(40 * dp), 0, ((View) hoja.getParent()).getHeight() + Math.round((BARRA + 12) * dp));
     }
     private TextView texto(String s, float sp, int color, boolean negrita) {
         TextView t = new TextView(this);
@@ -222,6 +244,22 @@ public class MiCarroActivity extends Activity {
         t.setBackground(vidrio(principal ? 0xff0a84ff : 0x24ffffff, 16));
         t.setOnClickListener(al);
         return t;
+    }
+    private void elegirPestana(int k) {
+        pestana = k;
+        getSharedPreferences("cubi", 0).edit().putInt("carroPestana", k).apply();
+        for (int i = 0; i < hoja.getChildCount(); i++) {
+            View v = hoja.getChildAt(i);
+            int de = v == histBox ? 1 : v == resumenBox ? 2 : v == cargasBox ? 3 : 0;
+            boolean ver = de == k;
+            if (v == aviso) ver = ver && vista == null;
+            v.setVisibility(ver ? View.VISIBLE : View.GONE);
+        }
+        for (int i = 0; i < 4; i++) {
+            botones[i].setTextColor(i == k ? 0xff4fc3ff : GRIS);
+            botones[i].setTypeface(i == k ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            botones[i].setBackground(i == k ? vidrio(0x1f0a84ff, 0) : null);
+        }
     }
     private void pintarDias() {
         bRecorrido.setText(verRecorrido ? "Ocultar recorrido" : "Recorrido");
@@ -390,9 +428,9 @@ public class MiCarroActivity extends Activity {
 
         // --- últimas cargas ---
         cargasBox.removeAllViews();
-        cargasBox.addView(subtitulo("Últimas cargas"));
+        cargasBox.addView(subtitulo("Cargas"));
         if (cs.isEmpty()) cargasBox.addView(fila("Todavía no hay cargas guardadas.", GRIS, 13));
-        for (int i = cs.size() - 1; i >= 0 && i >= cs.size() - 8; i--) {
+        for (int i = cs.size() - 1; i >= 0; i--) {
             CubiHistorial.Carga x = cs.get(i);
             cargasBox.addView(fila("⚡ " + nombreDia(diaDe(x.t0)) + " " + MiCarroWidget.hora(x.t0) + "\n" + textoCarga(x), VERDE, 13));
         }
