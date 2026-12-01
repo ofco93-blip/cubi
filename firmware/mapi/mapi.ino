@@ -362,7 +362,7 @@ int climaG = -1000; char climaE[12] = "", climaLugar[28] = ""; bool climaNoche =
 int horaMin = -1; float horaT = 0;
 char calleAhora[40] = ""; int limV = -1; bool limX = false;
 float tamLetra = 1, anchoRuta = 1;   // anchoRuta: la línea de la ruta (y su tráfico), de 0,5 a 1, desde la app   // el tamaño de los números de la franja (la cuadrada), desde la app
-float zoomMapa = 1, tamFlecha = 1, giroPantalla = 0; bool estiloAbajo = false; int aroColor = 0; bool usarGiro = false;   // usarGiro: girar con su giroscopio (si no, con el rumbo que manda el celular). aro del giro: 0 verde, 1 naranja, 2 azul, 3 cian, 4 sin aro   // estilo: los datos a los lados (de fábrica) o abajo
+float zoomMapa = 1, tamFlecha = 1, giroPantalla = 180; bool estiloAbajo = false; int aroColor = 0; bool usarGiro = false;   // usarGiro: girar con su giroscopio (si no, con el rumbo que manda el celular). aro del giro: 0 verde, 1 naranja, 2 azul, 3 cian, 4 sin aro   // estilo: los datos a los lados (de fábrica) o abajo
 int altura = -10000, faltaT = -1;
 float pilaViaje = -1, pilaHoy = -1;   // km de este viaje y su consumo (kWh/100)
 // la música que suena en el celular: nombre, artista, por dónde va y cuánto dura (s), y la carátula (120 x 120)
