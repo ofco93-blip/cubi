@@ -590,6 +590,7 @@ public class MainActivity extends Activity {
         // pruebas del bache: el botón hace saltar a la gata ya mismo; el interruptor prende el detector del acelerómetro
         @JavascriptInterface public void bacheProbar() { CubiService.bache("botón de prueba"); }
         @JavascriptInterface public void frenonProbar() { CubiService.frenon("botón de prueba"); }
+        @JavascriptInterface public void giroProbar(boolean izq) { CubiService.giroPruebaIzq = izq; CubiService.giroPrueba = System.currentTimeMillis() + 5000; }
         @JavascriptInterface public boolean bacheDetector() { return getSharedPreferences("cubi", 0).getBoolean("bacheDetector", false); }
         @JavascriptInterface public void bacheDetectorPon(boolean si) { if (CubiService.yo != null) CubiService.yo.bacheDetector(si); else getSharedPreferences("cubi", 0).edit().putBoolean("bacheDetector", si).apply(); }
 

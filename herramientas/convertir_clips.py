@@ -11,6 +11,10 @@ ENTRADA, ASSETS = sys.argv[1], sys.argv[2]
 PISO = {"zelda": 1247, "charlotte": 1240}      # fila donde terminan las patas en reposo
 CENTRO = {"zelda": 471, "charlotte": 542}      # x donde queda el centro de la gata en reposo (el de sus clips quieta/bache)
 ALTO_MAX = 1240                                # el cuadro entero: con 960 se les cortaba la cabeza al saltar
+# señalar el giro: solo los cuadros útiles (sin la espera del principio ni la del final) y la gata centrada en 520, con espacio
+# para el brazo. Los tramos (sube / señala / baja) están en CubiCarro.GIRO.
+CENTRO_GIRO = 520
+GIRO = {"charlotte": list(range(15, 115)), "zelda": list(range(8, 120)) + list(range(120, 144, 3))}
 N, CALIDAD = 144, 80                           # 144 cuadros a 24 por segundo (6 s, como el bache); el primero y el último son la pose de reposo
 
 
@@ -52,11 +56,37 @@ def solo_naranja(im):
     im[:, :, 3] = np.minimum(im[:, :, 3], cv2.GaussianBlur(lleno, (5, 5), 0))
 
 
+def sin_mancha(im, k, carpeta):
+    """Frenón de Charlotte, cuadros 109-119: al irse el vidrio quedó una mancha blanca sobre la cabeza. Se pone la gata del
+    cuadro 120 (casi la misma pose y ya limpia) donde va la cabeza y las grietas del 108 desvaneciéndose."""
+    limpia, g = (cv2.imread(os.path.join(carpeta, "%03d.png" % q), cv2.IMREAD_UNCHANGED) for q in (120, 108))
+    ys, xs = np.where(limpia[:, :, 3] > 128); y0, xm = ys.min() + 90, (xs.min() + xs.max()) // 2   # la cara, sin las orejas
+    cara = limpia[y0:y0 + 170, xm - 130:xm + 130, :3]
+    zona = im[y0 - 90:y0 + 260, xm - 190:xm + 190, :3]
+    _, _, _, (mx, my) = cv2.minMaxLoc(cv2.matchTemplate(zona, cara, cv2.TM_CCOEFF_NORMED))
+    dx, dy = mx - 60, my - 90
+    gata = cv2.warpAffine(limpia, np.float32([[1, 0, dx], [0, 1, dy]]), (im.shape[1], im.shape[0]), borderMode=cv2.BORDER_REPLICATE)
+    gata[PISO["charlotte"] + 1:] = 0; sil = gata[:, :, 3]
+    cuerpo = cv2.morphologyEx(g[:, :, 3], cv2.MORPH_OPEN, np.ones((15, 15), np.uint8))
+    grietas = np.where(cv2.dilate(cuerpo, np.ones((9, 9), np.uint8)) > 20, 0, g[:, :, 3]) * (120 - k) / 12.0
+    a = sil[:, :, None] / 255.0
+    im[:, :, :3] = gata[:, :, :3] * a + g[:, :, :3] * (1 - a)
+    im[:, :, 3] = np.maximum(sil, grietas)
+
+
+def subir_torso(im, linea=74):
+    """Frenón de Charlotte: en reposo el torso acaba 74 puntos encima de las patas colgando (y la app la baja eso sobre la
+    tarjeta del clima). Contra el vidrio no cuelgan patas: el torso se sube a esa misma línea para no tapar la tarjeta."""
+    anchos = (im[:PISO["charlotte"] + 1, :, 3] > 128).sum(1)
+    sube = linea - (PISO["charlotte"] - np.flatnonzero(anchos > 340).max())
+    if sube > 2: im[:-sube] = im[sube:].copy(); im[-sube:] = 0
+
+
 for carpeta in sorted(glob.glob(os.path.join(ENTRADA, "*_*"))):
     gata, clip = os.path.basename(carpeta).split("_", 1)
     if gata not in PISO: continue
     cuadros = sorted(glob.glob(os.path.join(carpeta, "*.png")))
-    elegidos = [cuadros[round(i * (len(cuadros) - 1) / (N - 1))] for i in range(N)]
+    elegidos = [cuadros[k] for k in GIRO[gata]] if clip == "senala" else [cuadros[round(i * (len(cuadros) - 1) / (N - 1))] for i in range(N)]
     imgs = [cv2.imread(f, cv2.IMREAD_UNCHANGED) for f in elegidos]
     for f, im in zip(elegidos, imgs):
         k = int(os.path.basename(f)[:3])
@@ -64,6 +94,9 @@ for carpeta in sorted(glob.glob(os.path.join(ENTRADA, "*_*"))):
         if (gata, clip) == ("charlotte", "susto") and 65 <= k <= 82:   # pedazos de repisa a los lados de las patas
             y = 1126 if k < 67 else 1168
             im[y:, :272, 3] = 0; im[y:, 576:, 3] = 0
+        if (gata, clip) == ("charlotte", "frenon"):
+            if 109 <= k <= 119: sin_mancha(im, k, carpeta)
+            subir_torso(im)
         im[:, :, 3] = redondear(im[:, :, 3])
     x0 = y0 = 10 ** 9; x1 = -1
     for im in imgs:
@@ -71,7 +104,7 @@ for carpeta in sorted(glob.glob(os.path.join(ENTRADA, "*_*"))):
         x0 = min(x0, xs.min()); x1 = max(x1, xs.max()); y0 = min(y0, ys.min())
     ys, xs = np.where(imgs[0][:, :, 3] > 8)
     cx = (xs.min() + xs.max()) // 2                              # centro de la gata en reposo (primer cuadro)
-    izq = cx - CENTRO[gata]                                      # puede ser negativo: se rellena de transparente
+    izq = cx - (CENTRO_GIRO if clip == "senala" else CENTRO[gata])                                      # puede ser negativo: se rellena de transparente
     ancho = x1 + 9 - izq; ancho += ancho % 2
     fondo = PISO[gata] + 1
     arriba = max(y0 - 6, fondo - ALTO_MAX); arriba -= (fondo - arriba) % 2
@@ -86,4 +119,4 @@ for carpeta in sorted(glob.glob(os.path.join(ENTRADA, "*_*"))):
         for nombre, dato in (("%02d.jpg" % i, rgb), ("m%02d.jpg" % i, mask)):
             ruta = os.path.join(salida, nombre)
             cv2.imwrite(ruta, dato, [cv2.IMWRITE_JPEG_QUALITY, CALIDAD]); peso += os.path.getsize(ruta)
-    print(gata, clip, "%dx%d" % (ancho, fondo - arriba), N, "cuadros", round(peso / 1e6, 1), "MB")
+    print(gata, clip, "%dx%d" % (ancho, fondo - arriba), len(imgs), "cuadros", round(peso / 1e6, 1), "MB")

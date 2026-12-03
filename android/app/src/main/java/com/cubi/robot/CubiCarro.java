@@ -81,6 +81,11 @@ public class CubiCarro extends CarAppService {
             CubiCarroDatos.registrar(c, "SERVICIO lo prendió el carro");
         } catch (Throwable e) { CubiCarroDatos.registrar(c, "SERVICIO el carro no pudo prenderlo: " + e.getClass().getSimpleName()); }
     }
+    // el servicio apenas está arrancando: se le da el destino en cuanto esté (hasta 10 s)
+    private static void destinoLuego(String punto, String nombre, int n) {
+        if (CubiService.yo != null) CubiService.yo.destino(punto, nombre);
+        else if (n < 20) new Handler(Looper.getMainLooper()).postDelayed(() -> destinoLuego(punto, nombre, n + 1), 500);
+    }
     // Cubi traza su ruta a ese sitio y trata de arrancar el viaje en Google Maps
     private static String irQ = ""; private static long irCuando;
     static void irA(CarContext c, String q) { irA(c, q, q); }
@@ -89,7 +94,7 @@ public class CubiCarro extends CarAppService {
         long ya = System.currentTimeMillis();
         if (q.equalsIgnoreCase(irQ) && ya - irCuando < 15000) return;   // el mismo pedido que vuelve (ver abajo)
         irQ = q; irCuando = ya;
-        if (CubiService.yo != null) CubiService.yo.destino(paraCubi, q);
+        if (CubiService.yo != null) CubiService.yo.destino(paraCubi, q); else destinoLuego(paraCubi, q, 0);
         if (CubiGoogle.lista(c)) return;                             // con la llave puesta navega Google dentro de Cubi: no se abre la app de Maps
         // Por la vía del carro: se le pide a la app de navegación del carro. No depende de que el celular esté desbloqueado.
         // Si el carro se lo devuelve a Cubi, llega aquí otra vez y lo frena la línea de arriba.
@@ -777,7 +782,7 @@ public class CubiCarro extends CarAppService {
             // Sin destino: una pastilla arriba, a la izquierda de la tarjeta Destino, con la autonomía real y el consumo.
             // Con destino, o si no cabe: solo el gatito con el número, en la columna de botones de la derecha.
             final CubiEnergia en = CubiCarroDatos.cuentas;
-            if ((sinCaja || google) && conMapa && pila < 3 && !Double.isNaN(en.energia)) {
+            if ((sinCaja || google) && conMapa && pila != 3 && !Double.isNaN(en.energia)) {
                 int pc = (int) Math.max(0, Math.min(100, Math.round(en.bateria)));
                 float br = 6 * u, by = pieDest + 3 * u + br, prop = pila == 2 ? 160 / 96f : 100 / 96f;
                 float ih = 12 * u, iw = ih * prop, pr = destIzq - 3 * u, pl = pr - iw - 45 * u, pt = y0 + 3 * u, pb = pt + 16 * u;
@@ -867,13 +872,42 @@ public class CubiCarro extends CarAppService {
             }
             return cuadroZ;
         }
+        // De dónde a dónde va la gata en el cuadro de ahora, en puntos del clip desde el piso: el primer y el último renglón de su
+        // silueta con un trazo seguido de 40 puntos (así no cuentan las grietas del vidrio ni las estrellitas).
+        private float altoZ, bajoZ, achicaZ = 1; private int[] fila = new int[0]; private String medidoDe = "";
+        private void medir() {
+            if (cuadroDe.equals(medidoDe)) return;
+            medidoDe = cuadroDe; int w = mascZ.getWidth(), h = mascZ.getHeight(), a = 0, z = h - 1;
+            if (fila.length < w) fila = new int[w];
+            while (a < h - 3 && !llena(a, w)) a += 3;
+            while (z > a && !llena(z, w)) z -= 3;
+            float k = cuadroZ.getHeight() / (float) h; altoZ = (h - a) * k; bajoZ = (h - 1 - z) * k;
+        }
+        private boolean llena(int y, int w) {
+            mascZ.getPixels(fila, 0, w, 0, y, w, 1);
+            for (int x = 0, r = 0; x < w; x++) { r = (fila[x] & 255) > 128 ? r + 1 : 0; if (r >= 20) return true; }
+            return false;
+        }
         // Los fondos: arriba, abajo y la repisa donde apoya las patas. En el orden de las opciones: cielo, chicle, menta, lila y noche.
         static final int[][] TEMA = {{0xff8fc6d6, 0xff6fb0c6, 0xffa5d6de}, {0xfff7b6cb, 0xffee8fb0, 0xfffbd0dc}, {0xffa2dec6, 0xff74c7a8, 0xffbdead9},
                 {0xff6a5ea0, 0xff4f447f, 0xff8073b6}, {0xff16244a, 0xff0a1226, 0xff22335f}};
         static final int CREMA = 0xfffff0d9, NARANJA = 0xfff28c28, CAFE = 0xff3a2212;   // los colores de Zelda, para la barra
         private android.graphics.Shader fondoSh; private int fondoT, fondoB; private float fondoY, fondoH;
         static final int[] CALOR = {0xff8a1a24, 0xff4a0a12, 0xffa62a34}, FRIO = {0xff1f5a86, 0xff0f3352, 0xff2c74a8}, LLUVIA = {0xff2a3644, 0xff161e28, 0xff3a4a5c};   // el fondo durante cada reacción
-        private String climaDe = ""; private long climaCiclo = -9, giroDesde;
+        private String climaDe = ""; private long climaCiclo = -9;
+        // Señalar el giro (clips de herramientas/convertir_clips.py): cuántos cuadros tiene, y entre cuáles está señalando. Sube la
+        // pata, se queda señalando (va y vuelve entre esos dos) mientras dure el giro y al pasarlo la baja. Señala a la derecha; en
+        // espejo, a la izquierda.
+        static final int[][] GIRO = {{120, 34, 96}, {100, 27, 61}};   // Zelda, Charlotte
+        static final int[] CENTRO = {471, 542}; static final int CENTRO_GIRO = 520;   // x del centro de la gata en sus clips y en el de señalar
+        private int giroF = -1, giroIda = 1; private boolean giroIzq; private long giroTic;
+        // un cuadro más del giro; sigue: todavía hay que señalar a ese lado. -1 cuando terminó.
+        static int pasoGiro(int f, int ida, boolean sigue, int[] t) {
+            if (sigue && f <= t[2]) return f + ida;
+            if (f < t[1]) return f - 1;                               // no alcanzó a señalar: baja la pata por donde iba
+            f += f < t[2] ? 2 : 1;
+            return f >= t[0] ? -1 : f;
+        }
         private static int mezcla(int a, int b, float f) {
             int r = (int) (((a >> 16) & 255) + ((((b >> 16) & 255)) - ((a >> 16) & 255)) * f), g = (int) (((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * f), z = (int) ((a & 255) + ((b & 255) - (a & 255)) * f);
             return 0xff000000 | r << 16 | g << 8 | z;
@@ -889,7 +923,7 @@ public class CubiCarro extends CarAppService {
         // hasta dónde llega la gata hacia el borde de la pantalla, desde su centro, en puntos del clip (medido en sus siluetas)
         static final int BRAZO = 362;                                 // casi todos los clips
         static int brazo(String gata, String clip, boolean alReves) {
-            if (clip.equals("senala")) return !alReves ? 368 : gata.equals("charlotte") ? 486 : 612;
+            if (clip.equals("senala")) return gata.equals("charlotte") ? alReves ? 420 : 232 : alReves ? 498 : 310;   // desde el centro de la gata
             return clip.equals("baile") ? gata.equals("charlotte") ? 380 : 402 : gata.equals("charlotte") ? BRAZO
                     : clip.equals("pata") ? 390 : clip.equals("cabeceo") ? 386 : clip.startsWith("rap") ? 378 : BRAZO;
         }
@@ -919,16 +953,23 @@ public class CubiCarro extends CarAppService {
             // (no espera a que acabe el bucle) y lleva su propio reloj.
             double mg = sv == null ? -1 : sv.metrosGiro();
             boolean giro = sv != null && sv.kmh > 5 && mg > 0 && (mg <= 120 || mg / (sv.kmh / 3.6) <= 8) && ahora - sv.navCuando < 60000 && (sv.navDir.equals("maps_izq") || sv.navDir.equals("maps_der"));
-            if (giro) {
-                if (giroDesde == 0) giroDesde = ahora;
-                clip = "senala"; tinte = null; alReves = sv.navDir.equals("maps_izq");
-                j = (int) (((ahora - giroDesde) * 24 / 1000) % vuelta);
-            } else giroDesde = 0;
+            boolean giroA = giro && sv.navDir.equals("maps_izq");
+            if (ahora < CubiService.giroPrueba) { giro = true; giroA = CubiService.giroPruebaIzq; }   // los botones de prueba
+            final int gi = GATAS[1].equals(gata) ? 1 : 0; final int[] gt = GIRO[gi];
+            if (giro && giroF < 0) { giroF = 0; giroIda = 1; giroIzq = giroA; giroTic = cuadros; }
+            for (long q = Math.min(24, cuadros - giroTic); q > 0 && giroF >= 0; q--) {
+                if (giroF >= gt[2]) giroIda = -1; else if (giroF <= gt[1]) giroIda = 1;
+                giroF = pasoGiro(giroF, giroIda, giro && giroA == giroIzq, gt);
+            }
+            giroTic = cuadros; if (giroF >= gt[0]) giroF = -1;          // (cambió de gata a mitad)
+            if (giroF >= 0) { clip = "senala"; tinte = null; alReves = giroIzq; }
             int idx = n - 1 - (j < n ? j : vuelta - j);
             // el baile de Charlotte se corta en la pata antes del cuadro 50: va y vuelve solo entre el 50 y el 75 (tres veces por vuelta)
             if (clip.equals("baile") && gata.equals("charlotte")) idx = n - 1 - (j % 50 < 25 ? j % 50 : 50 - j % 50);
+            if (giroF >= 0) idx = giroF;
             long enBache = ahora - CubiService.bacheDesde;              // un bache (o el botón de prueba): sale volando y vuelve
-            if (enBache >= 0 && enBache < BACHE_N * 1000L / 24) { clip = CubiService.bacheClip; idx = (int) (enBache * 24 / 1000); tinte = null; alReves = false; }
+            boolean salta = enBache >= 0 && enBache < BACHE_N * 1000L / 24;
+            if (salta) { clip = CubiService.bacheClip; idx = (int) (enBache * 24 / 1000); tinte = null; alReves = false; }
             android.graphics.Bitmap b = assets == null ? null : cuadro(clip, idx);
             int tm = fondo >= 0 && fondo < TEMA.length ? fondo : 4;   // automático: siempre oscuro
             // el color del fondo: el del tema o, durante una reacción al clima, teñido (entra y sale suave con el bucle)
@@ -1017,20 +1058,35 @@ public class CubiCarro extends CarAppService {
                     pilaReloj(c, hx - tp.measureText(hora) / 2, hb - ht * 0.36f, ht, sv);
                 }
             }
-            // ella: su cuadro (recortado del clip desde el punto rx,40; el de señalar es más ancho), dejando solo donde su
-            // silueta es blanca. Va en espejo; al revés (sin espejo) queda en el mismo sitio, porque está centrada en x=784.
-            float rx = clip.equals("senala") ? 80 : 360, bw = b.getWidth();
+            // ella: su cuadro, dejando solo donde su silueta es blanca. Va en espejo; al señalar a la izquierda va sin espejo, en el
+            // mismo sitio: su centro (cxg en el clip) siempre cae en el mismo punto de la pantalla (ejeZ).
+            boolean senala = clip.equals("senala");
+            float bw = b.getWidth(), bh = b.getHeight(), cxg = senala ? CENTRO_GIRO : CENTRO[gi], ejeZ = x0 + (920 - CENTRO[gi]) * scz + zDx;
             // con el mapa de Google no hay repisa: va exactamente encima de la pastilla del clima (su borde de arriba)
             burbujaAlta = google && estilo == 2;
-            float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * BAJA_PATAS[GATAS[1].equals(gata) ? 1 : 0] : repisa;   // + : las patas montadas sobre la pastilla (cada gata a su altura)   // Zelda se para encima de la burbuja (la alta)
+            float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * BAJA_PATAS[gi] : repisa;   // + : las patas montadas sobre la pastilla (cada gata a su altura)   // Zelda se para encima de la burbuja (la alta)
             if (conBarra && burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));   // con Google: la pastilla primero y ella encima, con las patas sobre ella
-            float izq = (alReves ? x0 + (rx - 288) * scz : x0 + (1280 - rx - bw) * scz) + zDx;
-            if (google && estilo == 2) {                              // los clips que abren más los brazos: se corre lo justo, suave, para que la mano no se salga de la pantalla
-                float falta = x0 + (brazo(gata, clip, alReves) + 6) * scz - (izq + (alReves ? 784 - rx : bw - 784 + rx) * scz), sube = Math.max(0, Math.min(1, Math.min(j, vuelta - j) / 14f));
-                if (falta > 0 && (enBache < 0 || enBache >= BACHE_N * 1000L / 24)) izq += falta * sube * sube * (3 - 2 * sube);
+            // En el salto y en el frenón crece o sube más de lo que cabe hasta el borde de arriba: se achica y se baja lo justo.
+            float ez = scz, yb = pisoZ;                               // escala, y dónde queda el borde de abajo de su cuadro
+            if (salta && lleno) {
+                medir();
+                boolean vidrio = gi == 1 && clip.equals("frenon") && google && estilo == 2;
+                float tarjeta = vidrio ? cjZ * BAJA_PATAS[1] / scz : 0, cabe = (pisoZ - y0) / scz - 24 - tarjeta, f = Math.min(1, cabe / Math.max(1, altoZ - bajoZ));
+                achicaZ = idx == 0 ? f : f < achicaZ ? f : Math.min(f, achicaZ + 0.015f);   // se achica de una y vuelve de a poquito
+                float pie = Math.min(bajoZ * achicaZ, cabe - (altoZ - bajoZ) * achicaZ);
+                if (vidrio) {                                          // contra el vidrio no le cuelgan las patas: el torso va justo al borde de la tarjeta
+                    float torso = Math.max(0, Math.min(1, Math.min(idx - 20, 118 - idx) / 4f));
+                    pie += (tarjeta - pie) * torso;
+                }
+                ez = scz * achicaZ; yb = pisoZ + (bajoZ * achicaZ - pie) * scz;
             }
-            c.saveLayer(izq - 1, pisoZ - b.getHeight() * scz - 1, izq + bw * scz + 1, pisoZ, null);
-            mz.setScale(alReves ? scz : -scz, scz); mz.postTranslate(alReves ? izq : izq + bw * scz, pisoZ - b.getHeight() * scz); c.concat(mz);
+            float izq = alReves ? ejeZ - cxg * ez : ejeZ - (bw - cxg) * ez;
+            if (google && estilo == 2) {                              // los clips que abren más los brazos: se corre lo justo, suave, para que la mano no se salga de la pantalla
+                float falta = x0 + (brazo(gata, clip, alReves) + 6) * scz - (senala ? ejeZ : izq + (bw - 424) * scz), sube = Math.max(0, Math.min(1, (senala ? Math.min(idx, gt[0] - 1 - idx) : Math.min(j, vuelta - j)) / 14f));
+                if (falta > 0 && !salta) izq += falta * sube * sube * (3 - 2 * sube);
+            }
+            c.saveLayer(izq - 1, yb - bh * ez - 1, izq + bw * ez + 1, yb, null);
+            mz.setScale(alReves ? ez : -ez, ez); mz.postTranslate(alReves ? izq : izq + bw * ez, yb - bh * ez); c.concat(mz);
             p.setFilterBitmap(true); p.setColor(0xffffffff); c.drawBitmap(b, 0, 0, p);
             android.graphics.BitmapShader sil = new android.graphics.BitmapShader(mascZ, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
             mm.setScale(b.getWidth() / (float) mascZ.getWidth(), b.getHeight() / (float) mascZ.getHeight()); sil.setLocalMatrix(mm);

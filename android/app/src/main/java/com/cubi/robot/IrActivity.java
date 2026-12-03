@@ -68,7 +68,7 @@ public class IrActivity extends Activity {
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("ir", "Ir con Mascota", NotificationManager.IMPORTANCE_HIGH));
-            PendingIntent abrir = androidx.car.app.notification.CarPendingIntent.getCarApp(c, 31, new Intent().setComponent(new ComponentName(c, CubiCarro.class)), PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent abrir = androidx.car.app.notification.CarPendingIntent.getCarApp(c, 31, new Intent().setComponent(new ComponentName(c, CubiCarroDatos.class)), PendingIntent.FLAG_UPDATE_CURRENT);
             androidx.core.app.NotificationManagerCompat.from(c).notify(31, new androidx.core.app.NotificationCompat.Builder(c, "ir")
                     .setSmallIcon(R.drawable.ic_launcher).setContentTitle("Ir a " + nombre).setContentText("Toca para verlo en Mascota Auto")
                     .setAutoCancel(true).setTimeoutAfter(60000)

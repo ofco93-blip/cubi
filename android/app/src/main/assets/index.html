@@ -296,6 +296,7 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
   <div class="card">
     <div class="fila"><span>Bache<small>La gata sale volando y vuelve corriendo</small></span><button class="btn" id="bacheProbar" style="width:auto;padding:8px 16px">Probar</button></div>
     <div class="fila"><span>Frenón<small>La gata se va hacia delante con la frenada</small></span><button class="btn" id="frenonProbar" style="width:auto;padding:8px 16px">Probar frenón</button></div>
+    <div class="fila"><span>Giros<small>La gata señala para dónde es</small></span><button class="btn" id="giroIzq" style="width:auto;padding:8px 12px">Izquierda</button><button class="btn" id="giroDer" style="width:auto;padding:8px 12px">Derecha</button></div>
     <div class="fila"><span>Detectar baches y frenones<small>Prueba: con el acelerómetro y el GPS del celular, andando</small></span><label class="sw"><input type="checkbox" id="bacheDetector"><i></i></label></div>
   </div>
   <h2>Mapa</h2>
@@ -624,6 +625,7 @@ $('mapasBajar').onclick = () => { if (!mapasZ.length) { toast('Primero busca y a
   if (A() && A().carroOpcion) setTimeout(() => { $(k).value = A().carroOpcion(k); }, 500);
 });
 $('bacheProbar').onclick = () => { if (A() && A().bacheProbar) { A().bacheProbar(); toast('¡Bache! Mira la pantalla del carro'); } };
+for (const [id, izq] of [['giroIzq', true], ['giroDer', false]]) $(id).onclick = () => { if (A() && A().giroProbar) { A().giroProbar(izq); toast('Mira la pantalla del carro'); } };
 $('frenonProbar').onclick = () => { if (A() && A().frenonProbar) { A().frenonProbar(); toast('¡Frenón! Mira la pantalla del carro'); } };
 if (A() && A().bacheDetector) setTimeout(() => { $('bacheDetector').checked = A().bacheDetector(); }, 500);
 $('bacheDetector').onchange = e => { if (A() && A().bacheDetectorPon) A().bacheDetectorPon(e.target.checked); };

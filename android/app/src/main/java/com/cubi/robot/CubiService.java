@@ -115,6 +115,7 @@ public class CubiService extends Service {
     static void bache(String por) { bacheClip = BACHES[new java.util.Random().nextInt(BACHES.length)]; bacheDesde = System.currentTimeMillis(); if (yo != null) CubiCarroDatos.registrar(yo, "BACHE " + por); }
     // Frenón: una frenada fuerte (la velocidad del GPS cae de golpe yendo a buena marcha). Mismo interruptor que el detector de baches.
     static void frenon(String por) { bacheClip = "frenon"; bacheDesde = System.currentTimeMillis(); if (yo != null) CubiCarroDatos.registrar(yo, "FRENON " + por); }
+    static volatile long giroPrueba; static volatile boolean giroPruebaIzq;   // los botones de prueba: hasta cuándo señala, y a qué lado
     private float vAntes = -1; private long vCuando, frenonUltimo;
     static final float FRENON_UMBRAL = 5f;                        // m/s² de desaceleración (unos 22 km/h menos en un segundo) para contar como frenón
     private void frenonDetector(Location l, long ahora) {
