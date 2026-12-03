@@ -46,6 +46,7 @@ public class CubiCarro extends CarAppService {
         return new Session() {
             @NonNull @Override public Screen onCreateScreen(@NonNull Intent intent) {
                 if (CubiService.yo != null) CubiService.yo.carroPrende();
+                else { servicio(getCarContext()); new Handler(Looper.getMainLooper()).postDelayed(() -> { if (CubiService.yo != null) CubiService.yo.carroPrende(); }, 2000); }
                 navegar(intent);
                 return new Pantalla(getCarContext());
             }
@@ -57,26 +58,28 @@ public class CubiCarro extends CarAppService {
             private void navegar(Intent i) {
                 android.net.Uri d = i == null ? null : i.getData();
                 if (d == null || !androidx.car.app.CarContext.ACTION_NAVIGATE.equals(i.getAction())) return;
-                String q = d.getSchemeSpecificPart();                // "0,0?q=el sitio", "lat,lon", "lat,lon?q=lat,lon(nombre)"…
-                if (q == null) return;
-                String antes = q.indexOf('?') >= 0 ? q.substring(0, q.indexOf('?')) : q.indexOf("q=") >= 0 ? "" : q;
-                int k = q.indexOf("q=");
-                if (k >= 0) { q = q.substring(k + 2); int f = q.indexOf('&'); if (f >= 0) q = q.substring(0, f); q = android.net.Uri.decode(q.replace('+', ' ')); }   // en estas direcciones el "+" es un espacio
-                else q = "";
-                q = q.trim(); antes = antes.trim();
-                String punto = null, PUNTO = "-?\\d+(\\.\\d+)?\\s*,\\s*-?\\d+(\\.\\d+)?";
-                if (antes.matches(PUNTO) && !antes.matches("0+(\\.0+)?\\s*,\\s*0+(\\.0+)?")) punto = antes;
-                int par = q.indexOf('(');                             // "lat,lon(nombre)": el punto y, entre paréntesis, el nombre
-                if (par > 0 && q.endsWith(")") && q.substring(0, par).trim().matches(PUNTO)) { if (punto == null) punto = q.substring(0, par).trim(); q = q.substring(par + 1, q.length() - 1).trim(); }
-                else if (q.matches(PUNTO)) { if (punto == null) punto = q; }
-                if (q.isEmpty()) q = punto;
-                if (q == null || q.isEmpty()) return;
+                String[] l = IrActivity.lugar(d.getEncodedSchemeSpecificPart());
+                if (l == null) return;
+                String q = l[0], punto = l[1];
                 if (punto != null) { irA(getCarContext(), q, punto); return; }
                 final String qq = q; final CarContext cc = getCarContext();
                 // después de este llamado: al arrancar todavía no está puesta la pantalla principal
                 new Handler(Looper.getMainLooper()).post(() -> { try { cc.getCarService(androidx.car.app.ScreenManager.class).push(new Buscar(cc, qq)); } catch (Exception e) { irA(cc, qq); } });
             }
         };
+    }
+    // Si el carro abre Mascota Auto y en el celular no se ha abierto (tras reiniciarlo, por ejemplo), el servicio no está:
+    // sin él no hay baches, Mapi, destino ni mapa. Se prende desde aquí.
+    private static long servicioPedido;
+    static void servicio(android.content.Context c) {
+        long t = System.currentTimeMillis();
+        if (CubiService.yo != null || t - servicioPedido < 15000) return;
+        servicioPedido = t;
+        try {
+            Intent i = new Intent(c.getApplicationContext(), CubiService.class);
+            if (android.os.Build.VERSION.SDK_INT >= 26) c.getApplicationContext().startForegroundService(i); else c.getApplicationContext().startService(i);
+            CubiCarroDatos.registrar(c, "SERVICIO lo prendió el carro");
+        } catch (Throwable e) { CubiCarroDatos.registrar(c, "SERVICIO el carro no pudo prenderlo: " + e.getClass().getSimpleName()); }
     }
     // Cubi traza su ruta a ese sitio y trata de arrancar el viaje en Google Maps
     private static String irQ = ""; private static long irCuando;
@@ -224,6 +227,12 @@ public class CubiCarro extends CarAppService {
             for (String r : c.getSharedPreferences("cubi", 0).getString("destinosUsados", "").split("\n")) { String[] p = r.split("\t"); if (p.length == 3) l.add(new String[]{p[0], p[1], p[2], ""}); }
             return l;
         }
+        static void usado(android.content.Context c, String[] o) {    // a la lista de los últimos destinos
+            SharedPreferences p = c.getSharedPreferences("cubi", 0);
+            StringBuilder sb = new StringBuilder(o[0] + "\t" + o[1] + "\t" + o[2]); int n = 1;
+            for (String[] r : recientes(c)) if (!r[2].equals(o[2]) && n++ < 6) sb.append('\n').append(r[0]).append('\t').append(r[1]).append('\t').append(r[2]);
+            p.edit().putString("destinosUsados", sb.toString()).apply();
+        }
         private void escoger(String[] o) {
             if (o[2].startsWith("pid:")) {                            // una sugerencia de Google: primero se pide su punto
                 final String id = o[2].substring(4), ses = sesion; sesion = java.util.UUID.randomUUID().toString();
@@ -239,10 +248,7 @@ public class CubiCarro extends CarAppService {
                 return;
             }
             if (o[2].isEmpty()) { irA(getCarContext(), o[1]); getScreenManager().popToRoot(); return; }   // un favorito: se busca por su texto, el más cercano
-            SharedPreferences p = getCarContext().getSharedPreferences("cubi", 0);
-            StringBuilder sb = new StringBuilder(o[0] + "\t" + o[1] + "\t" + o[2]); int n = 1;
-            for (String[] r : recientes(getCarContext())) if (!r[2].equals(o[2]) && n++ < 6) sb.append('\n').append(r[0]).append('\t').append(r[1]).append('\t').append(r[2]);
-            p.edit().putString("destinosUsados", sb.toString()).apply();
+            usado(getCarContext(), o);
             irA(getCarContext(), o[0] + (o[1].isEmpty() ? "" : ", " + o[1]), o[2]);
             getScreenManager().popToRoot();
         }
@@ -377,6 +383,7 @@ public class CubiCarro extends CarAppService {
             Surface s = sup;
             if (s == null || !s.isValid()) return;
             CubiService sv = CubiService.yo;                       // le avisa al servicio que la pantalla del carro está a la vista (para el mapa)
+            if (sv == null) servicio(getCarContext());
             if (sv != null) { if (sv.carroMapa()) sv.carroViendo = System.currentTimeMillis(); else sv.carroEntra(); sv.navRefrescar(); }
             if (goo != null) {                                     // con Google: el dibujo lo pide su capa; aquí solo se acomoda el mapa y se le pasa el destino
                 lienzo.googleVoz = CubiGoogle.voz(getCarContext());
@@ -837,7 +844,7 @@ public class CubiCarro extends CarAppService {
         boolean fundido;                                              // el mapa y los datos van translúcidos sobre el fondo de Zelda
         String falla;                                               // el último error al dibujar, si hubo
         private android.graphics.Bitmap cuadroZ, mascZ;                // el cuadro de ahora (la gata, sin fondo) y su silueta
-        private Paint bordeV, bordeH, bordeD; private float bordeDw;                              // el desvanecido de los bordes del clip del bache
+        private Paint bordeV, bordeH;                              // el desvanecido de los bordes del clip del bache
         private final Paint pm = new Paint(Paint.FILTER_BITMAP_FLAG);   // pinta la silueta como recorte: deja de la capa solo donde la silueta es blanca
         { pm.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)); pm.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 1,0,0,0,0})); }
         private String cuadroDe = "", clipDe = "";
@@ -911,6 +918,8 @@ public class CubiCarro extends CarAppService {
                 j = (int) (((ahora - giroDesde) * 24 / 1000) % vuelta);
             } else giroDesde = 0;
             int idx = n - 1 - (j < n ? j : vuelta - j);
+            // el baile de Charlotte se corta en la pata antes del cuadro 50: va y vuelve solo entre el 50 y el 75 (tres veces por vuelta)
+            if (clip.equals("baile") && gata.equals("charlotte")) idx = n - 1 - (j % 50 < 25 ? j % 50 : 50 - j % 50);
             long enBache = ahora - CubiService.bacheDesde;              // un bache (o el botón de prueba): sale volando y vuelve
             if (enBache >= 0 && enBache < BACHE_N * 1000L / 24) { clip = CubiService.bacheClip; idx = (int) (enBache * 24 / 1000); tinte = null; alReves = false; }
             android.graphics.Bitmap b = assets == null ? null : cuadro(clip, idx);
@@ -1024,13 +1033,6 @@ public class CubiCarro extends CarAppService {
                 }
                 if (idx >= 24 && idx < 80) c.drawRect(0, 0, bw, 648, bordeV);   // arriba solo mientras vuela: quieta, a Charlotte las orejas le llegan al borde
                 c.drawRect(0, 0, bw, 648, bordeH);
-            }
-            if (gata.equals("charlotte") ? clip.equals("baile") || clip.equals("susto") : clip.equals("frenon")) {   // estos JPG traen la gata cortada en su borde derecho
-                if (bordeD == null) { bordeD = new Paint(); bordeD.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)); }
-                if (bordeDw != bw) { bordeDw = bw;                      // (en pantalla el izquierdo, por el espejo): se desvanecen en vez de cortarse en seco; cada clip tiene su ancho
-                    bordeD.setShader(new android.graphics.LinearGradient(0, 0, bw, 0, new int[]{0xff000000, 0xff000000, 0}, new float[]{0, 0.9f, 1}, android.graphics.Shader.TileMode.CLAMP));
-                }
-                c.drawRect(0, 0, bw, b.getHeight(), bordeD);
             }
             c.restore();
             if (conTexto && musicaZ && sv != null) {                  // la letra (o el nombre de la canción) y el artista, por delante
@@ -1606,6 +1608,7 @@ public class CubiCarro extends CarAppService {
             p.setStyle(Paint.Style.FILL); p.setColor(fundido ? VELO : PANEL); gr.set(x0, y0, x1, y1); c.drawRoundRect(gr, 5 * u, 5 * u, p);
             float cx = (x0 + x1) / 2, alto = y1 - y0, w = x1 - x0 - 4 * u;
             final int GRIS = fundido ? 0xe6ffffff : Lienzo.GRIS, AZUL = fundido ? 0xffffffff : Lienzo.AZUL;
+            if (sv == null) return;
             int dm = sv.navDestM >= 0 ? sv.navDestM : sv.rutaFaltaM; String dl = sv.navDestM >= 0 ? sv.navLlega : sv.rutaLlega;
             boolean hayDest = dm >= 0, haySeg = sv.metrosGiro() >= 0 && sv.kmh >= 8 && sv.metrosGiro() * 3.6 / sv.kmh < 100;
             if (hayDest) {

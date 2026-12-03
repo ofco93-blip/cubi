@@ -70,6 +70,7 @@ public class CubiCarroDatos extends CubiCarro {
             cuentas.capacidad = p.getFloat("energia_capacidad", 58.3f); cuentas.semilla = p.getFloat("energia_semilla", 14f);
             registrar(cc, "AUTOPRUEBA " + CubiEnergia.autoprueba());
             registrar(cc, "AUTOPRUEBA HISTORIAL " + CubiHistorial.autoprueba());
+            registrar(cc, "AUTOPRUEBA UBICACION " + IrActivity.autoprueba());
         }
         cuentas.viajeKWh = 0; cuentas.viajeKm = 0; cuentas.energia = Double.NaN; cuentas.cargando = false; cuentas.kw = Double.NaN;
         crudo = ""; avisoCarga = false;

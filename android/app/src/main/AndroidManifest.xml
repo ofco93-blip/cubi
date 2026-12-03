@@ -73,6 +73,27 @@
             <!-- dejar apretado el ícono: "¿Dónde está mi carro?" -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <!-- "Ir con Mascota": sale junto a Maps y Waze al abrir una ubicación, y en Compartir -->
+        <activity
+            android:name=".IrActivity"
+            android:exported="true"
+            android:label="Ir con Mascota"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter android:label="Ir con Mascota">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+                <data android:scheme="google.navigation" />
+            </intent-filter>
+            <intent-filter android:label="Ir con Mascota">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <!-- Mi carro: dónde está el carro según el rastreador SinoTrack (solo lectura) -->
         <activity
             android:name=".MiCarroActivity"

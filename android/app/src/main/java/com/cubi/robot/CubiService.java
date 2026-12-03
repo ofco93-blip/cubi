@@ -109,7 +109,7 @@ public class CubiService extends Service {
     // acelerómetro del celular, si se prende en la app. La pantalla del carro lo lee en cada cuadro.
     static volatile long bacheDesde = -1;
     static volatile String bacheClip = "bache";                    // qué clip sale: el bache, o uno de sus variantes (mareo, susto), o el frenón
-    private static final String[] BACHES = {"bache", "mareo", "susto"};
+    private static final String[] BACHES = {"mareo", "susto"};   // "bache" (el primero) ya no sale: su video corta a la gata por arriba y por los lados
     private android.hardware.SensorEventListener bacheOido;
     private float bacheG = 9.81f; private long bacheUltimo;
     static void bache(String por) { bacheClip = BACHES[new java.util.Random().nextInt(BACHES.length)]; bacheDesde = System.currentTimeMillis(); if (yo != null) CubiCarroDatos.registrar(yo, "BACHE " + por); }
