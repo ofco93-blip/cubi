@@ -886,6 +886,13 @@ public class CubiCarro extends CarAppService {
         // y de vuelta (6 s) y al volver se cambia por otro sin que se note el corte.
         // ponytail: el bucle se escoge al azar por canción, no por la parte de la canción; y si la música arranca o para a
         // mitad de un bucle, ese cambio sí salta. Seguir el ritmo de verdad pide el tempo de la canción.
+        // hasta dónde llega la gata hacia el borde de la pantalla, desde su centro, en puntos del clip (medido en sus siluetas)
+        static final int BRAZO = 362;                                 // casi todos los clips
+        static int brazo(String gata, String clip, boolean alReves) {
+            if (clip.equals("senala")) return !alReves ? 368 : gata.equals("charlotte") ? 486 : 612;
+            return clip.equals("baile") ? gata.equals("charlotte") ? 380 : 402 : gata.equals("charlotte") ? BRAZO
+                    : clip.equals("pata") ? 390 : clip.equals("cabeceo") ? 386 : clip.startsWith("rap") ? 378 : BRAZO;
+        }
         private void zelda(Canvas c, float x0, float y0, float x1, float y1, float radio, long ahora, int modo, int fondo, CubiService sv, int estilo) {
             boolean lleno = estilo > 0, conBarra = estilo == 1 || estilo == 2, conTexto = estilo == 1;
             java.util.Calendar cal = java.util.Calendar.getInstance();
@@ -993,7 +1000,7 @@ public class CubiCarro extends CarAppService {
             // Sin nada más en pantalla va enorme, a la derecha, medio metida detrás de ella; con letra o mapa a la derecha
             // sube detrás de las orejas, que la tapan a medias. En pantalla angosta y con música no cabe: va en la barra.
             boolean anchoZ = x1 - libre > w * 0.3f, ocupado = musicaZ || estilo == 2, horaGrande = conBarra && (anchoZ || !musicaZ);
-            zDx = google && estilo == 2 && climaX1 > climaX0 ? (climaX0 + climaX1) / 2 - (x0 + 496 * scz) : 0;   // con el mapa de Google: centrada sobre la pastilla del clima
+            zDx = google && estilo == 2 && climaX1 > climaX0 ? Math.max((climaX0 + climaX1) / 2, x0 + (BRAZO + 6) * scz) - (x0 + 496 * scz) : 0;   // con el mapa de Google: centrada sobre la pastilla del clima
             if (estilo == 2 && detras != null) detras.run();           // el mapa y el giro: encima del fondo y por detrás de ella
             if (horaGrande && !(estilo == 2 && sinHora)) {
                 tp.setTypeface(Typeface.DEFAULT_BOLD); tp.clearShadowLayer(); tp.setColor(0xffffffff);
@@ -1018,6 +1025,10 @@ public class CubiCarro extends CarAppService {
             float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * BAJA_PATAS[GATAS[1].equals(gata) ? 1 : 0] : repisa;   // + : las patas montadas sobre la pastilla (cada gata a su altura)   // Zelda se para encima de la burbuja (la alta)
             if (conBarra && burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));   // con Google: la pastilla primero y ella encima, con las patas sobre ella
             float izq = (alReves ? x0 + (rx - 288) * scz : x0 + (1280 - rx - bw) * scz) + zDx;
+            if (google && estilo == 2) {                              // los clips que abren más los brazos: se corre lo justo, suave, para que la mano no se salga de la pantalla
+                float falta = x0 + (brazo(gata, clip, alReves) + 6) * scz - (izq + (alReves ? 784 - rx : bw - 784 + rx) * scz), sube = Math.max(0, Math.min(1, Math.min(j, vuelta - j) / 14f));
+                if (falta > 0 && (enBache < 0 || enBache >= BACHE_N * 1000L / 24)) izq += falta * sube * sube * (3 - 2 * sube);
+            }
             c.saveLayer(izq - 1, pisoZ - b.getHeight() * scz - 1, izq + bw * scz + 1, pisoZ, null);
             mz.setScale(alReves ? scz : -scz, scz); mz.postTranslate(alReves ? izq : izq + bw * scz, pisoZ - b.getHeight() * scz); c.concat(mz);
             p.setFilterBitmap(true); p.setColor(0xffffffff); c.drawBitmap(b, 0, 0, p);
