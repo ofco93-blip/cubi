@@ -1259,7 +1259,7 @@ public class CubiCarro extends CarAppService {
             String izq = (hora.isEmpty() ? "" : hora + (grados.isEmpty() ? "" : "   ")) + grados;
             p.setStyle(Paint.Style.FILL);
             climaX0 = climaX1 = 0;
-            if (!izq.isEmpty() && burbujaAlta) {
+            if (burbujaAlta) {                                        // siempre, aunque todavía no haya clima: la gata se para ahí
                 // Con el mapa de Google: la burbuja más alta, en dos renglones. Arriba el clima y la ciudad; abajo, con su
                 // montañita la altura y con su carreterita los km que quedan (WLTP). Zelda se para encima (pisoZ).
                 int msnm = sv == null ? Integer.MIN_VALUE : sv.altura != Integer.MIN_VALUE ? sv.altura : sv.climaAltura;
@@ -1271,8 +1271,8 @@ public class CubiCarro extends CarAppService {
                 float wa = alt.isEmpty() ? 0 : ph * 0.62f + tp.measureText(alt), wk = km.isEmpty() ? 0 : ph * 0.75f + tp.measureText(km);
                 float dib = grados.isEmpty() ? 0 : ph * 0.95f, x = x0 + mg * 2;
                 float w1 = ph * 0.45f + dib + wi + wl + ph * 0.45f, w2 = ph * 0.45f + wa + (wa > 0 && wk > 0 ? ph * 0.7f : 0) + wk + ph * 0.45f;
-                float fin = Math.min(x + Math.max(w1, w2), cx - medio);
-                vidrio(c, x0, t2, fin, bm); finIzq = fin; climaX0 = x0; climaX1 = fin;   // sale pegada al borde izquierdo, como una pestaña
+                float fin = Math.min(x + Math.max(ph * 3.5f, Math.max(w1, w2)), cx - medio);
+                vidrio(c, -2 * ph, t2, fin, bm); finIzq = fin; climaX0 = x0; climaX1 = fin;   // sale desde el borde de verdad de la pantalla: x0 es el del área segura del carro, más adentro
                 p.setStyle(Paint.Style.FILL); p.setColor(0x40ffffff); c.drawRect(x + ph * 0.4f, t + ph * 0.02f, fin - ph * 0.4f, t + ph * 0.02f + Math.max(1, ph * 0.03f), p);   // la rayita entre los dos renglones
                 float q = x + ph * 0.45f;
                 noche = sv != null && sv.climaNoche;
@@ -1310,7 +1310,7 @@ public class CubiCarro extends CarAppService {
                 if (wl > libre) wl = 0;
                 if (wl + wa > libre) wa = 0;                              // y antes que la ciudad se va la altura
                 float fin = Math.min(x + ph * 0.45f + dib + wi + we + wl + wa + ph * 0.45f, cx - medio);
-                vidrio(c, x0, t, fin, bm); finIzq = fin; climaX0 = x0; climaX1 = fin;
+                vidrio(c, -2 * ph, t, fin, bm); finIzq = fin; climaX0 = x0; climaX1 = fin;
                 x += ph * 0.45f;
                 noche = sv != null && sv.climaNoche;
                 if (dib > 0) { clima(c, x + ph * 0.36f, t + ph / 2, ph * 0.3f, estado.toLowerCase(Locale.ROOT)); x += dib; }
