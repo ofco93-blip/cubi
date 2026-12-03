@@ -879,7 +879,8 @@ public class CubiCarro extends CarAppService {
             if (cuadroDe.equals(medidoDe)) return;
             medidoDe = cuadroDe; int w = mascZ.getWidth(), h = mascZ.getHeight(), a = 0, z = h - 1;
             if (fila.length < w) fila = new int[w];
-            while (a < h - 3 && !llena(a, w)) a += 3;
+            boolean grietas = clipDe.endsWith("/frenon");                // las grietas son delgadas: ahí se piden tres renglones
+            while (a < h - 9 && !(llena(a, w) && (!grietas || llena(a + 4, w) && llena(a + 8, w)))) a += 2;
             while (z > a && !llena(z, w)) z -= 3;
             float k = cuadroZ.getHeight() / (float) h; altoZ = (h - a) * k; bajoZ = (h - 1 - z) * k;
         }
@@ -900,7 +901,7 @@ public class CubiCarro extends CarAppService {
         // espejo, a la izquierda.
         static final int[][] GIRO = {{120, 34, 96}, {100, 27, 61}};   // Zelda, Charlotte
         static final int[] CENTRO = {471, 542}; static final int CENTRO_GIRO = 520;   // x del centro de la gata en sus clips y en el de señalar
-        private int giroF = -1, giroIda = 1; private boolean giroIzq; private long giroTic;
+        private int giroF = -1, giroIda = 1; private boolean giroALaIzq; private long giroTic;
         // un cuadro más del giro; sigue: todavía hay que señalar a ese lado. -1 cuando terminó.
         static int pasoGiro(int f, int ida, boolean sigue, int[] t) {
             if (sigue && f <= t[2]) return f + ida;
@@ -956,13 +957,13 @@ public class CubiCarro extends CarAppService {
             boolean giroA = giro && sv.navDir.equals("maps_izq");
             if (ahora < CubiService.giroPrueba) { giro = true; giroA = CubiService.giroPruebaIzq; }   // los botones de prueba
             final int gi = GATAS[1].equals(gata) ? 1 : 0; final int[] gt = GIRO[gi];
-            if (giro && giroF < 0) { giroF = 0; giroIda = 1; giroIzq = giroA; giroTic = cuadros; }
+            if (giro && giroF < 0) { giroF = 0; giroIda = 1; giroALaIzq = giroA; giroTic = cuadros; }
             for (long q = Math.min(24, cuadros - giroTic); q > 0 && giroF >= 0; q--) {
                 if (giroF >= gt[2]) giroIda = -1; else if (giroF <= gt[1]) giroIda = 1;
-                giroF = pasoGiro(giroF, giroIda, giro && giroA == giroIzq, gt);
+                giroF = pasoGiro(giroF, giroIda, giro && giroA == giroALaIzq, gt);
             }
             giroTic = cuadros; if (giroF >= gt[0]) giroF = -1;          // (cambió de gata a mitad)
-            if (giroF >= 0) { clip = "senala"; tinte = null; alReves = giroIzq; }
+            if (giroF >= 0) { clip = "senala"; tinte = null; alReves = giroALaIzq; }
             int idx = n - 1 - (j < n ? j : vuelta - j);
             // el baile de Charlotte se corta en la pata antes del cuadro 50: va y vuelve solo entre el 50 y el 75 (tres veces por vuelta)
             if (clip.equals("baile") && gata.equals("charlotte")) idx = n - 1 - (j % 50 < 25 ? j % 50 : 50 - j % 50);
@@ -1071,7 +1072,7 @@ public class CubiCarro extends CarAppService {
             if (salta && lleno) {
                 medir();
                 boolean vidrio = gi == 1 && clip.equals("frenon") && google && estilo == 2;
-                float tarjeta = vidrio ? cjZ * BAJA_PATAS[1] / scz : 0, cabe = (pisoZ - y0) / scz - 24 - tarjeta, f = Math.min(1, cabe / Math.max(1, altoZ - bajoZ));
+                float tarjeta = vidrio ? cjZ * BAJA_PATAS[1] / scz : 0, cabe = (pisoZ - y0) / scz - (clip.equals("frenon") ? 38 : 24) - tarjeta, f = Math.min(1, cabe / Math.max(1, altoZ - bajoZ));
                 achicaZ = idx == 0 ? f : f < achicaZ ? f : Math.min(f, achicaZ + 0.015f);   // se achica de una y vuelve de a poquito
                 float pie = Math.min(bajoZ * achicaZ, cabe - (altoZ - bajoZ) * achicaZ);
                 if (vidrio) {                                          // contra el vidrio no le cuelgan las patas: el torso va justo al borde de la tarjeta
