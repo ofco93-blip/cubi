@@ -2155,7 +2155,7 @@ public class CubiService extends Service {
     // ---------- Cubi canta cuando canta el artista: letra sincronizada (LRCLIB, gratis) + posición de la canción ----------
     private MediaController reproductor;
     private long reproductorVisto, vozMandada;
-    private String cancionId = "";
+    private volatile String cancionId = "";
     volatile String cancionTitulo = "", cancionArtista = "";
     volatile android.graphics.Bitmap cancionCaratula;
     String cancionTexto = "";              // "Título de Artista", para que Haiku sepa qué suena
@@ -2199,6 +2199,7 @@ public class CubiService extends Service {
             if (c == null) return;
             long a = (long) (musicaDura * Math.max(0, Math.min(1, parte)));
             c.getTransportControls().seekTo(a);
+            letraCuando = 0;
             musicaPos = a; musicaPosEn = SystemClock.elapsedRealtime();   // la barrita salta de una, sin esperar a que la app avise
         } catch (SecurityException ignored) {
         }
@@ -2484,6 +2485,7 @@ public class CubiService extends Service {
                     t[i] = ts.get(i); v[i] = vs.get(i); sil[i] = vocales(xs.get(i));
                     coro[i] = v[i] && veces.get(xs.get(i)) >= 2;
                 }
+                if (!id.equals(cancionId)) return;                   // ya suena otra
                 letraCoro = coro;
                 letraSil = sil;
                 letraTxt = os.toArray(new String[0]);

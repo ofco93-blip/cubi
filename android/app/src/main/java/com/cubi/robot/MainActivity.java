@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (CubiService.yo != null && CubiService.yo.otaActiva) return;  // durante la actualización no se sale
+        if (CubiService.yo != null && CubiService.yo.otaActiva || CubiMapi.actualizando()) return;  // durante la actualización no se sale
         super.onBackPressed();
     }
 
@@ -128,8 +128,18 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    private volatile String aquiNombre = "Casa";
+    private void guardarAqui(String n) {
+        CubiCarro.Buscar.favAqui(getApplicationContext(), n, si -> js("aquiListo(" + si + "," + JSONObject.quote(si ? "Guardado aquí: " + n : "No pude ubicarte bien. Prende la ubicación y prueba cerca de una ventana.") + ")"));
+    }
+
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code == 7) {  // guardar el lugar donde está
+            if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) guardarAqui(aquiNombre);
+            else js("aquiListo(false,'Falta el permiso de ubicación precisa')");
+            return;
+        }
         if (code == 6) {  // GPS
             boolean si = r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED;
             if (si && CubiService.yo != null) CubiService.yo.gpsOn(true);
@@ -733,7 +743,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void favAqui(String nombre) {                          // el favorito es donde está el celular ahora
             String v = nombre == null ? "" : nombre.replaceAll("[\\t\\n]", " ").trim(); final String n = v.isEmpty() ? "Casa" : v;
-            runOnUiThread(() -> CubiCarro.Buscar.favAqui(getApplicationContext(), n, si -> js("favs();toast(" + JSONObject.quote(si ? n + " quedó guardada aquí" : "No pude ubicarte bien. Prende la ubicación y prueba cerca de una ventana.") + ")")));
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                aquiNombre = n; requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 7);
+            } else runOnUiThread(() -> guardarAqui(n));
         }
         @JavascriptInterface
         public void favQuita(int cual) {

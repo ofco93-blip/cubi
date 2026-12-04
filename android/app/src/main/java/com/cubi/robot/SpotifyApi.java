@@ -163,14 +163,14 @@ class SpotifyApi {
         return null;
     }
 
-    private static String norm(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9áéíóúñ ]", "").trim(); }
+    private static String norm(String s) { return java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD).replaceAll("[^a-z0-9 ]", "").trim(); }   // sin tildes
 
     /** Busca y reproduce. Devuelve lo que puso, o null si no pudo. */
     String reproducir(String que) {
         try {
             String pide = norm(que);
-            if (pide.matches(".*\\b(mis me gusta|mis favorit[oa]s|canciones que me gustan)\\b.*") && poner(ME_GUSTA)) return "tus me gusta";
-            for (String[] m : mezclas(c)) if (norm(m[0]).length() > 4 && pide.contains(norm(m[0])) && poner(m[1])) return m[0];
+            if (pide.matches(".*\\b(mis me gusta|mis favorit[oa]s|canciones que me gustan)\\b.*")) return poner(ME_GUSTA) ? "tus me gusta" : null;   // si no se puede, nada de poner una canción que se llame así
+            for (String[] m : mezclas(c)) if (norm(m[0]).length() > 4 && !m[0].equals(SIN_NOMBRE) && pide.contains(norm(m[0])) && poner(m[1])) return m[0];
             Object[] r = api("GET", "/search?q=" + URLEncoder.encode(que, "UTF-8") + "&type=track,artist,playlist&limit=3&market=CO", null);
             if ((int) r[0] != 200) return null;
             JSONObject j = new JSONObject((String) r[1]);
@@ -201,7 +201,7 @@ class SpotifyApi {
         }
     }
 
-    static final String ME_GUSTA = "megusta";
+    static final String ME_GUSTA = "megusta", SIN_NOMBRE = "Lista de Spotify";
     /**
      * Lo que se puede poner, {nombre, uri, detalle}: los "me gusta", las mezclas que arma Spotify y las listas del usuario.
      * Spotify no deja pedir las mezclas (Daily Mix, daylist...) a las apps: salen las que se han oído hace poco o las que se
@@ -220,7 +220,7 @@ class SpotifyApi {
                 if (o == null) continue;
                 JSONObject t = o.optJSONObject("items");              // desde 2026 se llama así; antes era "tracks"
                 if (t == null) t = o.optJSONObject("tracks");
-                if (ya.add(o.optString("uri"))) mias.add(new String[]{o.optString("name"), o.optString("uri"), t == null ? "" : t.optInt("total") + " canciones"});
+                if (!o.optString("uri").isEmpty() && ya.add(o.optString("uri"))) mias.add(new String[]{o.optString("name"), o.optString("uri"), t == null ? "" : t.optInt("total") + " canciones"});
             }
             if (a == null || a.length() == 0 || j.isNull("next")) break;
         }
@@ -243,18 +243,19 @@ class SpotifyApi {
         if ((int) r[0] != 200) return;
         JSONArray a = new JSONObject((String) r[1]).optJSONArray("items");
         java.util.HashSet<String> ya = new java.util.HashSet<>();
-        for (String[] m : mezclas(c)) ya.add(m[1]);
-        for (int i = 0; a != null && i < a.length(); i++) {
+        for (String[] m : mezclas(c)) if (!m[0].equals(SIN_NOMBRE)) ya.add(m[1]);   // las que quedaron sin nombre se vuelven a pedir
+        int nuevas = 0;                                               // cada una pide su nombre: de a 5 por vez, para no demorar la lista
+        for (int i = 0; a != null && i < a.length() && nuevas < 5; i++) {
             JSONObject x = a.optJSONObject(i), ctx = x == null ? null : x.optJSONObject("context");
             String uri = ctx == null ? "" : ctx.optString("uri");
-            if (deSpotify(uri) && ya.add(uri)) guardarMezcla(c, uri);
+            if (deSpotify(uri) && ya.add(uri)) { nuevas++; guardarMezcla(c, uri); }
         }
     }
     static boolean deSpotify(String uri) { return uri.matches("spotify:playlist:37i9dQ[A-Za-z0-9]+"); }   // así empiezan todas las que hace Spotify
 
     /** El enlace de una lista, álbum o artista que se compartió desde Spotify → su uri; null si no es eso. */
     static String uriDe(String texto) {
-        java.util.regex.Matcher m = Pattern.compile("https://open\\.spotify\\.com/(?:intl-[a-z-]+/)?(playlist|album|artist)/([A-Za-z0-9]+)").matcher(texto == null ? "" : texto);
+        java.util.regex.Matcher m = Pattern.compile("https://open\\.spotify\\.com/(?:intl-[a-z-]+/)?(?:user/[^/]+/)?(playlist|album|artist)/([A-Za-z0-9]+)").matcher(texto == null ? "" : texto);
         return m.find() ? "spotify:" + m.group(1) + ":" + m.group(2) : null;
     }
 
@@ -271,7 +272,8 @@ class SpotifyApi {
             h.setConnectTimeout(8000); h.setReadTimeout(8000);
             if (h.getResponseCode() == 200) nombre = new JSONObject(leer(h)).optString("title").replaceAll("[\\t\\n]", " ").trim();
         } catch (Exception ignored) { }
-        if (nombre.isEmpty()) nombre = "Lista de Spotify";
+        for (String[] m : mezclas(c)) if (nombre.isEmpty() && m[1].equals(uri)) nombre = m[0];
+        if (nombre.isEmpty()) nombre = SIN_NOMBRE;
         StringBuilder sb = new StringBuilder(uri + "\t" + nombre); int n = 1;
         for (String[] m : mezclas(c)) if (!m[1].equals(uri) && n++ < 20) sb.append('\n').append(m[1]).append('\t').append(m[0]);
         c.getSharedPreferences("cubi", 0).edit().putString("spotifyMezclas", sb.toString()).apply();

@@ -95,6 +95,7 @@ public class CubiCarro extends CarAppService {
         if (q.equalsIgnoreCase(irQ) && ya - irCuando < 15000) return;   // el mismo pedido que vuelve (ver abajo)
         irQ = q; irCuando = ya;
         if (CubiService.yo != null) CubiService.yo.destino(paraCubi, q); else destinoLuego(paraCubi, q, 0);
+        if (Buscar.esPunto(paraCubi) && q.indexOf(',') < 0) q = paraCubi;   // "Casa" a secas no le dice nada a Maps: va el punto
         if (CubiGoogle.lista(c)) return;                             // con la llave puesta navega Google dentro de Cubi: no se abre la app de Maps
         // Por la vía del carro: se le pide a la app de navegación del carro. No depende de que el celular esté desbloqueado.
         // Si el carro se lo devuelve a Cubi, llega aquí otra vez y lo frena la línea de arriba.
@@ -119,7 +120,7 @@ public class CubiCarro extends CarAppService {
                 try { SpotifyApi sp = new SpotifyApi(c); if (!sp.conectado()) a = "Conecta Spotify en la app Mascota Auto del celular."; else r = sp.listas(); }
                 catch (Exception e) { a = "No pude traer tus listas (¿hay internet?)."; }
                 final java.util.List<String[]> rr = r == null ? new java.util.ArrayList<>() : r; final String aa = a;
-                new Handler(Looper.getMainLooper()).post(() -> { ls = rr; aviso = aa; invalidate(); });
+                new Handler(Looper.getMainLooper()).post(() -> { if (getLifecycle().getCurrentState() == androidx.lifecycle.Lifecycle.State.DESTROYED) return; ls = rr; aviso = aa; invalidate(); });
             }).start();
         }
         @NonNull @Override public Template onGetTemplate() {
@@ -153,7 +154,10 @@ public class CubiCarro extends CarAppService {
         private boolean buscando; private String aviso = "";
         private String inicial = "";                                  // lo que se pidió por voz: se busca apenas abre
         private String sesion = java.util.UUID.randomUUID().toString(); private long tecleo;   // sugerencias de Google: una sesión por búsqueda
-        Buscar(CarContext c) { super(c); ops = favoritos(c); ops.addAll(recientes(c)); }
+        Buscar(CarContext c) {
+            super(c); ops = favoritos(c);
+            for (String[] r : recientes(c)) { boolean ya = false; for (String[] f : ops) ya |= f[2].equals(r[2]) || f[0].equals(r[0]); if (!ya) ops.add(r); }
+        }
         Buscar(CarContext c, String q) { this(c); inicial = q; buscar(q, true); }
         // solo: viene de la voz; si no hay de dónde escoger (uno solo o ninguno) se va derecho, como antes
         private void buscar(final String q, final boolean solo) {
@@ -212,22 +216,25 @@ public class CubiCarro extends CarAppService {
         // "Guardar donde estoy" (Casa, Trabajo...): el favorito es el punto mismo, sin buscar ninguna dirección. Solo queda en
         // el celular. Google no deja leer la Casa ni los sitios guardados de Maps. Responde true si quedó.
         @android.annotation.SuppressLint("MissingPermission")
-        static void favAqui(android.content.Context c, String nombre, java.util.function.Consumer<Boolean> listo) {
+        static void favAqui(android.content.Context c, String nombre, java.util.function.Consumer<Boolean> listo) { favAqui(c, nombre, "", listo); }
+        @android.annotation.SuppressLint("MissingPermission")
+        private static void favAqui(android.content.Context c, String nombre, String sin, java.util.function.Consumer<Boolean> listo) {   // sin: las fuentes que ya fallaron
             try {
                 android.location.LocationManager lm = c.getSystemService(android.location.LocationManager.class);
                 String pr = null;
-                for (String x : new String[]{"fused", "gps", "network"}) if (pr == null && lm.getAllProviders().contains(x) && lm.isProviderEnabled(x)) pr = x;
+                for (String x : new String[]{"fused", "network", "gps"}) if (pr == null && !sin.contains(x) && lm.getAllProviders().contains(x) && lm.isProviderEnabled(x)) pr = x;
+                final String este = pr;
                 if (pr == null) { listo.accept(false); return; }
                 // una ubicación de ahora, no la última guardada; con más de 100 m de error no sirve para una casa
                 androidx.core.location.LocationManagerCompat.getCurrentLocation(lm, pr, (android.os.CancellationSignal) null, androidx.core.content.ContextCompat.getMainExecutor(c), l -> {
-                    boolean sirve = l != null && l.hasAccuracy() && l.getAccuracy() <= 100;
+                    boolean sirve = l != null && l.hasAccuracy() && l.getAccuracy() <= 100 && Math.abs(l.getLatitude()) + Math.abs(l.getLongitude()) > 0.001;
                     if (sirve) {
                         SharedPreferences p = c.getSharedPreferences("cubi", 0);
                         StringBuilder sb = new StringBuilder(nombre + "\t" + String.format(Locale.US, "%.6f,%.6f", l.getLatitude(), l.getLongitude()));
                         for (String r : p.getString("destinosFav", "").split("\n")) if (r.contains("\t") && !r.split("\t")[0].equalsIgnoreCase(nombre)) sb.append('\n').append(r);
                         p.edit().putString("destinosFav", sb.toString()).apply();
                     }
-                    listo.accept(sirve);
+                    if (sirve) listo.accept(true); else favAqui(c, nombre, sin + este + " ", listo);   // con la siguiente fuente, hasta que no queden
                 });
             } catch (Exception e) { listo.accept(false); }           // sin permiso de ubicación
         }
@@ -289,8 +296,8 @@ public class CubiCarro extends CarAppService {
                 return;
             }
             if (o[2].isEmpty()) { irA(getCarContext(), o[1]); getScreenManager().popToRoot(); return; }   // un favorito: se busca por su texto, el más cercano
-            usado(getCarContext(), o);
-            irA(getCarContext(), o[0] + (o[1].isEmpty() ? "" : ", " + o[1]), o[2]);
+            if (!o[0].startsWith("★ ")) usado(getCarContext(), o);   // los favoritos ya tienen su puesto
+            irA(getCarContext(), o[0].replace("★ ", "") + (o[1].isEmpty() ? "" : ", " + o[1]), o[2]);
             getScreenManager().popToRoot();
         }
         @NonNull @Override public Template onGetTemplate() {
@@ -371,6 +378,7 @@ public class CubiCarro extends CarAppService {
                     .setOnClickListener(() -> { if (CubiService.yo != null) CubiService.yo.musicaTecla(cual); }).build();
         }
 
+        private long carroMedido;
         private CubiGoogle goo;                                       // el mapa de Google, si el usuario puso su llave; null = el mapa propio
         private double gLat = Double.NaN, gLon;                       // el destino que ya se le pasó a Google
         @Override public void onSurfaceAvailable(@NonNull SurfaceContainer s) {
@@ -428,6 +436,12 @@ public class CubiCarro extends CarAppService {
             if (sv != null) { if (sv.carroMapa()) sv.carroViendo = System.currentTimeMillis(); else sv.carroEntra(); sv.navRefrescar(); }
             if (goo != null) {                                     // con Google: el dibujo lo pide su capa; aquí solo se acomoda el mapa y se le pasa el destino
                 lienzo.googleVoz = CubiGoogle.voz(getCarContext());
+                long yaC = System.currentTimeMillis();
+                if (yaC - carroMedido > 250) {                     // dónde quedó el carrito de verdad, para que la letra no lo tape
+                    carroMedido = yaC;
+                    if (!goo.dondeCarro(lienzo.carroP)) lienzo.carroP.set(Float.NaN, Float.NaN);
+                    else if (alto > 0 && lienzo.karY > 0) CubiCarroDatos.cada(getCarContext(), "CARRITO", 30000, () -> "x=" + Math.round(lienzo.carroP.x * 20 / ancho) * 5 + "% y=" + Math.round(lienzo.carroP.y * 20 / alto) * 5 + "% | la letra empieza en y=" + Math.round(lienzo.karY * 20 / alto) * 5 + "%" + (lienzo.karAdentro ? " y va dentro del reproductor" : ""));
+                }
                 goo.cuadro(lienzo.googleR, lienzo.googleM, sv == null ? Double.NaN : sv.posLat, sv == null ? 0 : sv.posLon);
                 double[] d = sv == null ? null : sv.destinoPunto();
                 if (d != null && (d[0] != gLat || d[1] != gLon)) { gLat = d[0]; gLon = d[1]; CubiGoogle.ir(gLat, gLon); }
@@ -529,6 +543,8 @@ public class CubiCarro extends CarAppService {
             // y al lado ya está la tarjeta de música, así que la franja de la canción sobra
             // ponytail: una pantalla vertical a pantalla completa también cae aquí y se queda sin franja; darle su propio caso si aparece
             if (!aLoAncho && !firme.isEmpty()) a = firme;
+            navT += ((nav && aLoAncho ? 1 : 0) - navT) * 0.12f; if (navT < 0.01f) navT = 0;
+            if (zEsc >= 1 && navT > 0) zEsc = 1 - 0.34f * navT;          // la gata grande tapaba la tarjeta del giro: mientras haya giro se achica
             boolean franja = musica && aLoAncho && !(zelda && vista == 0);   // con Zelda la canción ya va en su cajita
             fundido = false; sinCaja = false; sinHora = false; reprAncho = false; karAlto = 0; colAntes = colPie; colPie = 0; listaR.setEmpty(); giroDer = -1; progR.setEmpty();
             float u = Math.min(a.height(), a.width() * (aLoAncho ? 0.5f : 1f)) / 100f;
@@ -552,9 +568,7 @@ public class CubiCarro extends CarAppService {
                     // adentro de zelda(), después del fondo y antes de ella. La letra va abajo, en una tarjeta bajita.
                     final float aL = a.left, aT = a.top, aR = a.right, aW = a.width(), mZ = m, uZ = u, aB = a.bottom;
                     reprAncho = musica;                                                         // la letra ya no va en su caja: va dentro del reproductor de la barra
-                    double mg = nav && s != null ? s.metrosGiro() : -1;
-                    karGiro = mg >= 0 && mg <= (karGiro ? 350 : 300);                           // cerca del giro se quita la letra, para ver el mapa completo (350: que no parpadee en el borde)
-                    karAlto = reprAncho && !karGiro && s != null && s.hayLetra() ? 25 * u : 0;  // lo que tapa la letra: el mapa deja el carrito más arriba
+                    karAlto = google && reprAncho && s != null && s.hayLetra() ? Math.max(a.height() * 0.2f, 30) * 1.2f + u : 0;   // lo que ocupa la letra: se le pide a Google que deje el carrito más arriba
                     final float abajo = a.bottom - Math.max(a.height() * (reprAncho ? 0.2f : 0.16f), 30) - m;
                     final boolean mapZ = !google && s != null && (hayMapa || (nav && s.carroDatos != null && !Double.isNaN(s.posLat))), navZ = mapZ && nav;
                     final Canvas cZ = c; final CubiService sZ = s;
@@ -800,17 +814,18 @@ public class CubiCarro extends CarAppService {
                     p.setStyle(Paint.Style.FILL); c.drawCircle(cxb, my, br * 0.14f, p);
                 }
                 if (google && botones) {                                 // el parlante, debajo del de centrar: cada toque pasa a voz completa, solo alertas o callada
-                    float vy = by + br * 2 + 3 * u;
-                    vozR.set(bx - br, vy - br, bx + br, vy + br);
-                    p.setStyle(Paint.Style.FILL); p.setColor(0xd905070c); c.drawCircle(bx, vy, br, p);
-                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f, 0.35f * u)); p.setColor(0x80ffffff); c.drawCircle(bx, vy, br, p);
-                    float px = bx - br * 0.12f;
+                    float vy = by + br * 2 + 3 * u, vx = bx;
+                    if (vy + br > yf - u) { vy = by; vx = bx - br * 2 - 3 * u; }   // abajo no cabe: al lado
+                    vozR.set(vx - br, vy - br, vx + br, vy + br);
+                    p.setStyle(Paint.Style.FILL); p.setColor(0xd905070c); c.drawCircle(vx, vy, br, p);
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f, 0.35f * u)); p.setColor(0x80ffffff); c.drawCircle(vx, vy, br, p);
+                    float px = vx - br * 0.12f;
                     gp.rewind(); gp.moveTo(px - br * 0.5f, vy - br * 0.17f); gp.lineTo(px - br * 0.27f, vy - br * 0.17f); gp.lineTo(px, vy - br * 0.42f); gp.lineTo(px, vy + br * 0.42f); gp.lineTo(px - br * 0.27f, vy + br * 0.17f); gp.lineTo(px - br * 0.5f, vy + br * 0.17f); gp.close();
                     p.setStyle(Paint.Style.FILL); p.setColor(0xffffffff); c.drawPath(gp, p);
                     p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(0.8f * u);
                     if (googleVoz == 0) { c.drawArc(px - br * 0.28f, vy - br * 0.28f, px + br * 0.28f, vy + br * 0.28f, -45, 90, false, p); c.drawArc(px - br * 0.52f, vy - br * 0.52f, px + br * 0.52f, vy + br * 0.52f, -45, 90, false, p); }
                     else if (googleVoz == 1) { p.setColor(0xffffc94d); c.drawLine(px + br * 0.36f, vy - br * 0.36f, px + br * 0.36f, vy + br * 0.08f, p); p.setStyle(Paint.Style.FILL); c.drawCircle(px + br * 0.36f, vy + br * 0.34f, 0.5f * u, p); }
-                    else { p.setColor(0xffff5a4d); c.drawLine(bx - br * 0.5f, vy - br * 0.5f, bx + br * 0.5f, vy + br * 0.5f, p); }
+                    else { p.setColor(0xffff5a4d); c.drawLine(vx - br * 0.5f, vy - br * 0.5f, vx + br * 0.5f, vy + br * 0.5f, p); }
                     p.setStyle(Paint.Style.FILL);
                 }
             }
@@ -1271,7 +1286,8 @@ public class CubiCarro extends CarAppService {
         private final RectF cancR = new RectF();                      // dónde quedó la X de cancelar el destino
         boolean tocaCancelar(float x, float y) { return cancR.contains(x, y); }
         private float corte;                                          // hasta dónde queda el mapa a la vista
-        private boolean karGiro;
+        final android.graphics.PointF carroP = new android.graphics.PointF(Float.NaN, Float.NaN);   // el carrito del mapa de Google en la pantalla (NaN: no se sabe)
+        float karY; boolean karAdentro; private long karTapa;         // dónde empieza la letra, si va dentro del reproductor, y la última vez que el carrito estuvo en su puesto
         private float karAlto, colPie, colAntes;                        // el alto de la letra sobre el mapa; hasta dónde baja la columna de botones de la derecha (este cuadro y el anterior)
         private boolean sinCaja, noche;                               // sinCaja: el mapa va sin recuadro, fundido con el fondo
         private final Paint pdL = new Paint(), pdB = new Paint(); private float degrX = -1, degrB = -1;
@@ -1280,6 +1296,7 @@ public class CubiCarro extends CarAppService {
         private float panX, panY, zoom = 1; private long panCuando;   // el mapa corrido con el dedo (en puntos del suelo) y qué tan cerca
         void mover(float dx, float dy) { panX = Math.max(-1500, Math.min(1500, panX + dx)); panY = Math.max(-1500, Math.min(1500, panY + dy)); panCuando = System.currentTimeMillis(); }
         void acercar(float f) { if (f > 0) zoom = Math.max(0.45f, Math.min(3f, zoom * f)); panCuando = System.currentTimeMillis(); }
+        private float navT;                                           // 0 a 1: qué tan achicada va la gata grande por el giro
         float zEsc = 1;                                               // tamaño de Zelda junto al mapa (opción del carro)
         private final float[] botX = new float[3]; private float botY, botR;
         int boton(float x, float y) {                                 // -1 atrás, 0 pausa o seguir, 1 siguiente; 2 si no tocó ninguno
@@ -1440,41 +1457,54 @@ public class CubiCarro extends CarAppService {
                 }
             }
         }
-        // La letra como en karaoke, encima del mapa y arriba del reproductor: el renglón que se canta, completo y grande (hasta 3
-        // pisos, achicándose si hace falta), y apagado el que sigue. Solo mientras cantan: en las partes sin voz se quita.
-        private String karT = ""; private float karW, karTam; private String[] karL = {};
-        private String[] partir(String t, float w) {                  // en renglones que quepan en w, con el tamaño que tenga tp
-            java.util.ArrayList<String> l = new java.util.ArrayList<>(); String r = "";
-            for (String q : t.trim().split("\\s+")) { String n = r.isEmpty() ? q : r + " " + q; if (!r.isEmpty() && tp.measureText(n) > w) { l.add(r); r = q; } else r = n; }
-            l.add(r); return l.toArray(new String[0]);
+        // La letra como en karaoke: el renglón que se canta, completo y grande, y apagado el que sigue. Va encima del mapa de
+        // Google, arriba del reproductor, SOLO si el carrito (medido en el mapa) no está ahí; si está, va dentro del reproductor
+        // en vez del título. Con el mapa propio va siempre adentro. En las partes sin voz se quita.
+        private String karT = ""; private float karW, karH, karTam; private String[] karL = {};
+        private String[] partir(String t, float w, int max) {         // hasta max renglones que quepan en w, con el tamaño que tenga tp; lo que sobre, con puntos
+            java.util.ArrayList<String> l = new java.util.ArrayList<>(); String r = ""; String[] q = t.trim().split("\\s+");
+            for (int i = 0; i < q.length; i++) {
+                String n = r.isEmpty() ? q[i] : r + " " + q[i];
+                if (r.isEmpty() || l.size() + 1 >= max || tp.measureText(n) <= w) r = n; else { l.add(r); r = q[i]; }
+            }
+            l.add(TextUtils.ellipsize(r, tp, w, TextUtils.TruncateAt.END).toString());
+            for (int i = 0; i < l.size() - 1; i++) l.set(i, TextUtils.ellipsize(l.get(i), tp, w, TextUtils.TruncateAt.END).toString());
+            return l.toArray(new String[0]);
         }
-        private void karaoke(Canvas c, float x0, float y1, float x1, float u, CubiService sv) {
-            String t = sv.letraAhora;
-            if (karAlto <= 0 || t.isEmpty() || android.os.SystemClock.elapsedRealtime() - sv.letraCuando > 4000) return;
-            float y0 = y1 - 24 * u, mg = 4.5f * u, w = x1 - x0 - 2 * mg;
-            if (colAntes > y0 - u) w -= 15 * u;                         // la columna de botones baja hasta aquí: la letra le deja su puesto
-            if (w < 40 * u) return;
-            x1 = x0 + w + 2 * mg;
-            boolean sigue = !sv.letraSigue.isEmpty();
-            float alto = (sigue ? 14.5f : 19.5f) * u;                 // lo que hay para el renglón de ahora
+        // t en la caja (x, y, w, h), centrada de alto: el tamaño más grande entre max y min con el que cabe completa
+        private void letraGrande(Canvas c, String t, float x, float y, float w, float h, float max, float min) {
             tp.clearShadowLayer(); tp.setLetterSpacing(0); tp.setTextAlign(Paint.Align.LEFT); tp.setTypeface(GRUESA);
-            if (!t.equals(karT) || w != karW) {
-                karT = t; karW = w;
-                for (karTam = 7.5f * u; ; karTam -= 0.25f * u) {
-                    tp.setTextSize(karTam); karL = partir(t, w);
-                    boolean cabe = karL.length * karTam * 1.12f <= alto; for (String l : karL) cabe &= tp.measureText(l) <= w;
-                    if (cabe || karTam <= 4 * u) break;
+            if (!t.equals(karT) || Math.abs(w - karW) > 1 || Math.abs(h - karH) > 1) {
+                karT = t; karW = w; karH = h;
+                for (karTam = max; ; karTam = Math.max(min, karTam - max * 0.03f)) {
+                    tp.setTextSize(karTam); int n = Math.max(1, (int) (h / (karTam * 1.12f)));
+                    karL = partir(t, w, n);
+                    if (karTam <= min || String.join(" ", karL).equals(t.trim().replaceAll("\\s+", " "))) break;
                 }
             }
-            p.setStyle(Paint.Style.FILL); p.setColor(0xc9070c18); c.drawRoundRect(x0, y0, x1, y1, 4.5f * u, 4.5f * u, p);
             tp.setTextSize(karTam); tp.setColor(0xffffffff);
-            float by = y0 + 2 * u + (alto - karL.length * karTam * 1.12f) / 2 + karTam * 0.9f;
-            for (String l : karL) { c.drawText(l, x0 + mg, by, tp); by += karTam * 1.12f; }
+            float by = y + (h - karL.length * karTam * 1.12f) / 2 + karTam * 0.9f;
+            for (String l : karL) { c.drawText(l, x, by, tp); by += karTam * 1.12f; }
             tp.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+        private boolean cantan(CubiService sv) { return sv.hayLetra() && !sv.letraAhora.isEmpty() && android.os.SystemClock.elapsedRealtime() - sv.letraCuando <= 4000; }
+        private void karaoke(Canvas c, float x0, float y1, float x1, float u, CubiService sv) {
+            float y0 = y1 - 24 * u, mg = 4.5f * u;
+            karY = y0;
+            if (colAntes > y0 - u) x1 -= (pila == 2 ? 21 : 15) * u;   // la columna de botones baja hasta aquí: la letra le deja su puesto
+            float w = x1 - x0 - 2 * mg;
+            // el carrito en ese puesto (o casi): la letra se va para el reproductor, y solo vuelve cuando lleva 2 s despejado
+            long ya = android.os.SystemClock.elapsedRealtime();
+            if (karAlto > 0 && carroP.y > y0 - 6 * u && carroP.y < y1 + 6 * u && carroP.x > x0 - 6 * u && carroP.x < x1 + 6 * u) karTapa = ya;
+            karAdentro = karAlto <= 0 || w < 40 * u || karTapa != 0 && ya - karTapa < 2000;
+            if (karAdentro || !cantan(sv)) return;
+            boolean sigue = !sv.letraSigue.isEmpty();
+            p.setStyle(Paint.Style.FILL); p.setColor(0xc9070c18); c.drawRoundRect(x0, y0, x1, y1, 4.5f * u, 4.5f * u, p);
+            letraGrande(c, sv.letraAhora, x0 + mg, y0 + 2 * u, w, (sigue ? 15f : 20f) * u, 7.5f * u, 4.4f * u);
             if (sigue) texto(c, sv.letraSigue, x0 + mg, y1 - 2.6f * u, 4.3f * u, 0xa6ffffff, false, Paint.Align.LEFT, w);
         }
         // El reproductor ancho (estilo del de Samsung): una tarjeta con la carátula de fondo, oscurecida; la canción, debajo el
-        // artista y la línea de avance con su ola; a la derecha los botones y el disco. La letra va arriba, en karaoke().
+        // artista y la línea de avance con su ola; a la derecha los botones y el disco. La letra la pone karaoke().
         private boolean reprAncho;
         private void reproductor(Canvas c, float xi, float y0, float xf, float y1, CubiService sv) {
             float alto = y1 - y0, pt = y0 + alto * 0.09f, pb = y1 - alto * 0.09f, PH = pb - pt, rr = PH * 0.34f;
@@ -1494,26 +1524,32 @@ public class CubiCarro extends CarAppService {
             }
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f, PH * 0.025f)); p.setColor(0xb3ffffff); c.drawRoundRect(xi, pt, xf, pb, rr, rr, p);
             p.setStyle(Paint.Style.FILL);
-            float dr = PH * 0.56f, dx = xf - PH * 0.5f, dy = pt + PH / 2, der = hayCar ? dx - dr - PH * 0.2f : xf - PH * 0.3f;   // der: hasta dónde llega lo que no es el disco
+            boolean adentro = karAdentro && cantan(sv);
+            float dr = PH * 0.56f, dx = xf - PH * 0.5f, dy = pt + PH / 2;
+            boolean disco = hayCar && !(botones && (adentro || dx - dr - PH * 0.2f - xi - PH * 0.32f <= PH * 4));   // sin puesto para todo, el disco es lo que sobra (la carátula igual está de fondo)
+            float der = disco ? dx - dr - PH * 0.2f : xf - PH * 0.3f;   // der: hasta dónde llega lo que no es el disco
             float xa = xi + PH * 0.32f, xb = der - PH * 0.1f;
             if (botones && der - xa > PH * 4) {                       // los botones, antes del disco
-                float r = PH * (der - xa > PH * 5.5f ? 0.27f : 0.2f);
+                float r = PH * (!adentro && der - xa > PH * 5.5f ? 0.27f : 0.2f);
                 botonesMusica(c, der - r * 4.1f, dy, r, sv);
                 xb = der - r * 8.2f - PH * 0.25f;
             }
             if (botones) listaR.set(xi, pt, xb, pb);                  // tocar el texto abre las listas
             float cabe = xb - xa;
             if (cabe > PH) {
+                if (adentro) letraGrande(c, sv.letraAhora, xa, pt + PH * 0.05f, cabe, PH * 0.73f, PH * 0.34f, PH * 0.2f);
+                else {
                 tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextSize(PH * 0.3f);
                 float tt = PH * 0.3f * Math.max(0.75f, Math.min(1, cabe / Math.max(1, tp.measureText(sv.cancionTitulo))));   // un título largo se achica un poco antes de cortarse
                 texto(c, sv.cancionTitulo, xa, pt + PH * 0.37f, tt, 0xffffffff, true, Paint.Align.LEFT, cabe);
                 texto(c, sv.cancionArtista, xa, pt + PH * 0.65f, PH * 0.23f, 0xd9ffffff, false, Paint.Align.LEFT, cabe);
+                }
                 long dura = sv.musicaDura;
                 if (dura > 0) {
                     long pos = sv.musicaPos + (sv.musicaPlay ? android.os.SystemClock.elapsedRealtime() - sv.musicaPosEn : 0);
                     float f = Math.max(0, Math.min(1, pos / (float) dura)), yl = pb - PH * 0.15f, xk = xa + cabe * f, gl = Math.max(1.5f, PH * 0.028f);
                     if (botones) { progR.set(xa - PH * 0.1f, yl - PH * 0.2f, xb + PH * 0.1f, pb); progX0 = xa; progX1 = xb; }   // tocar la barrita: ir a esa parte
-                    if (sv.musicaPlay && xk - xa > PH * 0.3f) for (int k = 0; k < 2; k++) {   // dos olas que se mueven sobre lo que ya sonó
+                    if (sv.musicaPlay && !adentro && xk - xa > PH * 0.3f) for (int k = 0; k < 2; k++) {   // dos olas que se mueven sobre lo que ya sonó
                         double fase = System.currentTimeMillis() % 100000 / (k == 0 ? 260.0 : 410.0);
                         gp.rewind(); gp.moveTo(xa, yl);
                         for (int i = 0; i <= 40; i++) {
@@ -1528,7 +1564,7 @@ public class CubiCarro extends CarAppService {
                     p.setColor(0xffffffff); c.drawCircle(xk, yl, gl * 2.6f, p); p.setColor(0xffe0662a); c.drawCircle(xk, yl, gl * 1.6f, p);
                 }
             }
-            if (hayCar) {                                             // el disco, girando mientras suena
+            if (disco) {                                              // el disco, girando mientras suena
                 long ya = System.currentTimeMillis();
                 if (sv.musicaPlay && discoCuando != 0) discoAng = (discoAng + (ya - discoCuando) * 0.045f) % 360;
                 discoCuando = ya;
@@ -2028,7 +2064,7 @@ public class CubiCarro extends CarAppService {
         }
         private void mapa(Canvas c, CubiService s, float x0, float y0, float x1, float y1, float u) {
             CubiService.MapaCarro d = s.carroDatos;
-            float w = x1 - x0, h = y1 - y0, cx = x0 + w / 2, cy = y0 + ((sinCaja ? corte - y0 : h) - karAlto) * 0.66f, k = w / 400f;
+            float w = x1 - x0, h = y1 - y0, cx = x0 + w / 2, cy = y0 + (sinCaja ? corte - y0 : h) * 0.66f, k = w / 400f;
             float rumbo = s.mapaRumbo;
             if (Float.isNaN(rumboS)) rumboS = rumbo;
             rumboS = (rumboS + (((rumbo - rumboS + 540) % 360) - 180) * 0.12f + 360) % 360;

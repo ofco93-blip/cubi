@@ -273,6 +273,7 @@ final class CubiGoogle {
         if (mapa != null && tocado == 0) try { rumboG = mapa.getCameraPosition().bearing; rumboGT = System.currentTimeMillis(); } catch (Throwable ignored) { }
         if (mapa != null) try { carroTic(la, lo); } catch (Throwable ignored) { }
         if (mapa != null && !Double.isNaN(la) && (CubiRadares.version != radVer || Double.isNaN(radLa) || CubiRadares.metros(radLa, radLo, la, lo) > 8000)) ponerRadares(la, lo);
+        boolean otra = !m.equals(mar) || !r.isEmpty() && !r.equals(donde);   // cambió el hueco libre: se le vuelve a pedir que siga al carro, para que lo acomode ya
         if (!m.equals(mar)) { mar.set(m); if (mapa != null) try { mapa.setPadding(Math.round(m.left), Math.round(m.top), Math.round(m.right), Math.round(m.bottom)); } catch (Throwable t) { } }
         // al abrir (apenas hay GPS) y a los 10 s de haberlo movido con el dedo, el mapa vuelve al carro
         if (mapa != null && ((!ubicado && !Double.isNaN(la)) || (tocado != 0 && System.currentTimeMillis() - tocado > 10000))) centrar();
@@ -284,6 +285,7 @@ final class CubiGoogle {
             vista.setLayoutParams(lp);
         }
         if (vista.getVisibility() != View.VISIBLE) vista.setVisibility(View.VISIBLE);
+        if (otra && mapa != null && tocado == 0) try { mapa.followMyLocation(GoogleMap.CameraPerspective.TILTED); } catch (Throwable t) { }
     }
     // ---------- el carro (un Ora 5 visto desde arriba) en vez de la flechita ----------
     // Se escoge en la app (carroAuto): 0 la flechita de Google, 1 crema (el dibujo tal cual), 2..6 otros colores.
@@ -376,6 +378,13 @@ final class CubiGoogle {
         return b;
     }
     void mover(float dx, float dy) { tocado = System.currentTimeMillis(); if (mapa != null) try { mapa.moveCamera(CameraUpdateFactory.scrollBy(dx, dy)); } catch (Throwable t) { } }
+    // en qué punto de la pantalla quedó el carrito, medido en el mapa: la letra de la canción lo esquiva. false = no se sabe
+    boolean dondeCarro(android.graphics.PointF p) {
+        double la = carro == null || Double.isNaN(mLa) ? lat : mLa, lo = carro == null || Double.isNaN(mLa) ? lon : mLo;
+        if (mapa == null || Double.isNaN(la)) return false;
+        try { Point q = mapa.getProjection().toScreenLocation(new com.google.android.gms.maps.model.LatLng(la, lo)); p.set(donde.left + q.x, donde.top + q.y); return true; }
+        catch (Throwable t) { return false; }
+    }
     // el botón de centrar: salta a donde está el carro (por si Google aún no tiene su propia ubicación) y lo sigue
     void centrar() {
         tocado = 0; if (mapa == null) return;

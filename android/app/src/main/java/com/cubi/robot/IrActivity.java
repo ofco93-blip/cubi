@@ -29,18 +29,14 @@ public class IrActivity extends Activity {
         super.onCreate(b);
         final Context c = getApplicationContext();
         final Intent i = getIntent();
+        final String txt = Intent.ACTION_SEND.equals(i.getAction()) ? i.getStringExtra(Intent.EXTRA_TEXT) : null;
+        if (txt != null && txt.matches("(?s).*https://(open\\.spotify\\.com|spotify\\.link)/.*")) { lista(c, txt); finish(); return; }
         if (CubiService.yo == null) try {
             Intent s = new Intent(c, CubiService.class);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
         } catch (Exception ignored) { }
         new Thread(() -> {
             String[] l = null;
-            String lista = Intent.ACTION_SEND.equals(i.getAction()) ? SpotifyApi.uriDe(i.getStringExtra(Intent.EXTRA_TEXT)) : null;
-            if (lista != null) {                                     // una lista compartida desde Spotify (un Daily Mix, por ejemplo): queda en "Tus listas" del carro
-                final String n = SpotifyApi.guardarMezcla(c, lista);
-                new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(c, n + " quedó en tus listas del carro", Toast.LENGTH_LONG).show());
-                return;
-            }
             try {
                 if (Intent.ACTION_SEND.equals(i.getAction())) l = compartido(i.getStringExtra(Intent.EXTRA_TEXT));
                 else if (i.getData() != null) l = lugar(i.getData().getEncodedSchemeSpecificPart());
@@ -49,6 +45,25 @@ public class IrActivity extends Activity {
             new Handler(Looper.getMainLooper()).post(() -> poner(c, ll, 0));
         }).start();
         finish();
+    }
+
+    // una lista compartida desde Spotify (un Daily Mix, por ejemplo): queda en "Tus listas" del carro
+    private static void lista(Context c, String txt) {
+        new Thread(() -> {
+            String n = null;
+            try {
+                String uri = SpotifyApi.uriDe(txt);
+                Matcher corto = Pattern.compile("https://spotify\\.link/[A-Za-z0-9]+").matcher(txt);
+                if (uri == null && corto.find()) {                   // el enlace corto lleva al largo
+                    HttpURLConnection h = (HttpURLConnection) new URL(corto.group()).openConnection();
+                    h.setConnectTimeout(8000); h.setReadTimeout(8000); h.getResponseCode();
+                    uri = SpotifyApi.uriDe(h.getURL().toString()); h.disconnect();
+                }
+                if (uri != null) n = SpotifyApi.guardarMezcla(c, uri);
+            } catch (Exception ignored) { }
+            final String m = n == null ? "Comparte una lista, un álbum o un artista de Spotify" : n + " quedó en tus listas del carro";
+            new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(c, m, Toast.LENGTH_LONG).show());
+        }).start();
     }
 
     private static void poner(Context c, String[] l, int intento) {

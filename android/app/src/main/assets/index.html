@@ -50,6 +50,7 @@ h2 { margin: 22px 8px 8px; font-size: 14px; font-weight: 700; letter-spacing: .0
 .card.aviso { border-color: rgba(255, 214, 10, .45); background: rgba(255, 214, 10, .10); }
 .card > .in, details.mas > .in { padding: 16px; display: grid; gap: 12px; }
 .sin-gigi { opacity: .5; pointer-events: none; transition: opacity .2s; }
+.sin-gigi #gigiPermMusica { pointer-events: auto; }
 
 /* filas tipo lista de ajustes: toda la fila del interruptor es tocable */
 .fila { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: 56px; width: 100%; }
@@ -740,7 +741,7 @@ $('mapiImu').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('mapi
 if (A() && A().consumoCarro) $('consumoCarro').value = (+A().consumoCarro()).toFixed(1);
 $('consumoCarro').onchange = e => {
   const v = parseFloat(String(e.target.value).replace(',', '.'));
-  if (!(v >= 8 && v <= 35)) { toast('Pon un número entre 8 y 35'); return; }
+  if (!(v >= 8 && v <= 35)) { toast('Pon un número entre 8 y 35'); if (A() && A().consumoCarro) e.target.value = (+A().consumoCarro()).toFixed(1); return; }
   if (A() && A().consumoCarroPon) { A().consumoCarroPon(v); toast('Listo: la autonomía arranca con ' + v.toFixed(1) + ' kWh/100 km'); }
 };
 $('mapiEstilo').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('mapiEstilo', +e.target.value); };
@@ -802,10 +803,16 @@ function rutaEstadoVer() {
   $('rutaNota').hidden = !mostrar;
   if (mostrar) $('rutaNota').textContent = s;
 }
+// los favoritos guardados por su punto se muestran con el nombre, no con las coordenadas
+const esPunto = t => /^-?\d+\.\d+,-?\d+\.\d+$/.test(t);
+const favsTodos = () => A() && A().favLista ? A().favLista().split('\n').filter(r => r.includes('\t')).map(r => r.split('\t')) : [];
+const nombrePunto = t => { const f = esPunto(t) && favsTodos().find(f => f[1] === t); return f ? f[0] : t; };
 function irADestino(d, etiqueta) {
-  const q = String(d || '').trim();
+  let q = String(d || '').trim();
+  const f = !etiqueta && favsTodos().find(f => f[0].trim().toLowerCase() === q.toLowerCase());
+  if (f) { q = f[1]; etiqueta = f[0]; }       // escribir “Casa” es ir a ese favorito
   if (!q) return toast('Escribe un destino primero');
-  $('destino').value = q;
+  $('destino').value = nombrePunto(q);
   if (!etiqueta) guardarReciente(q);          // los favoritos ya tienen su botón “Ir”
   if (A()) A().destinoCubi(q);
   toast('Buscando ruta a ' + (etiqueta || q) + '…');
@@ -814,13 +821,13 @@ function irADestino(d, etiqueta) {
 $('trazar').onclick = () => irADestino($('destino').value);
 $('quitarRuta').onclick = () => { $('destino').value = ''; $('rutaNota').hidden = true; if (A()) A().destinoCubi(''); toast('Ruta quitada'); };
 $('irMaps').onclick = () => { if (A() && A().irMaps) A().irMaps(); };
-if (A() && A().destinoTexto) setTimeout(() => { $('destino').value = A().destinoTexto(); rutaEstadoVer(); }, 500);
+if (A() && A().destinoTexto) setTimeout(() => { $('destino').value = nombrePunto(A().destinoTexto()); rutaEstadoVer(); }, 500);
 pintarRecientes();
 
 function favs() {
   if (!A() || !A().favLista) return;
   const caja = $('favLista'); caja.textContent = '';
-  $('casaCaja').hidden = /^(mi )?(casa|hogar)\b/im.test(A().favLista());
+  $('casaCaja').hidden = A().favLista().split('\n').some(r => /^(mi |la )?(casa|hogar)$/i.test(r.split('\t')[0].trim()));
   A().favLista().split('\n').forEach((r, i) => {      // i: el renglón de verdad, para quitar el que es
     if (!r.includes('\t')) return;
     const [n, d] = r.split('\t'), fila = document.createElement('div'), t = document.createElement('span'), acc = document.createElement('div');
@@ -837,7 +844,8 @@ $('favGuardar').onclick = () => {
   if (!n || !d) return toast('Escribe el nombre y la dirección');
   if (A()) { A().favPon(n, d); $('favNombre').value = ''; $('favDestino').value = ''; favs(); toast('Favorito guardado'); }
 };
-const guardarAqui = n => { if (!A() || !A().favAqui) return; toast('Buscando dónde estás…'); A().favAqui(n); };
+const guardarAqui = n => { if (!A() || !A().favAqui) return; $('casaAqui').disabled = $('favAqui').disabled = true; toast('Buscando dónde estás…'); A().favAqui(n); };
+function aquiListo(si, msj) { $('casaAqui').disabled = $('favAqui').disabled = false; if (si) $('favNombre').value = ''; favs(); toast(msj); }
 $('casaAqui').onclick = () => guardarAqui('Casa');
 $('favAqui').onclick = () => { const n = $('favNombre').value.trim(); if (!n) return toast('Escribe el nombre primero'); guardarAqui(n); };
 setTimeout(favs, 500);
@@ -1034,7 +1042,7 @@ function notaVersiones() {
   boton($('actCubi'), vFw > 0 && vCubiUlt >= 0 && vFw >= vCubiUlt, vFw < 0);
   const mv = A() && A().mapiVersion ? A().mapiVersion() : '', mn = mv ? parseInt(mv.split('.').pop()) || 0 : -1;
   const con = A() && A().mapiEstado && A().mapiEstado().startsWith('Conectado');
-  const hayMapi = con && (mn < 0 || (vMapiUlt > mn));
+  const hayMapi = con && vMapiUlt >= 0 && (mn < 0 || vMapiUlt > mn);
   $('verMapi').textContent = !con ? 'Conecta a Mapi para ver su versión' : mn < 0 ? 'Versión anterior · hay nueva' : mv + (vMapiUlt > mn ? ' · nueva: ' + v(vMapiUlt) : ' · al día');
   boton($('actMapi'), mn > 0 && vMapiUlt >= 0 && mn >= vMapiUlt, !con);
   $('mapiActAviso').hidden = !hayMapi;
