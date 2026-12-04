@@ -872,7 +872,9 @@ const float PANEL_BY = 300;                       // fila de botones (en lo que 
 float panelBx(int i) { return dib::W / 2 + (i - 1) * 146; }
 
 #if IPHONE
-const char *IPH_B[6] = {"Volumen", "Brillo", "Cara", "Girar", "Siri", "Olvidar"};
+const char *IPH_B[6] = {"Volumen", "Brillo", "Ojos", "Girar", "Siri", "Olvidar"};
+const struct { const char *n; uint32_t c; } IPH_OJOS[6] = {{"blancos", 0xFFFFFF}, {"azules", 0x50B4FF}, {"verdes", 0x5AE68C}, {"amarillos", 0xFFD23C}, {"rosados", 0xFF78B4}, {"morados", 0xB482FF}};
+int iphOjos() { for (int i = 0; i < 6; i++) if (IPH_OJOS[i].c == colorOjos) return i; return 0; }
 float iphBx(int i) { return dib::W / 2 + (i % 3 - 1) * 120; }
 float iphBy(int i) { return i < 3 ? 232 : 304; }
 uint32_t olvidaHasta = 0;   // "Olvidar" pide un segundo toque
@@ -881,7 +883,7 @@ void dibujarPanel(uint32_t now) {
   using dib::Col; using dib::figura; using dib::solido; using dib::dCaja; using dib::texto; using dib::BLANCO;
   static uint32_t tLee = 0; static int bat = -1; static bool carga = false, usb = false;
   if (pmuOk && (!tLee || now - tLee > 1000)) { tLee = now; bat = pmuPct; carga = pmuCarga; usb = pmuUsb; }
-  const Col gris = IPHONE ? Col{240, 244, 250} : Col{170, 180, 200}, celeste{120, 190, 255};   // en la del iPhone el fondo es el azul de Zelda
+  const Col gris{170, 180, 200}, celeste{120, 190, 255};
   // pila: contorno, puntita y relleno según la carga
   const float bx = W / 2 - 40, by = 70, nivel = bat < 0 ? 0 : bat / 100.f;
   Col c = bat > 50 ? Col{90, 220, 120} : bat > 20 ? Col{255, 200, 60} : Col{255, 90, 80};
@@ -902,7 +904,7 @@ void dibujarPanel(uint32_t now) {
     const float x = iphBx(i), y = iphBy(i); char v[16];
     if (i == 0) { if (sonidoOn) snprintf(v, sizeof v, "%d%%", volumen); else strcpy(v, "no"); }
     else if (i == 1) snprintf(v, sizeof v, "%d%%", brillo * 100 / 255);
-    else if (i == 2) strlcpy(v, caras::NOMBRE_PAQ[prefs.getUChar("paq", caras::GATO)], sizeof v);
+    else if (i == 2) strlcpy(v, IPH_OJOS[iphOjos()].n, sizeof v);
     else strcpy(v, i == 3 ? "pantalla" : i == 4 ? "hablar" : now < olvidaHasta ? "¿seguro?" : "iPhone");
     figura(x - 58, y - 35, x + 58, y + 35, solido(i == 5 && now < olvidaHasta ? Col{120, 40, 44} : Col{40, 46, 64}), [=](float px, float py) { return dCaja(px, py, x, y, 56, 33, 16); });
     texto(IPH_B[i], x, y - 12, 21, BLANCO); texto(v, x, y + 14, 18, celeste);
@@ -941,7 +943,7 @@ void tocarPanel(int x, int y, uint32_t now) {
       if (es) es8311_voice_volume_set(es, volumen, NULL);
       guardar(); sonar(S_WHATSAPP);
     } else if (i == 1) { brillo = brillo < 100 ? 150 : brillo < 200 ? 255 : 60; brilloPanel(brillo); }
-    else if (i == 2) { const uint8_t q = prefs.getUChar("paq", caras::GATO), c = q < caras::CARICATURA ? caras::CARICATURA : q >= caras::GATO ? caras::MINIMALISTA : q + 1; caras::paquete(c); prefs.putUChar("paq", c); dib::todo(); }
+    else if (i == 2) { const uint32_t c = IPH_OJOS[(iphOjos() + 1) % 6].c; ponerColor(c); prefs.putUInt("ojos", c); }
     else if (i == 3) {
       xSemaphoreTake(pantallaLibre, portMAX_DELAY);
       if (placa175) giro175 = (giro175 + 1) & 3;
@@ -1619,7 +1621,7 @@ void iphoneAtender(uint32_t now) {
         celRitmo = iph::ritmoDe(s.b);
         if (!strcmp(tit, s.a)) break;
         strlcpy(tit, s.a, sizeof tit); caras::mostrarCancion(s.a, s.b);
-        if (s.a[0] && modo == NORMAL && prefs.getUChar("paq", caras::GATO) != caras::GATO) iph::letrero(s.a, s.b, 6000);   // Zelda ya la muestra en su pantalla
+        if (s.a[0] && modo == NORMAL) iph::letrero(s.a, s.b, 6000);
         break;
       case iph::LLAMA: evento("llamada"); iph::letrero(s.a[0] ? s.a : "Llamada", "Desliza: derecha contesta, izquierda cuelga", 60000, true); break;
       case iph::LLAMA_FIN: iph::lHasta = 0; if (s.n) evento("colgar"); else if (modo == RING) { setModo(NORMAL, 0); caras::reaccion(caras::RISA); } break;
@@ -1710,7 +1712,7 @@ void setup() {
   tamCara = prefs.getUChar("tam", 120); caras::tamano(tamCara / 100.f);
   apagarConCarro = prefs.getBool("carro", true);
   labios = prefs.getBool("lab", true); hibrido = prefs.getBool("hib", false); giro175 = prefs.getUChar("gir", 0) & 3; bocaMic = prefs.getBool("bmic", true); ponerColor(prefs.getUInt("ojos", 0xFFFFFF));
-  caras::paquete(prefs.getUChar("paq", IPHONE ? caras::GATO : caras::MINIMALISTA));
+  caras::paquete(IPHONE ? caras::MINIMALISTA : prefs.getUChar("paq", caras::MINIMALISTA));   // la del iPhone es siempre Gigi, la de los ojos
   umbralVoz = prefs.getFloat("uv", UMBRAL_VOZ); ganBoca = prefs.getFloat("gb", GANANCIA_BOCA);
   sensK = prefs.getFloat("sk", SONIDO_K); micGan = prefs.getUChar("mg", GANANCIA_MIC); ganVoz = prefs.getUChar("wkg", GANANCIA_DESPERTAR); adelante = prefs.getChar("adl", ADELANTE_SIGNO); umbralFreno = UMBRAL_FRENO;
   izqAcum = { prefs.getFloat("izx", 0), prefs.getFloat("izy", 0), prefs.getFloat("izz", 0) }; pesoGuardado = pesoIzq = prefs.getFloat("izp", 0);
