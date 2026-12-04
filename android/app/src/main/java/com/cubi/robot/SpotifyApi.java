@@ -30,7 +30,7 @@ class SpotifyApi {
     static final String CLIENT_ID = "5b2755e8ce78403b873a58bd23b966c5";
     static final String REDIRECT = "cubi://spotify";
     static final String SPOTIFY = "com.spotify.music";
-    private static final String SCOPES = "user-modify-playback-state user-read-playback-state user-read-currently-playing playlist-read-private";
+    private static final String SCOPES = "user-modify-playback-state user-read-playback-state user-read-currently-playing playlist-read-private user-library-read user-read-recently-played";
     private static final Pattern LISTA = Pattern.compile("(?i)playlist|lista|mix|radio|para (el|la|concentrar|dormir|entrenar|bailar)");
 
     private final Context c;
@@ -168,6 +168,9 @@ class SpotifyApi {
     /** Busca y reproduce. Devuelve lo que puso, o null si no pudo. */
     String reproducir(String que) {
         try {
+            String pide = norm(que);
+            if (pide.matches(".*\\b(mis me gusta|mis favorit[oa]s|canciones que me gustan)\\b.*") && poner(ME_GUSTA)) return "tus me gusta";
+            for (String[] m : mezclas(c)) if (norm(m[0]).length() > 4 && pide.contains(norm(m[0])) && poner(m[1])) return m[0];
             Object[] r = api("GET", "/search?q=" + URLEncoder.encode(que, "UTF-8") + "&type=track,artist,playlist&limit=3&market=CO", null);
             if ((int) r[0] != 200) return null;
             JSONObject j = new JSONObject((String) r[1]);
@@ -198,26 +201,110 @@ class SpotifyApi {
         }
     }
 
-    /** Las listas del usuario: {nombre, uri, "42 canciones"} */
+    static final String ME_GUSTA = "megusta";
+    /**
+     * Lo que se puede poner, {nombre, uri, detalle}: los "me gusta", las mezclas que arma Spotify y las listas del usuario.
+     * Spotify no deja pedir las mezclas (Daily Mix, daylist...) a las apps: salen las que se han oído hace poco o las que se
+     * compartieron a Mascota Auto, y quedan guardadas.
+     */
     java.util.List<String[]> listas() throws Exception {
-        java.util.ArrayList<String[]> l = new java.util.ArrayList<>();
-        Object[] r = api("GET", "/me/playlists?limit=40", null);
-        if ((int) r[0] != 200) throw new java.io.IOException("Spotify respondió " + r[0]);
-        JSONArray a = new JSONObject((String) r[1]).optJSONArray("items");
-        for (int i = 0; a != null && i < a.length(); i++) {
-            JSONObject o = a.optJSONObject(i);
-            if (o == null) continue;
-            JSONObject t = o.optJSONObject("tracks");
-            l.add(new String[]{o.optString("name"), o.optString("uri"), t == null ? "" : t.optInt("total") + " canciones"});
+        java.util.ArrayList<String[]> l = new java.util.ArrayList<>(), mias = new java.util.ArrayList<>();
+        java.util.HashSet<String> ya = new java.util.HashSet<>();
+        for (int desde = 0; desde < 200; desde += 50) {
+            Object[] r = api("GET", "/me/playlists?limit=50&offset=" + desde, null);
+            if ((int) r[0] != 200) { if (desde > 0) break; throw new java.io.IOException("Spotify respondió " + r[0]); }
+            JSONObject j = new JSONObject((String) r[1]);
+            JSONArray a = j.optJSONArray("items");
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                JSONObject t = o.optJSONObject("items");              // desde 2026 se llama así; antes era "tracks"
+                if (t == null) t = o.optJSONObject("tracks");
+                if (ya.add(o.optString("uri"))) mias.add(new String[]{o.optString("name"), o.optString("uri"), t == null ? "" : t.optInt("total") + " canciones"});
+            }
+            if (a == null || a.length() == 0 || j.isNull("next")) break;
         }
+        boolean falta = false;                                        // la sesión vieja no tiene estos permisos: hay que volver a conectar
+        String cuantas = "";
+        try {
+            Object[] r = api("GET", "/me/tracks?limit=1", null);
+            if ((int) r[0] == 200) cuantas = new JSONObject((String) r[1]).optInt("total") + " canciones"; else falta = (int) r[0] == 403;
+        } catch (Exception ignored) { }
+        l.add(falta ? new String[]{"❤ Tus me gusta", "", "En la app del celular desconecta Spotify y vuelve a conectarlo"} : new String[]{"❤ Tus me gusta", ME_GUSTA, cuantas});
+        try { verRecientes(); } catch (Exception ignored) { }
+        for (String[] m : mezclas(c)) if (ya.add(m[1])) l.add(m);
+        l.addAll(mias);
         return l;
     }
-    /** Pone a sonar una lista (o un álbum o artista) por su uri. */
+
+    /** Las listas hechas por Spotify que se han oído hace poco quedan guardadas. */
+    private void verRecientes() throws Exception {
+        Object[] r = api("GET", "/me/player/recently-played?limit=50", null);
+        if ((int) r[0] != 200) return;
+        JSONArray a = new JSONObject((String) r[1]).optJSONArray("items");
+        java.util.HashSet<String> ya = new java.util.HashSet<>();
+        for (String[] m : mezclas(c)) ya.add(m[1]);
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject x = a.optJSONObject(i), ctx = x == null ? null : x.optJSONObject("context");
+            String uri = ctx == null ? "" : ctx.optString("uri");
+            if (deSpotify(uri) && ya.add(uri)) guardarMezcla(c, uri);
+        }
+    }
+    static boolean deSpotify(String uri) { return uri.matches("spotify:playlist:37i9dQ[A-Za-z0-9]+"); }   // así empiezan todas las que hace Spotify
+
+    /** El enlace de una lista, álbum o artista que se compartió desde Spotify → su uri; null si no es eso. */
+    static String uriDe(String texto) {
+        java.util.regex.Matcher m = Pattern.compile("https://open\\.spotify\\.com/(?:intl-[a-z-]+/)?(playlist|album|artist)/([A-Za-z0-9]+)").matcher(texto == null ? "" : texto);
+        return m.find() ? "spotify:" + m.group(1) + ":" + m.group(2) : null;
+    }
+
+    static java.util.List<String[]> mezclas(Context c) {
+        java.util.ArrayList<String[]> l = new java.util.ArrayList<>();
+        for (String r : c.getSharedPreferences("cubi", 0).getString("spotifyMezclas", "").split("\n")) { String[] q = r.split("\t"); if (q.length == 2) l.add(new String[]{q[1], q[0], "Guardada de Spotify"}); }
+        return l;
+    }
+    /** La deja de primera en las guardadas (hasta 20) y devuelve su nombre. Va a la red. */
+    static synchronized String guardarMezcla(Context c, String uri) {
+        String nombre = "";
+        try {                                                         // el nombre sale de la tarjeta pública del enlace: la API no lo da
+            HttpURLConnection h = (HttpURLConnection) new URL("https://open.spotify.com/oembed?url=" + URLEncoder.encode("https://open.spotify.com/" + uri.substring(8).replace(':', '/'), "UTF-8")).openConnection();
+            h.setConnectTimeout(8000); h.setReadTimeout(8000);
+            if (h.getResponseCode() == 200) nombre = new JSONObject(leer(h)).optString("title").replaceAll("[\\t\\n]", " ").trim();
+        } catch (Exception ignored) { }
+        if (nombre.isEmpty()) nombre = "Lista de Spotify";
+        StringBuilder sb = new StringBuilder(uri + "\t" + nombre); int n = 1;
+        for (String[] m : mezclas(c)) if (!m[1].equals(uri) && n++ < 20) sb.append('\n').append(m[1]).append('\t').append(m[0]);
+        c.getSharedPreferences("cubi", 0).edit().putString("spotifyMezclas", sb.toString()).apply();
+        return nombre;
+    }
+
+    /** Pone a sonar una lista (o un álbum o artista) por su uri, o los "me gusta". */
     boolean poner(String uri) {
         try {
+            JSONObject cuerpo = new JSONObject();
+            if (uri.equals(ME_GUSTA)) {                               // ponytail: las 200 más nuevas (Spotify no deja pedir "los me gusta" como lista); más páginas si hacen falta
+                JSONArray us = new JSONArray();
+                for (int desde = 0; desde < 200; desde += 50) {
+                    Object[] r = api("GET", "/me/tracks?limit=50&offset=" + desde, null);
+                    if ((int) r[0] != 200) break;
+                    JSONArray a = new JSONObject((String) r[1]).optJSONArray("items");
+                    for (int i = 0; a != null && i < a.length(); i++) {
+                        JSONObject x = a.optJSONObject(i), t = x == null ? null : x.optJSONObject("track");
+                        if (t != null && t.optString("uri").startsWith("spotify:track:")) us.put(t.getString("uri"));
+                    }
+                    if (a == null || a.length() < 50) break;
+                }
+                if (us.length() == 0) return false;
+                cuerpo.put("uris", us);
+            } else cuerpo.put("context_uri", uri);
             String dev = dispositivo();
-            return dev != null && (int) api("PUT", "/me/player/play?device_id=" + dev, new JSONObject().put("context_uri", uri))[0] < 300;
+            return dev != null && (int) api("PUT", "/me/player/play?device_id=" + dev, cuerpo)[0] < 300;
         } catch (Exception e) { return false; }
+    }
+
+    static String autoprueba() {
+        return "spotify:playlist:37i9dQZF1E3abc".equals(uriDe("Escucha https://open.spotify.com/intl-es/playlist/37i9dQZF1E3abc?si=x")) && deSpotify("spotify:playlist:37i9dQZF1E3abc")
+                && !deSpotify("spotify:playlist:4abc") && uriDe("https://open.spotify.com.malo.net/playlist/a") == null && uriDe(null) == null ? "ok" : "FALLA";
     }
 
     private static JSONObject primero(JSONObject j, String tipo) {

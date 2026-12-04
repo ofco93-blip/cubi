@@ -35,6 +35,12 @@ public class IrActivity extends Activity {
         } catch (Exception ignored) { }
         new Thread(() -> {
             String[] l = null;
+            String lista = Intent.ACTION_SEND.equals(i.getAction()) ? SpotifyApi.uriDe(i.getStringExtra(Intent.EXTRA_TEXT)) : null;
+            if (lista != null) {                                     // una lista compartida desde Spotify (un Daily Mix, por ejemplo): queda en "Tus listas" del carro
+                final String n = SpotifyApi.guardarMezcla(c, lista);
+                new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(c, n + " quedó en tus listas del carro", Toast.LENGTH_LONG).show());
+                return;
+            }
             try {
                 if (Intent.ACTION_SEND.equals(i.getAction())) l = compartido(i.getStringExtra(Intent.EXTRA_TEXT));
                 else if (i.getData() != null) l = lugar(i.getData().getEncodedSchemeSpecificPart());

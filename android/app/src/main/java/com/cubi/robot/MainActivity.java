@@ -639,7 +639,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void destinoCubi(String txt) {
             if (txt == null || txt.trim().isEmpty()) CubiCarroDatos.registrar(MainActivity.this, "DESTINO_QUITADO desde la app del celular");
-            if (CubiService.yo != null) CubiService.yo.destino(txt);
+            if (CubiService.yo == null) return;
+            for (String r : favLista().split("\n")) { String[] q = r.split("\t"); if (q.length == 2 && q[1].equals(txt) && CubiCarro.Buscar.esPunto(txt)) { CubiService.yo.destino(txt, q[0]); return; } }   // un favorito guardado por su punto: con su nombre
+            CubiService.yo.destino(txt);
         }
 
         // el mapa de Google (opcional): la llave la pega el usuario; no se le devuelve a la página, solo cómo termina
@@ -727,6 +729,11 @@ public class MainActivity extends Activity {
             getSharedPreferences("cubi", 0).edit().putString("destinosFav", (antes.isEmpty() ? "" : antes + "\n") + n + "\t" + d).apply();
             final android.content.Context app = getApplicationContext();
             new Thread(() -> CubiCarro.Buscar.favPunto(app, n, d)).start();   // su punto, para la tarjeta de recomendados del carro
+        }
+        @JavascriptInterface
+        public void favAqui(String nombre) {                          // el favorito es donde está el celular ahora
+            String v = nombre == null ? "" : nombre.replaceAll("[\\t\\n]", " ").trim(); final String n = v.isEmpty() ? "Casa" : v;
+            runOnUiThread(() -> CubiCarro.Buscar.favAqui(getApplicationContext(), n, si -> js("favs();toast(" + JSONObject.quote(si ? n + " quedó guardada aquí" : "No pude ubicarte bien. Prende la ubicación y prueba cerca de una ventana.") + ")")));
         }
         @JavascriptInterface
         public void favQuita(int cual) {

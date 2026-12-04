@@ -116,7 +116,7 @@ public class CubiCarro extends CarAppService {
             super(c);
             new Thread(() -> {
                 java.util.List<String[]> r = null; String a = "";
-                try { SpotifyApi sp = new SpotifyApi(c); if (!sp.conectado()) a = "Conecta Spotify en la app Mascota Auto (pestaña Conexiones)."; else r = sp.listas(); }
+                try { SpotifyApi sp = new SpotifyApi(c); if (!sp.conectado()) a = "Conecta Spotify en la app Mascota Auto del celular."; else r = sp.listas(); }
                 catch (Exception e) { a = "No pude traer tus listas (¿hay internet?)."; }
                 final java.util.List<String[]> rr = r == null ? new java.util.ArrayList<>() : r; final String aa = a;
                 new Handler(Looper.getMainLooper()).post(() -> { ls = rr; aviso = aa; invalidate(); });
@@ -129,7 +129,13 @@ public class CubiCarro extends CarAppService {
             for (int i = desde; i < ls.size() && i < desde + 5; i++) {
                 final String[] o = ls.get(i);
                 Row.Builder f = new Row.Builder().setTitle(o[0].isEmpty() ? "Lista" : o[0]).setOnClickListener(() -> {
-                    new Thread(() -> new SpotifyApi(getCarContext()).poner(o[1])).start();
+                    if (o[1].isEmpty()) return;                       // solo es un aviso: falta volver a conectar Spotify
+                    final CarContext cc = getCarContext();
+                    new Thread(() -> {
+                        if (!new SpotifyApi(cc).poner(o[1])) new Handler(Looper.getMainLooper()).post(() -> {
+                            try { androidx.car.app.CarToast.makeText(cc, "Spotify no pudo poner esa lista", androidx.car.app.CarToast.LENGTH_LONG).show(); } catch (Exception ignored) { }
+                        });
+                    }).start();
                     getScreenManager().popToRoot();
                 });
                 if (!o[2].isEmpty()) f.addText(o[2]);
@@ -196,12 +202,35 @@ public class CubiCarro extends CarAppService {
         // los favoritos se guardan desde la app (pestaña Mapa): nombre y destino escrito; van con estrella y sin punto fijo
         static java.util.List<String[]> favoritos(android.content.Context c) {
             java.util.ArrayList<String[]> l = new java.util.ArrayList<>();
-            for (String r : c.getSharedPreferences("cubi", 0).getString("destinosFav", "").split("\n")) { String[] p = r.split("\t"); if (p.length == 2) l.add(new String[]{"★ " + p[0], p[1], "", ""}); }
+            for (String r : c.getSharedPreferences("cubi", 0).getString("destinosFav", "").split("\n")) { String[] p = r.split("\t"); if (p.length == 2) l.add(esPunto(p[1]) ? new String[]{"★ " + p[0], "", p[1], ""} : new String[]{"★ " + p[0], p[1], "", ""}); }
             return l;
         }
         // los favoritos con su punto (se busca una vez al guardarlos, o la primera vez que se necesitan): para la tarjeta
         // de recomendados, como Casa y Trabajo en Google. Casa y Trabajo primero.
         private static final java.util.concurrent.ConcurrentHashMap<String, Long> favBuscado = new java.util.concurrent.ConcurrentHashMap<>();   // cuándo se intentó: si falla, otra vez a los 10 min
+        static boolean esPunto(String t) { return t.matches("-?\\d+\\.\\d+,-?\\d+\\.\\d+"); }
+        // "Guardar donde estoy" (Casa, Trabajo...): el favorito es el punto mismo, sin buscar ninguna dirección. Solo queda en
+        // el celular. Google no deja leer la Casa ni los sitios guardados de Maps. Responde true si quedó.
+        @android.annotation.SuppressLint("MissingPermission")
+        static void favAqui(android.content.Context c, String nombre, java.util.function.Consumer<Boolean> listo) {
+            try {
+                android.location.LocationManager lm = c.getSystemService(android.location.LocationManager.class);
+                String pr = null;
+                for (String x : new String[]{"fused", "gps", "network"}) if (pr == null && lm.getAllProviders().contains(x) && lm.isProviderEnabled(x)) pr = x;
+                if (pr == null) { listo.accept(false); return; }
+                // una ubicación de ahora, no la última guardada; con más de 100 m de error no sirve para una casa
+                androidx.core.location.LocationManagerCompat.getCurrentLocation(lm, pr, (android.os.CancellationSignal) null, androidx.core.content.ContextCompat.getMainExecutor(c), l -> {
+                    boolean sirve = l != null && l.hasAccuracy() && l.getAccuracy() <= 100;
+                    if (sirve) {
+                        SharedPreferences p = c.getSharedPreferences("cubi", 0);
+                        StringBuilder sb = new StringBuilder(nombre + "\t" + String.format(Locale.US, "%.6f,%.6f", l.getLatitude(), l.getLongitude()));
+                        for (String r : p.getString("destinosFav", "").split("\n")) if (r.contains("\t") && !r.split("\t")[0].equalsIgnoreCase(nombre)) sb.append('\n').append(r);
+                        p.edit().putString("destinosFav", sb.toString()).apply();
+                    }
+                    listo.accept(sirve);
+                });
+            } catch (Exception e) { listo.accept(false); }           // sin permiso de ubicación
+        }
         static void favPunto(android.content.Context c, String nombre, String destino) {
             if (CubiService.yo == null) return;
             favBuscado.put(nombre + "\t" + destino, System.currentTimeMillis());
@@ -221,7 +250,8 @@ public class CubiCarro extends CarAppService {
             SharedPreferences p = c.getSharedPreferences("cubi", 0);
             for (String r : p.getString("destinosFav", "").split("\n")) {
                 String[] q = r.split("\t"); if (q.length != 2) continue;
-                String pt = p.getString("favPt\t" + q[0] + "\t" + q[1], "");
+                String pt = esPunto(q[1]) ? q[1] : p.getString("favPt\t" + q[0] + "\t" + q[1], "");
+                if (esPunto(q[1])) q[1] = "";                             // para no mostrar las coordenadas
                 if (pt.isEmpty()) {                                       // esto corre en cada cuadro: el hilo solo se abre cuando toca
                     final String n = q[0], d = q[1]; Long t = favBuscado.get(n + "\t" + d); long ya = System.currentTimeMillis();
                     if (CubiService.yo != null && (t == null || ya - t > 600000)) { favBuscado.put(n + "\t" + d, ya); new Thread(() -> favPunto(c, n, d)).start(); }

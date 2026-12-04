@@ -2245,7 +2245,7 @@ public class CubiService extends Service {
             vozEnviada = -1;
             siguiendo = false;
             estadoLetra = !musicaPlay ? "No suena música en el celular"
-                    : "Falta el permiso: toca “Permitir que Mascota Auto controle la música” en la pestaña Cara";
+                    : "Falta el permiso: toca “Permitir que Mascota Auto controle la música” en la app";
             return;
         }
         siguiendo = true;
