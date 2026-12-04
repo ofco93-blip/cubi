@@ -1684,8 +1684,7 @@ void serialDebug() {
     else if (ch == 'X') { iph::cajaBorrar(); Serial.println("caja borrada"); }
     else if (ch == 'i') iph::probar();
     else if (strchr("CVWREFGH", ch)) iph::simular(ch);
-    else if (ch == 'M') Serial.printf("musica=%s oye=%d baila=%d play=%d
-", musicaCel ? "iphone" : "mic", (int)estilo, (int)est, celPlay);
+    else if (ch == 'M') Serial.printf("musica=%s oye=%d baila=%d play=%d\n", musicaCel ? "iphone" : "mic", (int)estilo, (int)est, celPlay);
     else if (ch == 'P') { panelAbierto = true; panelHasta = millis() + 15000; }
 #endif
     else if (ch == 't') Serial.printf("cuadro %lu us (animar %lu, dibujar %lu, flush %lu)  ble=%d\n", (unsigned long)frameUs,
