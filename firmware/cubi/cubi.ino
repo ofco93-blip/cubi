@@ -881,7 +881,7 @@ void dibujarPanel(uint32_t now) {
   using dib::Col; using dib::figura; using dib::solido; using dib::dCaja; using dib::texto; using dib::BLANCO;
   static uint32_t tLee = 0; static int bat = -1; static bool carga = false, usb = false;
   if (pmuOk && (!tLee || now - tLee > 1000)) { tLee = now; bat = pmuPct; carga = pmuCarga; usb = pmuUsb; }
-  const Col gris{170, 180, 200}, celeste{120, 190, 255};
+  const Col gris = IPHONE ? Col{240, 244, 250} : Col{170, 180, 200}, celeste{120, 190, 255};   // en la del iPhone el fondo es el azul de Zelda
   // pila: contorno, puntita y relleno según la carga
   const float bx = W / 2 - 40, by = 70, nivel = bat < 0 ? 0 : bat / 100.f;
   Col c = bat > 50 ? Col{90, 220, 120} : bat > 20 ? Col{255, 200, 60} : Col{255, 90, 80};
@@ -896,8 +896,8 @@ void dibujarPanel(uint32_t now) {
   texto(usb ? (carga ? "Cargando" : "Conectado al USB") : "Con batería", W / 2, by + 62, 24, gris);
 #if IPHONE
   char ip[40]; if (iph::conectado && iph::pila >= 0) snprintf(ip, sizeof ip, "iPhone conectado, %d%%", (int)iph::pila); else strcpy(ip, iph::conectado ? "iPhone conectado" : bleOn ? "Emparejando..." : "Sin iPhone");
-  texto(ip, W / 2, 162, 24, iph::conectado ? celeste : gris);
-  texto("Gigi iPhone v" VERSION, W / 2, 186, 16, Col{110, 120, 140});
+  texto(ip, W / 2, 162, 24, gris);
+  texto("Gigi iPhone v" VERSION, W / 2, 186, 16, gris);
   for (int i = 0; i < 6; i++) {
     const float x = iphBx(i), y = iphBy(i); char v[16];
     if (i == 0) { if (sonidoOn) snprintf(v, sizeof v, "%d%%", volumen); else strcpy(v, "no"); }
@@ -1621,7 +1621,7 @@ void iphoneAtender(uint32_t now) {
         strlcpy(tit, s.a, sizeof tit); caras::mostrarCancion(s.a, s.b);
         if (s.a[0] && modo == NORMAL && prefs.getUChar("paq", caras::GATO) != caras::GATO) iph::letrero(s.a, s.b, 6000);   // Zelda ya la muestra en su pantalla
         break;
-      case iph::LLAMA: evento("llamada"); iph::letrero(s.a[0] ? s.a : "Llamada", "Derecha contesta, izquierda cuelga", 60000); break;
+      case iph::LLAMA: evento("llamada"); iph::letrero(s.a[0] ? s.a : "Llamada", "Desliza: derecha contesta, izquierda cuelga", 60000, true); break;
       case iph::LLAMA_FIN: iph::lHasta = 0; if (s.n) evento("colgar"); else if (modo == RING) { setModo(NORMAL, 0); caras::reaccion(caras::RISA); } break;
       case iph::EN_LLAMADA: iph::lHasta = 0; evento("encurso"); break;
       case iph::MENSAJE: {
@@ -1630,15 +1630,19 @@ void iphoneAtender(uint32_t now) {
         if (app.indexOf("whatsapp") >= 0) evento("whatsapp");
         else if (s.n == 2 || s.n == 5 || iph::tiene(app, {"mobilesms", "telegram", "messenger", "instagram", "mobilecal", "reminders"})) reac(caras::CURIOSA);   // 2 llamada perdida, 5 agenda
         else break;                                                  // correo, noticias, juegos: ni se entera
-        iph::letrero(s.a, s.b, 7000); break;
+        iph::letrero(s.a, s.b, app.indexOf("whatsapp") >= 0 ? 6000 : 7000, app.indexOf("whatsapp") >= 0); break;
       }
       case iph::MAPA: {
         char m[260]; snprintf(m, sizeof m, "%s %s", s.a, s.b);
         if (!strcmp(m, maniobra) || modo == RING) break;             // el mismo aviso repetido
         strlcpy(maniobra, m, sizeof maniobra);
         const int g = iph::giroDe(iph::llano(m)); if (!g) break;
-        caras::mostrarGiro(0); caras::mostrarCalle(""); caras::mostrarDestino(-1, "");
-        reac(g == 1 ? caras::MAPS_IZQ : g == 2 ? caras::MAPS_DER : g == 3 ? caras::MAPS_RECTO : caras::LLEGAMOS); iph::letrero(s.a, s.b, 8000); break;
+        const int metros = iph::metrosDe(iph::llano(m)); char calle[22]; iph::calleDe(m, calle, sizeof calle);
+        if (!calle[0] && metros < 0) iph::limpiar(calle, sizeof calle, s.a);
+        caras::mostrarGiro(0); caras::mostrarCalle(calle); caras::mostrarDestino(-1, "");
+        reac(g == 1 ? caras::MAPS_IZQ : g == 2 ? caras::MAPS_DER : g == 3 ? caras::MAPS_RECTO : caras::LLEGAMOS);
+        if (g < 4 && metros >= 0) caras::mostrarGrados(metros, caras::duracion(caras::reaccionActual()), true);   // en la tarjeta del giro, como con la app
+        break;
       }
     }
   }
@@ -1677,7 +1681,7 @@ void serialDebug() {
     else if (ch == 'L') iph::cajaVer();       // lo que anotó en el carro
     else if (ch == 'X') { iph::cajaBorrar(); Serial.println("caja borrada"); }
     else if (ch == 'i') iph::probar();
-    else if (ch == 'l') iph::letrero("María José Peñaranda", "¿Ya vienes? Te espero en la entrada del edificio", 15000);   // ejemplo para ver el letrero
+    else if (strchr("CVWREFGH", ch)) iph::simular(ch);
     else if (ch == 'P') { panelAbierto = true; panelHasta = millis() + 15000; }
 #endif
     else if (ch == 't') Serial.printf("cuadro %lu us (animar %lu, dibujar %lu, flush %lu)  ble=%d\n", (unsigned long)frameUs,

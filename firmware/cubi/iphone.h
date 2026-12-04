@@ -277,8 +277,8 @@ static void atiendePedido(uint8_t p) {
 
 // ---------------------------------------------------------------- la tarea
 static void ponHora() { if (leidoN < 7) return; horaMin = leido[4] * 60 + leido[5]; horaEn = millis() - leido[6] * 1000UL; avisa(HORA, horaMin); }
-static void conecta() {                                            // lo que falte por conseguir del iPhone
-  int rc;
+static void conecta(bool primera) {                                // lo que falte por conseguir del iPhone
+  int rc; auto caja = [=](const char *f, int r) { if (primera || !r) iph::caja(f, r); };   // los reintentos iguales no se anotan
   if (!svcCambio.cccd) { const Quiero q[] = {{&U_CAMBIO.u, &svcCambio}}; rc = busca(&U_GATT.u, q, 1); if (!rc) rc = suscribe(svcCambio, true); caja("cambios: %d", rc); }
   if (!hora.val) { const Quiero q[] = {{&U_HORA.u, &hora}}; rc = busca(&U_CTS.u, q, 1); if (!rc && hora.val) { suscribe(hora); rc = lee(hora.val); if (!rc) ponHora(); } caja("hora: %d", rc); }
   if (!pilaC.val) { const Quiero q[] = {{&U_PILA.u, &pilaC}}; rc = busca(&U_BAS.u, q, 1); if (!rc && pilaC.val) { suscribe(pilaC); rc = lee(pilaC.val); if (!rc && leidoN) { pila = leido[0]; avisa(PILA, pila); } } caja("pila: %d", rc); }
@@ -311,12 +311,12 @@ static void tarea(void *) {
     while (xQueueReceive(pedidos, &p, 0)) atiendePedido(p);
     if (h != BLE_HS_CONN_HANDLE_NONE && !cif) {
       if (cifrado()) { cif = true; caja("emparejado"); reintenta = now + 300; }
-      else if (!pedi && now - conDesde > 800) { pedi = true; caja("pido emparejar: %d", ble_gap_security_initiate(h)); }
+      else if (!pedi && now - conDesde > 2500) { pedi = true; caja("pido emparejar: %d", ble_gap_security_initiate(h)); }
       else if (now - conDesde > 60000) { caja("no emparejo en 60 s: lo suelto"); ble_gap_terminate(h, BLE_ERR_REM_USER_CONN_TERM); vTaskDelay(pdMS_TO_TICKS(1000)); }
     } else if (h != BLE_HS_CONN_HANDLE_NONE) {
       if (cambio) { cambio = false; caja("el iPhone cambio sus servicios"); listoMusica = listoAvisos = false; intentos = 0; reintenta = now + 500; }
       if ((!listoMusica || !listoAvisos) && (int32_t)(now - reintenta) >= 0) {
-        conecta(); reintenta = millis() + (++intentos < 24 ? 5000 : 60000);   // los primeros 2 minutos, seguido (mientras aceptan el permiso)
+        conecta(!intentos); reintenta = millis() + (++intentos < 24 ? 5000 : 60000);   // los primeros 2 minutos, seguido (mientras aceptan el permiso)
         if (!conectado && con == h && (listoMusica || listoAvisos || hora.val)) { conectado = true; avisa(CONECTO); }
       }
       if (hora.val && now - tHora > 1800000) { tHora = now; if (!lee(hora.val)) ponHora(); }
@@ -362,8 +362,9 @@ static void entra(uint16_t h) { conDesde = millis(); con = h; }
 static void sale(uint16_t h) { if (con == h) con = BLE_HS_CONN_HANDLE_NONE; }
 
 // ---------------------------------------------------------------- el letrero de arriba: qué suena, quién escribe, quién llama
-static char lTit[96], lSub[160]; static uint32_t lDesde = 0, lHasta = 0;
-static void letrero(const char *t, const char *s, uint32_t ms) { strlcpy(lTit, t, sizeof lTit); strlcpy(lSub, s, sizeof lSub); lDesde = millis(); lHasta = lDesde + ms; }
+static char lTit[96], lSub[160]; static uint32_t lDesde = 0, lHasta = 0; static bool lAbajo = false;
+static void letrero(const char *t, const char *s, uint32_t ms, bool abajo = false) {   // abajo: cuando arriba sale el dibujo del aviso
+  lAbajo = abajo; strlcpy(lTit, t, sizeof lTit); strlcpy(lSub, s, sizeof lSub); lDesde = millis(); lHasta = lDesde + ms; }
 static void cabe(char *d, size_t cab, const char *s, float &tam, float minTam, float ancho) {   // achica la letra hasta minTam; si aún no cabe, corta con puntos
   strlcpy(d, s, cab - 3);
   while (tam > minTam && dib::anchoTexto(d, tam) > ancho) tam -= 1;
@@ -373,11 +374,18 @@ static void cabe(char *d, size_t cab, const char *s, float &tam, float minTam, f
 static void pintarLetrero(uint32_t now) {
   if (now >= lHasta || !lTit[0]) return;
   const float a = constrain(fminf((now - lDesde) / 250.f, (lHasta - now) / 350.f), 0.f, 1.f);
-  const bool red = dib::radioPantalla() > 0, sub = lSub[0]; const float cx = dib::W / 2.f, hw = red ? 158 : 204, hh = sub ? 42 : 28, cy = (red ? 12 : 8) + hh;
-  static char t[99], s[163]; float tt = 34, ts = 24; cabe(t, sizeof t, lTit, tt, 24, hw * 2 - 36); cabe(s, sizeof s, lSub, ts, 20, hw * 2 - 36);
+  const bool red = dib::radioPantalla() > 0, sub = lSub[0]; const float cx = dib::W / 2.f, hw = red ? 158 : 204, an = hw * 2 - 36;
+  static char t[99], s[163], s2[163]; float tt = 34, ts = 24, t2 = 22; cabe(t, sizeof t, lTit, tt, 24, an);
+  s2[0] = 0; strlcpy(s, lSub, sizeof s);
+  if (dib::anchoTexto(s, 22) > an) {                                // no cabe en un renglón: se parte en dos por la última palabra que cabe
+    char *e = s + strlen(s); while (e && dib::anchoTexto(s, 22) > an) { *e = 0; e = strrchr(s, ' '); if (e) *e = 0; }
+    if (e) { cabe(s2, sizeof s2, lSub + strlen(s) + 1, t2, 22, an); ts = 22; } else cabe(s, sizeof s, lSub, ts, 20, an);
+  }
+  const float hh = s2[0] ? 54 : sub ? 42 : 28, cy = lAbajo ? (red ? 345 : dib::H - 8) - hh : (red ? 12 : 8) + hh;
   dib::figura(cx - hw - 2, cy - hh - 2, cx + hw + 2, cy + hh + 2, dib::solido(dib::Col{24, 30, 50}, 0.92f * a), [=](float x, float y) { return dib::dCaja(x, y, cx, cy, hw, hh, 24); });
-  dib::texto(t, cx, sub ? cy - 16 : cy, tt, dib::Col{255, 255, 255}, a);
-  if (sub) dib::texto(s, cx, cy + 20, ts, dib::Col{160, 205, 255}, a);
+  dib::texto(t, cx, s2[0] ? cy - 30 : sub ? cy - 16 : cy, tt, dib::Col{255, 255, 255}, a);
+  if (sub) dib::texto(s, cx, s2[0] ? cy + 5 : cy + 20, ts, dib::Col{160, 205, 255}, a);
+  if (s2[0]) dib::texto(s2, cx, cy + 32, t2, dib::Col{160, 205, 255}, a);
 }
 
 // ---------------------------------------------------------------- qué entiende Gigi
@@ -410,11 +418,39 @@ static int giroDe(const String &s) {                               // 1 izquierd
   if (d >= 0) return 2;
   return tiene(s, {"recto", "continua", "sigue por", "straight", "continue"}) ? 3 : 0;
 }
+static int metrosDe(const String &s) {                             // "200 m", "1,2 km" -> metros; -1 = no dice
+  for (int i = 0; i < (int)s.length(); i++) {
+    if (!isdigit((uint8_t)s[i]) || (i && isalnum((uint8_t)s[i - 1]))) continue;
+    int j = i, n = 0, d = 0; while (j < (int)s.length() && isdigit((uint8_t)s[j]) && n < 100000) n = n * 10 + s[j++] - '0';
+    if (j + 1 < (int)s.length() && (s[j] == ',' || s[j] == '.') && isdigit((uint8_t)s[j + 1])) { d = (s[j + 1] - '0') * 100; j += 2; while (j < (int)s.length() && isdigit((uint8_t)s[j])) j++; }
+    while (j < (int)s.length() && s[j] == ' ') j++;
+    const String r = s.substring(j, j + 8) + " ";
+    if (r.startsWith("km") || r.startsWith("kilom")) return n * 1000 + d;
+    if (r.startsWith("metro") || (r[0] == 'm' && !isalnum((uint8_t)r[1]))) return n;
+    i = j - 1;
+  }
+  return -1;
+}
+static void calleDe(const char *s, char *d, size_t cab) {          // lo que va después de "en", "por" o "hacia"; "" si no hay
+  const char *m = nullptr; for (auto p : {" en ", " por ", " hacia ", " onto "}) for (const char *q = s; (q = strstr(q, p)); q++) if (!isdigit((uint8_t)q[strlen(p)]) && (!m || q + strlen(p) > m)) m = q + strlen(p);
+  limpiar(d, cab, m ? m : "");
+}
+static void simular(char c) {                                      // por el cable: lo mismo que mandaría un iPhone (datos inventados)
+  if (c == 'C') { avisa(SUENA, 1); avisa(CANCION, 0, "Spotify", "La Gota Fría", "Carlos Vives"); }
+  else if (c == 'V') { avisa(SUENA, 0); avisa(CANCION, 0, "Spotify", "La Gota Fría", "Carlos Vives"); }
+  else if (c == 'W') avisa(MENSAJE, 4, "net.whatsapp.WhatsApp", "María José", "¿Ya vienes? Te espero en la entrada del edificio, trae las llaves");
+  else if (c == 'R') avisa(LLAMA, 0, "com.apple.mobilephone", "Mamá");
+  else if (c == 'E') avisa(EN_LLAMADA);
+  else if (c == 'F') avisa(LLAMA_FIN, 1);
+  else if (c == 'G') avisa(MAPA, 0, "com.google.Maps", "200 m", "Gira a la derecha en la calle de ejemplo");
+  else if (c == 'H') avisa(HORA, 15 * 60 + 45);
+}
 static void probar() {                                             // la "i" del cable: revisa lo que no necesita un iPhone
   int mal = 0; auto es = [&](bool b, const char *q) { if (!b) { mal++; Serial.printf("MAL: %s\n", q); } };
   es(giroDe(llano("En 200 m, gira a la IZQUIERDA")) == 1, "izquierda"); es(giroDe(llano("Turn right onto Main")) == 2, "derecha"); es(giroDe(llano("Has llegado a tu destino")) == 4, "llegada");
   es(giroDe(llano("Gira a la derecha y luego a la izquierda")) == 2, "el primero de dos"); es(giroDe(llano("Hay una ruta más rápida")) == 0, "no es giro");
-  es(llano("ÁÉÍÓÚÑÜ áéíóúñü") == "aeiounu aeiounu", "tildes"); es(tapar("en 200 m gira a la izquierda en calle 72 ") == "en 200 m gira a la izquierda en * * ", "tapar calles");
+  es(llano("ÁÉÍÓÚÑÜ áéíóúñü") == "aeiounu aeiounu", "tildes"); es(tapar("en 200 m gira a la izquierda en calle 72") == "en 200 m gira a la izquierda en * * ", "tapar calles");
+  es(metrosDe("en 200 m, gira") == 200 && metrosDe("a 1,2 km") == 1200 && metrosDe("calle 72 mz 3") == -1, "metros"); { char c[24]; calleDe("En 200 m, gira a la izquierda en Calle Ocho", c, sizeof c); es(!strcmp(c, "Calle Ocho"), "calle"); }
   es(ritmoDe("Maná") == caras::R_ROCK, "artista con tilde"); es(ritmoDe("Manantial") == -1, "artista parecido"); es(ritmoDe("KAROL G, Feid") == caras::R_URBANO, "dos artistas"); es(ritmoDe("Nadie") == -1, "desconocido");
   es(esVideo("YouTube") && !esVideo("YouTube Music") && !esVideo("Spotify"), "video o musica");
   char b[20]; limpiar(b, sizeof b, " Hola \xF0\x9F\x98\x80  n\xC3\xB1 \xE2\x80\x9Cx\xE2\x80\x9D\n"); es(!strcmp(b, "Hola nñ \"x\""), "limpiar");
