@@ -120,13 +120,14 @@ public class CubiService extends Service {
     static final float FRENON_UMBRAL = 5f;                        // m/s² de desaceleración (unos 22 km/h menos en un segundo) para contar como frenón
     private void frenonDetector(Location l, long ahora) {
         if (!l.hasSpeed()) return;
-        float v = l.getSpeed(); long dt = ahora - vCuando;
+        float v = l.getSpeed(); long tg = l.getTime() > 0 ? l.getTime() : ahora, dt = tg - vCuando;   // la hora de la medida, no la de llegada: a veces llegan dos juntas
+        if (dt >= 0 && dt < 500) return;
         // ponytail: con el GPS (una muestra por segundo) solo se ven frenadas de verdad fuertes; si queda corto, usar el acelerómetro
-        if (vAntes * 3.6f >= 15 && dt > 0 && dt <= 3000 && (vAntes - v) * 1000f / dt >= FRENON_UMBRAL && ahora - frenonUltimo > 20000
+        if (vAntes * 3.6f >= 15 && dt > 0 && dt <= 6000 && (vAntes - v) * 1000f / dt >= FRENON_UMBRAL && ahora - frenonUltimo > 20000
                 && getSharedPreferences("cubi", 0).getBoolean("bacheDetector", false)) {
             frenonUltimo = ahora; frenon(String.format(Locale.US, "detectado: %.1f m/s2 de %d a %d km/h", (vAntes - v) * 1000f / dt, (int) (vAntes * 3.6f), (int) (v * 3.6f)));
         }
-        vAntes = v; vCuando = ahora;
+        vAntes = v; vCuando = tg;
     }
     void bacheDetector(boolean si) {
         getSharedPreferences("cubi", 0).edit().putBoolean("bacheDetector", si).apply();
@@ -150,7 +151,7 @@ public class CubiService extends Service {
                 float golpe = Math.abs(m - bacheG);
                 long ya = System.currentTimeMillis();
                 // ponytail: umbral fijo (~0,6 g de sacudón) y 20 s de calma entre saltos; afinar con lo que anote la caja negra
-                if (golpe > BACHE_UMBRAL && ya - bacheUltimo > 20000 && kmh >= 5) { bacheUltimo = ya; bache(String.format(Locale.US, "detectado: %.1f m/s2 a %d km/h", golpe, (int) kmh)); }
+                if (golpe > BACHE_UMBRAL && ya - bacheUltimo > 20000 && kmh >= 5 && ya - mapaCuando < 15000) { bacheUltimo = ya; bache(String.format(Locale.US, "detectado: %.1f m/s2 a %d km/h", golpe, (int) kmh)); }
             }
             @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
         };
@@ -566,7 +567,7 @@ public class CubiService extends Service {
                 if (ge != null) { e = ge; t = gd[0]; dia = gd[1]; }
                 climaOrden = "/clima?t=" + t + "&e=" + e + "&d=" + dia;
                 climaGrados = t; climaEstado = e; climaNoche = dia == 0;
-                if (todo.has("elevation")) climaAltura = (int) Math.round(todo.optDouble("elevation"));   // la del terreno, por si el GPS no da la suya
+                if (!Double.isNaN(todo.optDouble("elevation"))) climaAltura = (int) Math.round(todo.optDouble("elevation"));   // la del terreno, por si el GPS no da la suya
                 enviar("clima|" + climaOrden);
                 climaTexto = "Ahora: " + e + ", " + t + " grados" + (llueve < 0 ? "" : ". Probabilidad de lluvia en las próximas 6 horas: " + llueve + " por ciento");
                 js("climaTexto(" + JSONObject.quote(climaTexto) + ")");
@@ -581,7 +582,7 @@ public class CubiService extends Service {
             } catch (Exception ignored) {}
             if (climaLugar.isEmpty()) try {
                 JSONObject a = new JSONObject(bajarTexto("https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=es&lat=" + ll[0] + "&lon=" + ll[1])).optJSONObject("address");
-                if (a != null) for (String k : new String[]{"city", "town", "village", "municipality", "county"}) if (a.has(k)) { climaLugar = a.optString(k); break; }
+                if (a != null) for (String k : new String[]{"city", "town", "village", "municipality", "county"}) if (!a.isNull(k)) { climaLugar = a.optString(k); break; }
             } catch (Exception ignored) {}
         }).start();
     }
@@ -1062,7 +1063,7 @@ public class CubiService extends Service {
     void rutaDeGoogle(double[] la, double[] lo) {
         float[] ac = new float[la.length];
         for (int i = 1; i < la.length; i++) ac[i] = ac[i - 1] + (float) Math.hypot((lo[i] - lo[i - 1]) * 111320 * Math.cos(Math.toRadians(la[i])), (la[i] - la[i - 1]) * 111320);
-        rutaAcum = ac; rutaDura = CubiGoogle.faltaSeg > 0 ? CubiGoogle.faltaSeg : 0; rutaTrafico = null;
+        rutaAcum = ac; rutaDura = CubiGoogle.faltaSeg > 0 ? CubiGoogle.faltaSeg : ac[ac.length - 1] / 10; rutaTrafico = null;
         rutaLat = la; rutaLon = lo; mapaForzar = true; rutaPedida = System.currentTimeMillis();
         rutaEstado = String.format(Locale.US, "Ruta del Google de Mascota Auto: %.1f km hasta “%s”.", ac[ac.length - 1] / 1000, destNombre);
     }
@@ -2061,6 +2062,7 @@ public class CubiService extends Service {
     // lado: lo que dice el dibujo de la flecha (-1 izquierda, 1 derecha, 0 no se sabe); el texto manda si lo dice
     void indicacion(String t, int lado) {
         anotarMaps(t + (lado < 0 ? " [dibujo: izquierda]" : lado == 1 ? " [dibujo: derecha]" : lado == 2 ? " [dibujo: derecho]" : ""));
+        t = t.replace('\u00a0', ' ').replace('\u202f', ' ');   // los espacios raros de Maps
         String s = t.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
         long ahora = System.currentTimeMillis();
         // Si el Google de Mascota Auto está guiando, los giros salen de él (CubiGoogle.giro): los avisos de Maps / Waze
@@ -2068,9 +2070,10 @@ public class CubiService extends Service {
         if (CubiGoogle.guiando()) { navUltima = s.length() > 70 ? s.substring(0, 70) + "…" : s; navDecision = "ignorado: guía el Google de Mascota Auto"; return; }
         navUltima = s.length() > 70 ? s.substring(0, 70) + "…" : s; navCuando = ahora;
         if ((s.contains("llegaste") || s.contains("has llegado") || s.contains("you have arrived") || s.contains("arrived at"))
-                && ahora - llegadaAvisada > 60000) {
-            llegadaAvisada = ahora;
+) {
             navDecision = "¡llegamos!"; navDir = "llegamos";
+            if (ahora - llegadaAvisada <= 60000) return;         // el mismo aviso repetido: no es un giro
+            llegadaAvisada = ahora;
             if (!destinoTexto().isEmpty()) llegue("el aviso de Maps");   // Maps dijo que llegó: la ruta propia también se acaba
             enviar("asis|/r?n=llegamos");
             return;
@@ -2078,7 +2081,7 @@ public class CubiService extends Service {
         int i = primero(s, "izquierda", "left"), d = primero(s, "derecha", "right");
         boolean porTexto = i >= 0 || d >= 0;
         boolean rectoTexto = s.contains("recto") || s.contains("derecho") || s.contains("continúa") || s.contains("continua")
-                || s.contains("sigue") || s.contains("straight") || s.contains("continue");
+                || s.contains("sigue") || s.contains("dirígete") || s.contains("dirigete") || s.contains("head ") || s.contains("straight") || s.contains("continue");
         // la forma del giro, para el dibujo de la flecha: 1 curva suave, 2 cerrada, 3 en U, 4 glorieta, 5 salida o mantenerse
         boolean glorieta = tiene(s, "rotonda", "glorieta", "redondel", "romboy", "roundabout");
         boolean enU = lado == 3 || tiene(s, "cambio de sentido", "vuelta en u", "giro en u", "media vuelta", "retorno", "u-turn", "u turn");
@@ -2097,11 +2100,11 @@ public class CubiService extends Service {
         String destino = "";
         Matcher rs = RESUMEN.matcher(s);
         if (rs.find()) {
-            double v = Double.parseDouble(rs.group(3).replace(',', '.'));
-            int minutos = (rs.group(1) == null ? 0 : Integer.parseInt(rs.group(1)) * 60) + Integer.parseInt(rs.group(2));
-            String hora = rs.group(5) != null ? rs.group(5)   // si Maps no trae la hora, se calcula con los minutos que faltan
+            double v = Double.parseDouble(rs.group(4).replace(',', '.'));
+            int minutos = rs.group(3) != null ? Integer.parseInt(rs.group(3)) : Integer.parseInt(rs.group(1)) * 60 + (rs.group(2) == null ? 0 : Integer.parseInt(rs.group(2)));
+            String hora = rs.group(6) != null ? rs.group(6)   // si Maps no trae la hora, se calcula con los minutos que faltan
                     : new java.text.SimpleDateFormat(android.text.format.DateFormat.is24HourFormat(this) ? "H:mm" : "h:mm", Locale.US).format(new java.util.Date(ahora + minutos * 60000L));
-            navDestM = (int) Math.round(rs.group(4).equals("km") ? v * 1000 : rs.group(4).equals("mi") ? v * 1609 : v); navLlega = hora;
+            navDestM = (int) Math.round(rs.group(5).equals("km") ? v * 1000 : rs.group(5).equals("mi") ? v * 1609 : v); navLlega = hora;
             destino = "&d=" + navDestM + "&h=" + hora;
             s = RESUMEN.matcher(s).replaceFirst(" ").trim();
             t = RESUMEN.matcher(t).replaceFirst(" ").trim();
@@ -2140,8 +2143,8 @@ public class CubiService extends Service {
     }
 
     // el resumen del viaje en el aviso de Maps: "25 min · 12 km · 5:42 p. m." (cuánto falta, a cuánto está el destino y la hora de llegada)
-    static final Pattern RESUMEN = Pattern.compile("(?:(\\d+)\\s*h\\s*)?(\\d+)\\s*min\\b[^0-9]{0,8}(\\d+(?:[.,]\\d+)?)\\s*(km|m|mi)\\b(?:[^0-9]{0,24}(\\d{1,2}:\\d{2})(?:\\s*[ap]\\.?\\s?m\\.?)?)?", Pattern.CASE_INSENSITIVE);
-    static final Pattern SALIDA = Pattern.compile("(\\d+)\\s*\\.?\\s*[ªaº°]?\\s*salida|(primera|segunda|tercera|cuarta|quinta)\\s+salida|(\\d)(?:st|nd|rd|th)\\s+exit");
+    static final Pattern RESUMEN = Pattern.compile("(?<!\\d)(?:(\\d{1,2})\\s*h(?:\\s*(\\d{1,2})\\s*min)?|(\\d{1,4})\\s*min)\\b[^0-9]{0,8}(\\d+(?:[.,]\\d+)?)\\s*(km|m|mi)\\b(?:[^0-9]{0,24}(\\d{1,2}:\\d{2})(?:\\s*[ap]\\.?\\s?m\\.?)?)?", Pattern.CASE_INSENSITIVE);
+    static final Pattern SALIDA = Pattern.compile("(\\d+)\\s*\\.?\\s*(?:[ªaº°]|[rdtmv]a)?\\s*salida|(primera|segunda|tercera|cuarta|quinta)\\s+salida|(\\d)(?:st|nd|rd|th)\\s+exit");
     private static boolean tiene(String s, String... p) { for (String x : p) if (s.contains(x)) return true; return false; }
 
     private static int primero(String s, String a, String b) {
@@ -2265,8 +2268,8 @@ public class CubiService extends Service {
                 cancionTitulo = titulo; cancionArtista = artista == null ? "" : artista; letraAhora = ""; letraSigue = "";
                 try {   // el nombre de la canción, para la pantalla de música del gato (sin lo que va entre paréntesis)
                     String tc = titulo.replaceAll("\\s*[\\(\\[].*$", "").replaceAll("\\s+-\\s+.*$", ""), ar = cancionArtista.split(",")[0];
-                    enviar("cancion|/musica?tit=" + URLEncoder.encode(tc.length() > 26 ? tc.substring(0, 26) : tc, "UTF-8").replace("+", "%20")
-                            + "&art=" + URLEncoder.encode(ar.length() > 22 ? ar.substring(0, 22) : ar, "UTF-8").replace("+", "%20"));
+                    enviar("cancion|/musica?tit=" + CubiMapi.codMax(tc.length() > 26 ? tc.substring(0, 26) : tc, 110).replace("+", "%20")
+                            + "&art=" + CubiMapi.codMax(ar.length() > 22 ? ar.substring(0, 22) : ar, 90).replace("+", "%20"));
                 } catch (Exception ignored) { }
                 letraT = null;
                 ritmoCancion = ""; introPiano = false; ritmoMandado = "";
@@ -2294,7 +2297,7 @@ public class CubiService extends Service {
                     letraAhora = tx != null && i < tx.length ? tx[i] : "";
                     letraSigue = tx != null && i + 1 < tx.length ? tx[i + 1] : "";
                     if (tx != null && i < tx.length) try {   // el renglón que empieza, para la pantalla de la gata (el Cubi viejo lo ignora)
-                        enviar("letra|/musica?let=" + URLEncoder.encode(tx[i].length() > 64 ? tx[i].substring(0, 64) : tx[i], "UTF-8").replace("+", "%20"));
+                        enviar("letra|/musica?let=" + CubiMapi.codMax(tx[i].length() > 64 ? tx[i].substring(0, 64) : tx[i], 190).replace("+", "%20"));
                     } catch (Exception ignored) { }
                     lineaEnviada = i; vozEnviada = 1; vozMandada = ahora;
                 } else if (s != vozEnviada || ahora - vozMandada > 4000) { enviar("asis|/musica?voz=" + s); vozEnviada = s; vozMandada = ahora; }

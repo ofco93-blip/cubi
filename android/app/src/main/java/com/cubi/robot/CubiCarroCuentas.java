@@ -70,6 +70,10 @@ final class CubiCarroCuentas {
     // lo que el usuario lee en el tablero; "contado" = km que sumó la app desde la vez anterior. Si ya había uno, guarda cuánto se desvió la cuenta.
     static void ponerOdo(Context c, double tablero, double contado) {
         if (hayOdo(c)) {
+            // los recordatorios que nunca se marcaron cuentan desde el primer kilometraje: corregirlo no los pone en cero
+            List<Recordatorio> l = recordatorios(c);
+            for (Recordatorio x : l) { if (x.ultKm < 0) x.ultKm = odoBase(c); if (x.ultT < 0) x.ultT = odoBaseT(c); }
+            guardarRec(c, l);
             double real = tablero - odoBase(c);
             if (real >= 5) { JSONArray a = arr(c, "odoDif"); try { a.put(new JSONObject().put("t", System.currentTimeMillis()).put("contado", contado).put("real", real)); } catch (Exception ignored) { } poner(c, "odoDif", a); }
         }
@@ -116,6 +120,6 @@ final class CubiCarroCuentas {
     // "Hecho": queda anotado con el odómetro estimado de hoy y la fecha
     static void hecho(Context c, int i, double odoHoy) {
         List<Recordatorio> l = recordatorios(c); if (i < 0 || i >= l.size()) return;
-        l.get(i).ultKm = odoHoy; l.get(i).ultT = System.currentTimeMillis(); guardarRec(c, l);
+        l.get(i).ultKm = Double.isNaN(odoHoy) ? -1 : odoHoy; l.get(i).ultT = System.currentTimeMillis(); guardarRec(c, l);
     }
 }

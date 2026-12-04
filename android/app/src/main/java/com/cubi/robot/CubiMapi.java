@@ -51,7 +51,7 @@ final class CubiMapi {
     private final ArrayDeque<Paq> cola = new ArrayDeque<>();
     private final ArrayDeque<Paq> colaImg = new ArrayDeque<>();   // los pedazos de la carátula: van cuando la otra fila está vacía (no atrasan el giro ni la canción)
     private volatile String estado = "Buscando a Mapi…";
-    private static volatile List<String> ultMapa; private static volatile int ultVias; private static volatile String ultCierre;
+    private static volatile List<String> ultMapa; private static volatile int ultVias;
     private String yaGiro = "", yaLlega = "", yaPila = "", yaClima = "", yaLimite = "", yaAjuste = "", yaAlt = ""; private long yaHora, yaSinGps, yaCalle, yaLim;
     private volatile int limiteAhora = -1; private double limLa = Double.NaN, limLo;
     // la actualización
@@ -234,14 +234,14 @@ final class CubiMapi {
 
     // las calles nuevas (las arma CubiService para el mini mapa): se guardan para mandarlas también al reconectar
     static void mapa(List<String> mensajes, int deVias, String cierre) {
-        ultMapa = mensajes; ultVias = deVias; ultCierre = cierre;
+        ultMapa = mensajes; ultVias = deVias;
         CubiMapi m = yo; if (m != null) m.ui.post(m::mandarMapa);
     }
     private void mandarMapa() {
         List<String> l = ultMapa;
         if (!listo || actualizando || l == null) return;
         for (int i = 0; i < l.size(); i++) mandar("/mapa?" + (i < ultVias ? "w=" : "g=") + l.get(i) + (i == 0 ? "&n=1" : ""));
-        mandar("/mapa?w=" + ultCierre + "&f=1");
+        mandar("/mapa?w=&f=1");                                       // solo cierra: repetir un tramo volvía a pintar la ruta ya andada
     }
 
     // "calle 5 norte" → "Calle 5 Norte"
@@ -249,6 +249,12 @@ final class CubiMapi {
         StringBuilder b = new StringBuilder(); boolean ini = true;
         for (char ch : s.toCharArray()) { b.append(ini ? Character.toUpperCase(ch) : ch); ini = ch == ' '; }
         return b.toString();
+    }
+    // codificado y recortado: las tildes ocupan 6 letras y los mensajes largos llegaban mochos (caben unos 240)
+    static String codMax(String s, int max) {
+        String e = cod(s);
+        while (e.length() > max) { s = s.substring(0, s.length() - 1); e = cod(s); }
+        return e;
     }
     private static String cod(String s) { try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return ""; } }
 
@@ -269,12 +275,12 @@ final class CubiMapi {
     private static String corta(String s, int n) { return s == null ? "" : s.length() > n ? s.substring(0, n).trim() : s; }
     private void musica(long ahora) {
         boolean su = sv.musicaPlay;
-        String m = "/musica?t=" + cod(corta(sv.cancionTitulo.replaceAll("\\s*[\\(\\[].*$", ""), 30)) + "&a=" + cod(corta(sv.cancionArtista.split(",")[0], 24))
-                + "&s=" + (su ? 1 : 0) + "&d=" + sv.musicaDura / 1000;
+        String m = "&s=" + (su ? 1 : 0) + "&d=" + sv.musicaDura / 1000 + "&t=" + codMax(corta(sv.cancionTitulo.replaceAll("\\s*[\\(\\[].*$", ""), 30), 110)
+                + "&a=" + codMax(corta(sv.cancionArtista.split(",")[0], 24), 80);
         if (!m.equals(yaMusica) || ahora - yaMusicaT > 5000) {
             yaMusica = m; yaMusicaT = ahora;
             long pos = sv.musicaPos + (su ? android.os.SystemClock.elapsedRealtime() - sv.musicaPosEn : 0);
-            mandar(m + "&p=" + Math.max(0, pos / 1000));
+            mandar("/musica?p=" + Math.max(0, pos / 1000) + m);
         }
         android.graphics.Bitmap b = sv.cancionCaratula;
         if (b == null || b == yaPortada || imgC == null || b.isRecycled()) return;
@@ -349,6 +355,7 @@ final class CubiMapi {
                     java.util.Calendar c = java.util.Calendar.getInstance();
                     int ahoraM = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE), llM = Integer.parseInt(hl.group(1)) * 60 + Integer.parseInt(hl.group(2));
                     faltan = ((llM - ahoraM) % 720 + 720) % 720;
+                    if (faltan > 690) faltan = 1;                          // el aviso de Maps va atrasado: no son 11 h 59
                 }
             }
             // ponytail: la ruta propia de Cubi ya no se usa aquí: puede ser otro destino (el guardado) y daba 15 min donde Maps decía 5

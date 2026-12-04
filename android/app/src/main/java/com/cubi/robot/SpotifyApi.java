@@ -79,7 +79,7 @@ class SpotifyApi {
         SharedPreferences.Editor e = p.edit().putString("token", j.getString("access_token"))
                 .putLong("vence", System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000 - 60000);
         String rf = j.optString("refresh_token");
-        if (!rf.isEmpty()) e.putString("refresh", rf);
+        if (!rf.isEmpty() && !j.isNull("refresh_token")) e.putString("refresh", rf);
         e.apply();
     }
 
@@ -147,6 +147,7 @@ class SpotifyApi {
                 JSONObject activo = null, cel = null;
                 for (int i = 0; i < ds.length(); i++) {
                     JSONObject d = ds.getJSONObject(i);
+                    if (d.isNull("id")) continue;             // sin identificador no se le puede mandar nada
                     if (d.optString("type").equals("Smartphone")) { if (d.optBoolean("is_active")) return d.getString("id"); if (cel == null) cel = d; }
                     if (d.optBoolean("is_active") && activo == null) activo = d;
                 }

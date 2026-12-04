@@ -104,6 +104,7 @@ final class CubiHistorialDisco {
             List<CubiHistorial.Tramo> viajes = CubiHistorial.viajesDe(pts, ahora, enCurso);
             synchronized (CubiHistorialDisco.class) {
                 CubiHistorial hh = historial(app);
+                hh.tic(ahora);                            // un tramo abierto de hace horas tapaba (y perdía) los viajes del rastreador
                 hh.agregarSino(viajes);
                 hh.repartirBateria();
                 SinoTrack.prefs(app).edit().putLong("sinoRevisadoHasta", enCurso[0] > 0 ? enCurso[0] : ahora).apply();
@@ -175,7 +176,7 @@ final class CubiHistorialDisco {
     }
     private static CubiHistorial.Tramo tramo(JSONObject o) {
         CubiHistorial.Tramo x = new CubiHistorial.Tramo();
-        x.t0 = o.optLong("t0"); x.t1 = o.optLong("t1"); x.km = o.optDouble("km"); x.de = o.optString("de"); x.a = o.optString("a"); x.aprox = o.optBoolean("aprox"); x.sinCelular = o.optBoolean("sc");
+        x.t0 = o.optLong("t0"); x.t1 = o.optLong("t1"); x.km = o.optDouble("km", 0); x.de = o.optString("de"); x.a = o.optString("a"); x.aprox = o.optBoolean("aprox"); x.sinCelular = o.optBoolean("sc");
         x.bat0 = d(o, "b0"); x.bat1 = d(o, "b1"); x.la0 = d(o, "la0"); x.lo0 = d(o, "lo0"); x.la1 = d(o, "la1"); x.lo1 = d(o, "lo1");
         return x;
     }
@@ -187,7 +188,7 @@ final class CubiHistorialDisco {
     }
     private static CubiHistorial.Carga carga(JSONObject o) {
         CubiHistorial.Carga x = new CubiHistorial.Carga();
-        x.t0 = o.optLong("t0"); x.t1 = o.optLong("t1"); x.bat0 = o.optDouble("b0"); x.bat1 = o.optDouble("b1"); x.lugar = o.optString("lugar"); x.aprox = o.optBoolean("aprox"); x.tipo = o.optInt("tipo");
+        x.t0 = o.optLong("t0"); x.t1 = o.optLong("t1"); x.bat0 = o.optDouble("b0", 0); x.bat1 = o.optDouble("b1", 0); x.lugar = o.optString("lugar"); x.aprox = o.optBoolean("aprox"); x.tipo = o.optInt("tipo");
         x.kw = d(o, "kw"); x.la = d(o, "la"); x.lo = d(o, "lo");
         return x;
     }
@@ -223,7 +224,7 @@ final class CubiHistorialDisco {
             if (o.optJSONObject("abierto") != null) r.abierto = tramo(o.getJSONObject("abierto"));
             if (o.optJSONObject("carga") != null) r.carga = carga(o.getJSONObject("carga"));
             JSONObject u = o.optJSONObject("ult");
-            if (u != null) { r.ultBat = d(u, "bat"); r.laUlt = d(u, "la"); r.loUlt = d(u, "lo"); r.ultT = u.optLong("t"); r.ultMov = u.optLong("mov"); r.ultSube = u.optLong("sube"); r.cargaBatPrimera = u.optDouble("cb"); r.cargaTPrimera = u.optLong("ct"); }
+            if (u != null) { r.ultBat = d(u, "bat"); r.laUlt = d(u, "la"); r.loUlt = d(u, "lo"); r.ultT = u.optLong("t"); r.ultMov = u.optLong("mov"); r.ultSube = u.optLong("sube"); r.cargaBatPrimera = u.optDouble("cb", 0); r.cargaTPrimera = u.optLong("ct"); }
         } catch (Throwable e) {
             android.util.Log.w("CubiHistorial", "archivo ilegible, se guarda copia y se empieza de cero", e);
             try { File f = archivo(c); f.renameTo(new File(f.getPath() + ".malo")); } catch (Throwable ignored) { }

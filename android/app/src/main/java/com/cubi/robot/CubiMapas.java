@@ -205,7 +205,7 @@ final class CubiMapas {
                 else if (f == 2 && ly.tipo == 2) fs.add(ly.sub());
                 else if (f == 3 && ly.tipo == 2) keys.add(ly.texto());
                 else if (f == 4 && ly.tipo == 2) { Pb v = ly.sub(); String s = ""; while (v.mas()) { if (v.campo() == 1 && v.tipo == 2) s = v.texto(); else v.saltar(); } vals.add(s); }
-                else if (f == 5 && ly.tipo == 0) ext = (int) ly.varint();
+                else if (f == 5 && ly.tipo == 0) ext = Math.max(1, (int) ly.varint());
                 else ly.saltar();
             }
             if (!nombre.equals("transportation") && !nombre.equals("water") && !nombre.equals("waterway") && !nombre.equals("landcover")) continue;
@@ -264,9 +264,10 @@ final class CubiMapas {
         boolean mas() { return p < fin; }
         long varint() { long v = 0; int s = 0; while (true) { int c = b[p++] & 0xFF; v |= (long) (c & 127) << s; s += 7; if (c < 128) return v; } }
         int campo() { long k = varint(); tipo = (int) (k & 7); return (int) (k >>> 3); }
-        void saltar() { if (tipo == 0) varint(); else if (tipo == 1) p += 8; else if (tipo == 5) p += 4; else if (tipo == 2) { int n = (int) varint(); p += n; } else p = fin; }
-        Pb sub() { int n = (int) varint(); Pb s = new Pb(b, p, p + n); p += n; return s; }
-        String texto() { int n = (int) varint(); String s = new String(b, p, n, java.nio.charset.StandardCharsets.UTF_8); p += n; return s; }
+        void saltar() { if (tipo == 0) varint(); else if (tipo == 1) p += 8; else if (tipo == 5) p += 4; else if (tipo == 2) { int n = largo(); p += n; } else p = fin; }
+        int largo() { long n = varint(); if (n < 0 || n > fin - p) throw new IllegalStateException("cuadro dañado"); return (int) n; }
+        Pb sub() { int n = largo(); Pb s = new Pb(b, p, p + n); p += n; return s; }
+        String texto() { int n = largo(); String s = new String(b, p, n, java.nio.charset.StandardCharsets.UTF_8); p += n; return s; }
         int[] empacados() { Pb s = sub(); int[] o = new int[16]; int n = 0; while (s.mas()) { if (n == o.length) o = Arrays.copyOf(o, n * 2); o[n++] = (int) s.varint(); } return Arrays.copyOf(o, n); }
     }
 }

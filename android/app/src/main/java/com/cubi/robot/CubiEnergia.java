@@ -26,10 +26,10 @@ final class CubiEnergia {
     // Una lectura del carro. rangoKm puede venir NaN.
     void lectura(long ahoraMs, double bat, double rangoKm) {
         // Los km por punto no son fijos (medido en la caja negra: 5,0 al 36 % y 5,1 al 57 %): se aprenden despacio de lo que el
-        // carro va diciendo. Con la cifra fija, al 57 % la autonomía se descartaba y no se notaba que estaba cargando.
-        if (rangoKm > 0 && bat > 5) { double k = rangoKm / (bat + 0.5); kmPunto = kmPunto <= 0 ? k : kmPunto + (k - kmPunto) * 0.02; }
+        // carro va diciendo, solo cuando cambia el % y sin cargar (si no, lecturas iguales parecían gasto o carga). Con la cifra fija, al 57 % la autonomía se descartaba y no se notaba que estaba cargando.
+        if (rangoKm > 0 && bat > 5 && !cargando && bat != bateria) { double k = rangoKm / (bat + 0.5); kmPunto = kmPunto <= 0 ? k : kmPunto + (k - kmPunto) * 0.02; }
         double fino = rangoKm / (kmPunto > 0 ? kmPunto : KM_POR_PUNTO);
-        double soc = !Double.isNaN(fino) && Math.abs(fino - bat) <= 1.2 ? fino : bat;
+        double soc = Double.isNaN(fino) ? bat : Math.min(100, Math.max(bat - 1.2, Math.min(bat + 1.2, fino)));   // pegada al %: saltar de una cifra a la otra cortaba la carga
         double e = soc / 100 * capacidad;
         bateria = bat; rangoCarro = rangoKm;
         if (Double.isNaN(energia)) { energia = e; kmLectura = viajeKm; return; }
@@ -56,7 +56,7 @@ final class CubiEnergia {
     double consumo() { return limitar((promedio() * KM_PESO + viajeKWh * 100) / (KM_PESO + viajeKm)); }
     double autonomiaKm() { return energia / consumo() * 100; }
     // ponytail: lineal; en la realidad la carga se frena después del 80 %, así que arriba de eso tarda más
-    double horasParaLleno() { return cargando && kw > 0.3 ? (capacidad - energia) / kw : Double.NaN; }
+    double horasParaLleno() { return cargando && kw > 0.3 ? Math.max(0, capacidad - energia) / kw : Double.NaN; }
     static double limitar(double c) { return Math.max(8, Math.min(35, c)); }
 
     // un renglón corto para avisos y para el registro
@@ -93,6 +93,9 @@ final class CubiEnergia {
         if (!c.cargando) return "no notó la carga";
         if (!(c.kw > 4.2 && c.kw < 6.4)) return "potencia de carga " + c.kw;
         if (Math.abs(c.consumoViaje() - v) > 0.01) return "la carga cambió el consumo";
+        double antes = c.viajeKWh; c.cargando = false;
+        for (int i = 0; i < 50; i++) { t += 10000; c.lectura(t, Math.floor(e / c.capacidad * 100), Math.round(e / c.capacidad * 100 * KM_POR_PUNTO)); }
+        if (c.cargando || Math.abs(c.viajeKWh - antes) > 0.001) return "lecturas iguales parqueado cambian la cuenta";
         return "ok";
     }
 }

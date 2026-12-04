@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
         Uri u = i == null ? null : i.getData();
         if (u == null || !"cubi".equals(u.getScheme()) || !"spotify".equals(u.getHost())) return;
         String code = u.getQueryParameter("code");
-        if (code == null) { js("toast('Spotify no se conectó: " + (u.getQueryParameter("error") == null ? "" : u.getQueryParameter("error").replace("'", "")) + "')"); return; }
+        if (code == null) { js("toast(" + JSONObject.quote("Spotify no se conectó: " + (u.getQueryParameter("error") == null ? "" : u.getQueryParameter("error"))) + ")"); return; }
         new Thread(() -> {
             boolean ok = new SpotifyApi(this).recibirCodigo(code);
             js(ok ? "toast('Spotify conectado: ya puedo poner canciones');spotifyEstado()" : "toast('No pude conectar Spotify')");

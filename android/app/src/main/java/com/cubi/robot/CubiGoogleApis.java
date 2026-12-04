@@ -31,7 +31,7 @@ final class CubiGoogleApis {
     static boolean hay(Context c) { return !CubiGoogle.llave(c).isEmpty(); }
 
     // la huella (SHA-1) de la firma de la app: Google la pide si la llave está restringida a esta app
-    private static String huella(Context c) {
+    static String huella(Context c) {
         if (huellaApp != null) return huellaApp;
         try {
             android.content.pm.Signature[] ss = Build.VERSION.SDK_INT >= 28
@@ -104,13 +104,14 @@ final class CubiGoogleApis {
     static String punto(Context c, String placeId, String sesion) {
         JSONObject r = pedir(c, "https://places.googleapis.com/v1/places/" + placeId + "?languageCode=es&sessionToken=" + sesion, null, "location");
         JSONObject l = r == null ? null : r.optJSONObject("location");
-        return l == null ? null : String.format(Locale.US, "%.6f,%.6f", l.optDouble("latitude"), l.optDouble("longitude"));
+        return l == null || Double.isNaN(l.optDouble("latitude")) || Double.isNaN(l.optDouble("longitude")) ? null : String.format(Locale.US, "%.6f,%.6f", l.optDouble("latitude"), l.optDouble("longitude"));
     }
 
     // ---------- clima: {grados, de día (1/0)} y el estado con las palabras de Cubi ----------
     static String clima(Context c, double lat, double lon, int[] salida) {
         JSONObject r = pedir(c, String.format(Locale.US, "https://weather.googleapis.com/v1/currentConditions:lookup?location.latitude=%.4f&location.longitude=%.4f&languageCode=es", lat, lon), null, null);
         if (r == null || r.optJSONObject("temperature") == null || r.optJSONObject("weatherCondition") == null) return null;
+        if (Double.isNaN(r.optJSONObject("temperature").optDouble("degrees"))) return null;
         String t = r.optJSONObject("weatherCondition").optString("type");
         salida[0] = (int) Math.round(r.optJSONObject("temperature").optDouble("degrees")); salida[1] = r.optBoolean("isDaytime", true) ? 1 : 0;
         return t.contains("THUNDER") ? "tormenta" : t.contains("SNOW") || t.contains("HAIL") ? "nieve" : t.contains("RAIN") || t.contains("SHOWER") || t.contains("DRIZZLE") ? "lluvia"
@@ -139,7 +140,7 @@ final class CubiGoogleApis {
         JSONObject r = pedir(c, String.format(Locale.US, "https://roads.googleapis.com/v1/speedLimits?path=%.6f,%.6f%%7C%.6f,%.6f&units=KPH", la0, lo0, la1, lo1), null, null);
         if (r == null) { if (ultimoError.contains("→ 403")) sinLimites = true; return -1; }
         JSONArray s = r.optJSONArray("speedLimits");
-        return s == null || s.length() == 0 ? -1 : (int) Math.round(s.optJSONObject(s.length() - 1).optDouble("speedLimit", -1));
+        return s == null || s.length() == 0 || s.optJSONObject(s.length() - 1) == null ? -1 : (int) Math.round(s.optJSONObject(s.length() - 1).optDouble("speedLimit", -1));
     }
 
     // ---------- la ruta con tráfico: los puntos de la línea y por tramos cómo va (0 normal, 1 lento, 2 trancado) ----------

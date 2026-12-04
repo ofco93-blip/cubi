@@ -72,8 +72,8 @@ final class CubiHistorial {
         tic(t);
         boolean quieto = t - ultMov > QUIETO_MS;
         double d = bat - ultBat;
-        boolean sube = !Double.isNaN(ultBat) && d > 0 && quieto;
-        if (sube && sesionNueva) {                        // volvió a conectar y hay más batería: se cargó sin que se viera
+        boolean sube = !Double.isNaN(ultBat) && d > 0 && quieto, cerro = false;
+        if (sube && sesionNueva && carga == null) {                        // volvió a conectar y hay más batería: se cargó sin que se viera
             if (d >= CARGA_APROX_MIN) {
                 cerrarTramo();
                 Carga c = new Carga(); c.t0 = ultT; c.t1 = t; c.bat0 = ultBat; c.bat1 = bat; c.aprox = true; c.la = laUlt; c.lo = loUlt;
@@ -86,8 +86,8 @@ final class CubiHistorial {
             }
             carga.bat1 = bat; carga.t1 = t; ultSube = t;
             if (t - cargaTPrimera >= 60000 && bat > cargaBatPrimera) carga.kw = kwh(bat - cargaBatPrimera) / ((t - cargaTPrimera) / 3600000.0);
-        } else if (carga != null && d < 0) cerrarCarga();
-        if (abierto != null && carga == null && !sube) abierto.bat1 = bat;
+        } else if (carga != null && d < 0) { cerrarCarga(); cerro = true; }
+        if (abierto != null && carga == null && !sube && !cerro) abierto.bat1 = bat;
         if (abierto != null && Double.isNaN(abierto.bat0)) { abierto.bat0 = bat; abierto.aprox = true; }
         ultBat = bat; ultT = t; sesionNueva = false;
     }
@@ -127,12 +127,15 @@ final class CubiHistorial {
     static List<Tramo> viajesDe(List<double[]> pts, long hasta, long[] enCurso) {
         List<Tramo> r = new ArrayList<>(); enCurso[0] = 0;
         Tramo cur = null; double[] prev = null, ult = null;
-        for (double[] p : pts) {
-            long t = (long) p[2];
+        for (double[] punto : pts) {
+            double[] p = punto; long t = (long) p[2];
             if (cur != null && t - (long) ult[2] > PARADO_MS) { if (cur.km >= TRAMO_MIN_KM) r.add(cur); cur = null; }
             if (prev != null) {
                 double d = CubiRadares.metros(prev[0], prev[1], p[0], p[1]);
-                if (d >= SINO_PASO_M) {
+                if (d >= 5000 && t - (long) prev[2] <= PARADO_MS) continue;   // un brinco así es señal mala: ese punto no existe
+                // en trancón cada paso es de pocos metros: se mide desde el último punto que sí contó, no desde el anterior
+                if (d < SINO_PASO_M) p = new double[]{prev[0], prev[1], p[2]};
+                else {
                     if (cur == null) {
                         boolean salto = t - (long) prev[2] > PARADO_MS;   // el rastreador calló: no se sabe cuándo salió, se parte de este punto
                         double[] q = salto ? p : prev;
@@ -171,6 +174,7 @@ final class CubiHistorial {
         List<double[]> ob = new ArrayList<>();
         for (Tramo x : tramos) if (!x.sinCelular) { if (!Double.isNaN(x.bat0)) ob.add(new double[]{x.t0, x.bat0}); if (!Double.isNaN(x.bat1)) ob.add(new double[]{x.t1, x.bat1}); }
         for (Carga c : cargas) { ob.add(new double[]{c.t0, c.bat0}); ob.add(new double[]{c.t1, c.bat1}); }
+        if (abierto != null && !Double.isNaN(abierto.bat0)) ob.add(new double[]{abierto.t0, abierto.bat0});
         if (!Double.isNaN(ultBat) && ultT > 0) ob.add(new double[]{ultT, ultBat});
         ob.sort((a, b) -> Double.compare(a[0], b[0]));
         java.util.LinkedHashMap<String, List<Tramo>> grupos = new java.util.LinkedHashMap<>();
@@ -254,6 +258,10 @@ final class CubiHistorial {
         if (vs.size() != 2 || ec[0] != 0) return "viajes del rastreador: " + vs.size();
         if (Math.abs(vs.get(0).km - 1.11) > 0.05 || Math.abs(vs.get(1).km - 3.34) > 0.1) return "km del rastreador " + vs.get(0).km + " y " + vs.get(1).km;
         if (viajesDe(pts, u + 71 * 60000, ec).size() != 1 || ec[0] == 0) return "el viaje en curso no se dejó fuera";
+        List<double[]> lento = new ArrayList<>();                                                                         // trancón: 25 m cada 10 s, con un punto loco en (0, 0)
+        for (int i = 0; i <= 200; i++) lento.add(i == 100 ? new double[]{0, 0, u + i * 10000} : new double[]{4 + i * 25 / 111320.0, -74, u + i * 10000});
+        List<Tramo> tl = viajesDe(lento, u + 5 * 3600000L, ec);
+        if (tl.size() != 1 || Math.abs(tl.get(0).km - 5) > 0.1 || tl.get(0).la1 < 4) return "trancón del rastreador: " + tl.size();
         List<Tramo> cruzado = new ArrayList<>(); Tramo q = new Tramo(); q.t0 = B + 300000; q.t1 = B + 400000; q.km = 1; cruzado.add(q);
         if (g.agregarSino(cruzado) != 0) return "no ganó el tramo del celular";
         if (g.agregarSino(vs) != 2) return "no entraron los viajes del rastreador";

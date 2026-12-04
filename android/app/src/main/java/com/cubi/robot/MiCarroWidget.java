@@ -148,6 +148,7 @@ public class MiCarroWidget extends AppWidgetProvider {
                     + "&markers=color:0xff9f43%7C" + ll + "&key=" + k).openConnection();
             h.setConnectTimeout(8000); h.setReadTimeout(10000);
             h.setRequestProperty("X-Android-Package", c.getPackageName());
+            String hu = CubiGoogleApis.huella(c); if (!hu.isEmpty()) h.setRequestProperty("X-Android-Cert", hu);
             if (h.getResponseCode() != 200) { f.delete(); return; }
             ByteArrayOutputStream b = new ByteArrayOutputStream();
             try (InputStream in = h.getInputStream()) { byte[] buf = new byte[8192]; for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n); }

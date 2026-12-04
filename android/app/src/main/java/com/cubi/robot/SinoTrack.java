@@ -186,7 +186,7 @@ final class SinoTrack {
         if (r == null || r.isEmpty()) { if (r != null) ultimoError = "el rastreador no tiene posición"; return null; }
         JSONObject f = r.get(0);
         Posicion p = new Posicion();
-        p.equipo = f.optString("strTEID", "");
+        p.equipo = f.isNull("strTEID") ? "" : f.optString("strTEID", "");
         double t = num(f, "nTime"); p.tiempo = Double.isNaN(t) ? 0 : (long) (t > 1e12 ? t / 1000 : t);
         p.lat = grados(num(f, "dbLat"), 90); p.lon = grados(num(f, "dbLon"), 180);
         double d = num(f, "nDirection"), v = num(f, "nSpeed"), pk = num(f, "nParkTime");
@@ -198,7 +198,7 @@ final class SinoTrack {
                 + " otro=" + f.optString("strOther").replaceAll("-?\\d+\\.\\d{4,}", "#");
         CubiCarroDatos.cada(c, "SINO_ESTADO", 0, () -> est);
         p.detalle = est;
-        if (Double.isNaN(p.lat) || Double.isNaN(p.lon)) { ultimoError = "la posición llegó sin coordenadas"; return null; }
+        if (Double.isNaN(p.lat) || Double.isNaN(p.lon) || p.lat == 0 && p.lon == 0) { ultimoError = "la posición llegó sin coordenadas"; return null; }
         return p;
     }
 
@@ -240,7 +240,7 @@ final class SinoTrack {
             double la = grados(num(f, kLa), 90), lo = grados(num(f, kLo), 180), t = kT == null ? Double.NaN : num(f, kT);
             if (!Double.isNaN(la) && !Double.isNaN(lo) && (la != 0 || lo != 0)) l.add(new double[]{la, lo, t, num(f, "nSpeed"), voltaje(f.optString("strOther")), num(f, "nMileage")});
         }
-        if (l.size() > 1 && !Double.isNaN(l.get(0)[2])) l.sort((a, b) -> Double.compare(a[2], b[2]));
+        if (l.size() > 1) l.sort((a, b) -> Double.compare(a[2], b[2]));
         return l;
     }
     // km del recorrido (se saltan los brincos de más de 5 km entre dos puntos: señal mala)

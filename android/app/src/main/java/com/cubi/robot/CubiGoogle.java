@@ -191,7 +191,7 @@ final class CubiGoogle {
     }
     private static android.location.Location destinoLoc() { android.location.Location d = new android.location.Location(""); d.setLatitude(irLat); d.setLongitude(irLon); return d; }
     static void parar() {
-        irLat = Double.NaN; sinGiro();
+        irLat = Double.NaN; sinGiro(); faltaSeg = -1; faltaMet = -1; faltaTxt = ""; faltaEn = 0;   // la ruta que sigue no hereda lo que faltaba de esta
         Navigator n = nav;
         if (n != null) try { n.stopGuidance(); n.clearDestinations(); estado = "Google: listo."; } catch (Throwable t) { }
     }

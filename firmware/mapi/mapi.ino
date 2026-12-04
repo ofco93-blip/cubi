@@ -475,7 +475,7 @@ class Srv : public BLEServerCallbacks {
   void onDisconnect(BLEServer *s) override { conectado = false; if (otaTotal) { otaTotal = 0; Update.abort(); } s->startAdvertising(); }   // cortada a mitad: sigue la versión que tenía
 };
 static void bleInit() {
-  colaBle = xQueueCreate(24, sizeof(Orden));
+  colaBle = xQueueCreate(48, sizeof(Orden));
   BLEDevice::init("Mapi"); BLEDevice::setMTU(247);
   BLEServer *s = BLEDevice::createServer(); s->setCallbacks(new Srv());
   BLEService *sv = s->createService(BLE_SRV);
@@ -512,6 +512,7 @@ static void mapa(float cyCarro) {
     const bool anda = tAhora - fijoT < 3 && velX * velX + velY * velY > 9;
     mrumbo += (fmodf(fijoR - mrumbo + 540, 360) - 180) * (anda ? 0.02f : 0);
   } else mrumbo += (fmodf(fijoR + velR * dtp - mrumbo + 540, 360) - 180) * k;
+  mrumbo = fmodf(mrumbo + 720, 360);                       // siempre de 0 a 360: tras un par de vueltas la resta daba al revés
   const Calles &c = *callesHay;
   if (!c.nv) return;
   // Acostado, como los navegadores: una cámara detrás y arriba del carro mirando hacia adelante. Lo de lejos se achica
@@ -1036,7 +1037,7 @@ static void tactilTarea(void *) {
         musPos = biselF * musDur; musT = tAhora; biselF = -1; continue;
       }
       const float dx = txN - tx0, dy = tyN - ty0;
-      if (fabsf(dx) > 60 && fabsf(dx) > fabsf(dy) * 1.4f) pagina = constrain(pagina + (dx < 0 ? 1 : -1), 0, 2);   // el dedo a la izquierda: la de la derecha
+      if (!placa18 && fabsf(dx) > 60 && fabsf(dx) > fabsf(dy) * 1.4f) pagina = constrain(pagina + (dx < 0 ? 1 : -1), 0, 2);   // el dedo a la izquierda: la de la derecha
       else if (fabsf(dx) < 28 && fabsf(dy) < 28 && millis() - inicio < 900) tocar(tx0, ty0);
     }
   }

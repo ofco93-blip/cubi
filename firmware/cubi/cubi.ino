@@ -618,10 +618,10 @@ void animar(uint32_t now) {
       if (aCanta && aVoz > 0.5f && misma) {
         if (!sostDesde) sostDesde = now;
         anchoS += (aAncho - anchoS) * 0.05f; abreS += (aAbre - abreS) * 0.05f;   // la vocal puede ir cambiando despacito
-        emocion = constrain((now - sostDesde - 600) / 1800.f, 0.f, 1.f);
+        emocion = constrain(((int32_t)(now - sostDesde) - 600) / 1800.f, 0.f, 1.f);
       } else { sostDesde = 0; anchoS = aAncho; abreS = aAbre; }
     } else if (hayLetra && celVoz && nSil) {
-      float u = (now - silT0) * (nSil + 1.5f) / silDur;
+      float u = max(0, (int)(now - silT0)) * (nSil + 1.5f) / silDur;
       if (u < nSil + 1.5f) {
         int k = min((int)u, nSil - 1);
         bool ultima = k == nSil - 1;
@@ -651,7 +651,7 @@ void animar(uint32_t now) {
   if (asis == HABLA && aBocaCruda > 0.08f) oyeGemini = now + 1500;
   if (asis == HABLA && now < oyeGemini) { voz = true; bIn = aBocaCruda; }
   else if (asis == HABLA) {  // si el micrófono no alcanza a oír a Gemini (audífonos), habla igual (sílabas inventadas)
-    float t = (now - asisT0) / 1000.f;
+    float t = max(0, (int)(now - asisT0)) / 1000.f;
     voz = true; bIn = constrain((0.5f * sinf(t * 9.3f) + 0.3f * sinf(t * 3.7f) + 0.3f) * ganBoca / GANANCIA_BOCA, 0.f, 1.f); aIn = 0.5f + 0.4f * sinf(t * 1.7f);
   }
   static uint32_t cantaHasta = 0;  // la cara de cantar aguanta 1,5 s entre frases: no salta canta/baila a cada respiro
@@ -1004,8 +1004,9 @@ void imuInit() {
   i2cW(imuAddr, 0x02, 0x40); i2cW(imuAddr, 0x03, 0x15); i2cW(imuAddr, 0x04, 0x55); i2cW(imuAddr, 0x08, 0x03);
   delay(50);
   V s{ 0, 0, 0 };
-  for (int i = 0; i < 50; i++) { imuLeer(acc, gyr); s.x += acc.x; s.y += acc.y; s.z += acc.z; delay(5); }
-  gLP = { s.x / 50, s.y / 50, s.z / 50 };
+  int n = 0;
+  for (int i = 0; i < 50; i++) { if (imuLeer(acc, gyr)) { s.x += acc.x; s.y += acc.y; s.z += acc.z; n++; } delay(5); }
+  if (n) gLP = { s.x / n, s.y / n, s.z / n };
 }
 
 void despertar(uint32_t now) {
@@ -1046,7 +1047,8 @@ void imuPaso(uint32_t now) {
   float gmag = sqrtf(dot(gyr, gyr));
   // ponytail: gravedad por filtro lento (~8 s); en aceleraciones muy largas se "come" la señal. Fusión completa si hace falta.
   if (gmag < 20) { gLP.x += (acc.x - gLP.x) * 0.0012f; gLP.y += (acc.y - gLP.y) * 0.0012f; gLP.z += (acc.z - gLP.z) * 0.0012f; }
-  float gn = sqrtf(dot(gLP, gLP)); V g{ gLP.x / gn, gLP.y / gn, gLP.z / gn };
+  float gn = sqrtf(dot(gLP, gLP)); if (!(gn > 1e-3f)) return;   // sin gravedad medida no hay cuentas
+  V g{ gLP.x / gn, gLP.y / gn, gLP.z / gn };
   V d{ acc.x - gLP.x, acc.y - gLP.y, acc.z - gLP.z };
   float v = dot(d, g);
   V hz{ d.x - v * g.x, d.y - v * g.y, d.z - v * g.z };
