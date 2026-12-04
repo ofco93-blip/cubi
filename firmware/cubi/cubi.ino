@@ -22,6 +22,9 @@
 #include "despertar_modelo.h"
 #include "config.h"
 #include "caras.h"
+#if IPHONE
+#include "iphone.h"
+#endif
 
 #include "version.h"  // VERSION_FW: el número de compilación de GitHub (0 = compilado a mano)
 #define VERSION "2.0." VERSION_FW_TXT
@@ -834,7 +837,7 @@ uint8_t elegirRitmo(uint32_t now) {
   // con el celular en play: el instrumento que dijo Haiku; si no se sabe, no improvisa: micrófono y ojos cerrados
   // con el celular manda la canción (su género, y el piano de la intro): la captura mostró que el oído cambia de
   // instrumento según el parlante (sin bajos todo le suena a rock), así que solo decide cuando no hay celular
-  if (musicaCel && celPlay) {
+  if (musicaCel && celPlay && (!IPHONE || celRitmo >= 0)) {   // el iPhone no dice el género: si no conoce al artista, escoge el oído
     const uint8_t base = celRitmo >= 0 ? celRitmo : R_KPOP;
     if (!hibrido) return base;
     // Punto medio (prueba): el género pone el instrumento de la canción y el oído lo ajusta. Si oye distorsión sostenida
@@ -868,6 +871,12 @@ uint32_t panelHasta = 0;
 const float PANEL_BY = 300;                       // fila de botones (en lo que se ve, 448 x 368)
 float panelBx(int i) { return dib::W / 2 + (i - 1) * 146; }
 
+#if IPHONE
+const char *IPH_B[6] = {"Volumen", "Brillo", "Cara", "Girar", "Siri", "Olvidar"};
+float iphBx(int i) { return dib::W / 2 + (i % 3 - 1) * 120; }
+float iphBy(int i) { return i < 3 ? 232 : 304; }
+uint32_t olvidaHasta = 0;   // "Olvidar" pide un segundo toque
+#endif
 void dibujarPanel(uint32_t now) {
   using dib::Col; using dib::figura; using dib::solido; using dib::dCaja; using dib::texto; using dib::BLANCO;
   static uint32_t tLee = 0; static int bat = -1; static bool carga = false, usb = false;
@@ -885,6 +894,21 @@ void dibujarPanel(uint32_t now) {
   if (bat < 0) snprintf(s, sizeof(s), "?"); else snprintf(s, sizeof(s), "%d%%", bat);
   texto(s, bx + 150, by, 44, BLANCO);
   texto(usb ? (carga ? "Cargando" : "Conectado al USB") : "Con batería", W / 2, by + 62, 24, gris);
+#if IPHONE
+  char ip[40]; if (iph::conectado && iph::pila >= 0) snprintf(ip, sizeof ip, "iPhone conectado, %d%%", (int)iph::pila); else strcpy(ip, iph::conectado ? "iPhone conectado" : bleOn ? "Emparejando..." : "Sin iPhone");
+  texto(ip, W / 2, 162, 24, iph::conectado ? celeste : gris);
+  texto("Gigi iPhone v" VERSION, W / 2, 186, 16, Col{110, 120, 140});
+  for (int i = 0; i < 6; i++) {
+    const float x = iphBx(i), y = iphBy(i); char v[16];
+    if (i == 0) { if (sonidoOn) snprintf(v, sizeof v, "%d%%", volumen); else strcpy(v, "no"); }
+    else if (i == 1) snprintf(v, sizeof v, "%d%%", brillo * 100 / 255);
+    else if (i == 2) strlcpy(v, caras::NOMBRE_PAQ[prefs.getUChar("paq", caras::GATO)], sizeof v);
+    else strcpy(v, i == 3 ? "pantalla" : i == 4 ? "hablar" : now < olvidaHasta ? "¿seguro?" : "iPhone");
+    figura(x - 58, y - 35, x + 58, y + 35, solido(i == 5 && now < olvidaHasta ? Col{120, 40, 44} : Col{40, 46, 64}), [=](float px, float py) { return dCaja(px, py, x, y, 56, 33, 16); });
+    texto(IPH_B[i], x, y - 12, 21, BLANCO); texto(v, x, y + 14, 18, celeste);
+  }
+  return;
+#endif
   texto(bleOn ? "Celular conectado" : "Sin celular", W / 2, 172, 24, bleOn ? celeste : gris);
   texto("Cubi v" VERSION, W / 2, 206, 18, Col{110, 120, 140});
   if (climaE.length()) {
@@ -909,6 +933,28 @@ void dibujarPanel(uint32_t now) {
 // toque con el panel abierto: un botón o, fuera de ellos, cerrar
 void tocarPanel(int x, int y, uint32_t now) {
   panelHasta = now + 8000;
+#if IPHONE
+  for (int i = 0; i < 6; i++) {
+    if (abs(x - (int)iphBx(i)) > 60 || abs(y - (int)iphBy(i)) > 36) continue;
+    if (i == 0) {
+      volumen = !sonidoOn ? 40 : volumen < 70 ? 70 : volumen < 100 ? 100 : 40; sonidoOn = !(sonidoOn && volumen == 40);   // no, 40, 70, 100
+      if (es) es8311_voice_volume_set(es, volumen, NULL);
+      guardar(); sonar(S_WHATSAPP);
+    } else if (i == 1) { brillo = brillo < 100 ? 150 : brillo < 200 ? 255 : 60; brilloPanel(brillo); }
+    else if (i == 2) { const uint8_t q = prefs.getUChar("paq", caras::GATO), c = q < caras::CARICATURA ? caras::CARICATURA : q >= caras::GATO ? caras::MINIMALISTA : q + 1; caras::paquete(c); prefs.putUChar("paq", c); dib::todo(); }
+    else if (i == 3) {
+      xSemaphoreTake(pantallaLibre, portMAX_DELAY);
+      if (placa175) giro175 = (giro175 + 1) & 3;
+      else { rotacion = rotacion == 3 ? 1 : 3; cv->setRotation(rotacion); memset(memorias[0], 0, dib::RW * dib::RH * 2); memset(memorias[1], 0, dib::RW * dib::RH * 2); }
+      dib::todo(); xSemaphoreGive(pantallaLibre); guardar();
+    } else if (i == 4) { panelAbierto = false; llamarAsistente(); }
+    else if (now < olvidaHasta) { olvidaHasta = 0; panelAbierto = false; iph::pedir(iph::P_OLVIDA); iph::letrero("iPhone olvidado", "Bórrala también en Ajustes > Bluetooth", 9000); }
+    else olvidaHasta = now + 4000;
+    return;
+  }
+  panelAbierto = false;
+  return;
+#endif
   for (int i = 0; i < 3; i++) {
     if (abs(x - (int)panelBx(i)) > 68 || abs(y - (int)PANEL_BY) > 46) continue;
     if (i == 0) { sonidoOn = !sonidoOn; guardar(); sonar(S_ESCUCHA); }
@@ -968,6 +1014,9 @@ void pintar(uint32_t now) {
   if (otaTotal || reinicioEn) caras::progreso(t, otaTotal ? float(otaHecho) / otaTotal : 1);
   else if (panelAbierto) dibujarPanel(now);
   else caras::cuadro(t, dt, en);
+#if IPHONE
+  if (!panelAbierto && !otaTotal && !reinicioEn) iph::pintarLetrero(now);
+#endif
   tCara = micros() - m0;
   static bool saludo = true;  // al prender saluda (después del primer cuadro: así arranca con el reloj de las caras al día)
   if (saludo) { saludo = false; reac(caras::SALUDO); }
@@ -1173,6 +1222,14 @@ void touchUpdate(uint32_t now) {
   if (!t && tPrev && arrastre) {
     if (!panelAbierto && y0 < 120 && y - y0 > 90) { panelAbierto = true; panelHasta = now + 8000; }
     else if (panelAbierto && y0 - y > 90) panelAbierto = false;
+#if IPHONE
+    else if (!panelAbierto) {   // en llamada: derecha contesta, izquierda cuelga. Si no, maneja la música
+      const int dx = x - x0, dy = y - y0; const bool lado = abs(dx) > 80 && abs(dx) > abs(dy);
+      if (lado && (modo == RING || modo == ENLLAMADA)) { if (dx < 0 || modo == RING) iph::pedir(dx > 0 ? iph::P_CONTESTA : iph::P_CUELGA); }
+      else if (lado) { if (iph::pedir(dx < 0 ? iph::P_SIGUE : iph::P_ANTES)) iph::letrero(dx < 0 ? "Siguiente" : "Anterior", "", 1500); }
+      else if (dy < -80) { if (iph::pedir(iph::P_PLAY)) iph::letrero(celPlay ? "Pausa" : "Play", "", 1500); }
+    }
+#endif
     tPrev = t;
     return;
   }
@@ -1442,7 +1499,13 @@ class BleOta : public BLECharacteristicCallbacks {
 static int bleN = 0;
 class BleSrv : public BLEServerCallbacks {
   // pueden estar el celular y el panel del PC a la vez: se sigue anunciando y se cuentan las conexiones
+#if IPHONE
+  void onConnect(BLEServer *s) override { bleN++; bleOn = true; }   // un solo iPhone: conectado, deja de anunciarse
+  void onConnect(BLEServer *, ble_gap_conn_desc *d) override { iph::entra(d->conn_handle); }
+  void onDisconnect(BLEServer *, ble_gap_conn_desc *d) override { iph::sale(d->conn_handle); }
+#else
   void onConnect(BLEServer *s) override { bleN++; bleOn = true; s->startAdvertising(); }
+#endif
   void onDisconnect(BLEServer *s) override {
     bleOn = --bleN > 0;
     if (otaTotal) { otaTotal = 0; Update.abort(); }  // se cortó a mitad: sigue con la versión que tenía
@@ -1465,8 +1528,12 @@ void bleInit() {
   ota->setCallbacks(new BleOta());
   sv->start();
   BLEAdvertising *a = BLEDevice::getAdvertising();
+#if IPHONE
+  iph::iniciar(s);
+#else
   a->addServiceUUID(BLE_SRV);
   a->setScanResponse(true);
+#endif
   BLEDevice::startAdvertising();
   Serial.printf("BLE listo: %s  %s\n", NOMBRE_BLE, BLEDevice::getAddress().toString().c_str());
 }
@@ -1482,6 +1549,10 @@ void bleEvento(const char *nombre) {
 // Doble toque o "Hola Cubi": cara de escuchar y le pide al celular que abra el asistente
 void llamarAsistente() {
   despertar(millis());
+#if IPHONE
+  if (!iph::pedir(iph::P_SIRI)) { reac(caras::SALUDO); return; }   // sin iPhone, solo saluda
+  ponerAsistente(ESCUCHA, 8000); sonar(S_ESCUCHA); return;
+#endif
   ponerAsistente(ESCUCHA, 15000);
   sonar(S_ESCUCHA);
   bleEvento("asistente");
@@ -1521,6 +1592,59 @@ void bleAtender() {
   }
 }
 
+#if IPHONE
+// Lo que va contando el iPhone (iphone.h): aquí se vuelve cara, sonido y letrero
+void iphoneAtender(uint32_t now) {
+  static iph::Suceso s; static char tit[96] = "", maniobra[260] = ""; static uint32_t saludo = 0; static bool avisoPila = false;
+  while (xQueueReceive(iph::sucesos, &s, 0)) {
+    if (s.t != iph::HORA && s.t != iph::PILA) despertar(now);
+    switch (s.t) {
+      case iph::CONECTO: {
+        if (saludo && now - saludo < 600000) break;                  // si se cae y vuelve, no saluda otra vez
+        saludo = now; const int h = iph::minutos() / 60;
+        iph::letrero("iPhone conectado", iph::minutos() < 0 ? "Hola" : h >= 5 && h < 12 ? "Buenos días" : h >= 12 && h < 19 ? "Buenas tardes" : "Buenas noches", 5000); reac(caras::SALUDO); break;
+      }
+      case iph::SE_FUE:
+        celPlay = celVideo = false; celRitmo = -1; estilo = NADA; tit[0] = maniobra[0] = 0; caras::mostrarCancion("", "");
+        if (modo != NORMAL) { setModo(NORMAL, 0); iph::lHasta = 0; }
+        break;
+      case iph::HORA: caras::reloj(s.n); break;
+      case iph::PILA:
+        if (s.n > 20) avisoPila = false;
+        else if (s.n <= 15 && !avisoPila) { avisoPila = true; char b[32]; snprintf(b, sizeof b, "iPhone al %d%%", s.n); iph::letrero(b, "Ponlo a cargar", 6000); reac(caras::BATERIA); }
+        break;
+      case iph::SUENA: celPlay = s.n == 1; celVideo = s.n == 2; if (!celPlay) { estilo = NADA; celRitmo = -1; } break;
+      case iph::CANCION:
+        if (!celPlay) break;
+        celRitmo = iph::ritmoDe(s.b);
+        if (!strcmp(tit, s.a)) break;
+        strlcpy(tit, s.a, sizeof tit); caras::mostrarCancion(s.a, s.b);
+        if (s.a[0] && modo == NORMAL && prefs.getUChar("paq", caras::GATO) != caras::GATO) iph::letrero(s.a, s.b, 6000);   // Zelda ya la muestra en su pantalla
+        break;
+      case iph::LLAMA: evento("llamada"); iph::letrero(s.a[0] ? s.a : "Llamada", "Derecha contesta, izquierda cuelga", 60000); break;
+      case iph::LLAMA_FIN: iph::lHasta = 0; if (s.n) evento("colgar"); else if (modo == RING) { setModo(NORMAL, 0); caras::reaccion(caras::RISA); } break;
+      case iph::EN_LLAMADA: iph::lHasta = 0; evento("encurso"); break;
+      case iph::MENSAJE: {
+        if (modo == RING || modo == ENLLAMADA) break;
+        const String app = iph::llano(s.app);
+        if (app.indexOf("whatsapp") >= 0) evento("whatsapp");
+        else if (s.n == 2 || s.n == 5 || iph::tiene(app, {"mobilesms", "telegram", "messenger", "instagram", "mobilecal", "reminders"})) reac(caras::CURIOSA);   // 2 llamada perdida, 5 agenda
+        else break;                                                  // correo, noticias, juegos: ni se entera
+        iph::letrero(s.a, s.b, 7000); break;
+      }
+      case iph::MAPA: {
+        char m[260]; snprintf(m, sizeof m, "%s %s", s.a, s.b);
+        if (!strcmp(m, maniobra) || modo == RING) break;             // el mismo aviso repetido
+        strlcpy(maniobra, m, sizeof maniobra);
+        const int g = iph::giroDe(iph::llano(m)); if (!g) break;
+        caras::mostrarGiro(0); caras::mostrarCalle(""); caras::mostrarDestino(-1, "");
+        reac(g == 1 ? caras::MAPS_IZQ : g == 2 ? caras::MAPS_DER : g == 3 ? caras::MAPS_RECTO : caras::LLEGAMOS); iph::letrero(s.a, s.b, 8000); break;
+      }
+    }
+  }
+}
+#endif
+
 // ---------- Depuración por el cable USB ----------
 // c = captura de pantalla (FB + ancho, alto + RGB565 crudo), 0..8 = emoción, s = simular canto, m = simular baile, t = tiempo por cuadro
 // "b" por el cable: dibuja lo mismo en la memoria lenta (PSRAM) y en la rápida (interna) y dice cuánto tarda cada una.
@@ -1549,6 +1673,13 @@ void serialDebug() {
     else if (ch == 's' || ch == 'm') { emoHasta = 0; demo(ch == 's'); }
     else if (ch == 'p') envioPausa = !envioPausa;
     else if (ch == 'b') banco();
+#if IPHONE
+    else if (ch == 'L') iph::cajaVer();       // lo que anotó en el carro
+    else if (ch == 'X') { iph::cajaBorrar(); Serial.println("caja borrada"); }
+    else if (ch == 'i') iph::probar();
+    else if (ch == 'l') iph::letrero("María José Peñaranda", "¿Ya vienes? Te espero en la entrada del edificio", 15000);   // ejemplo para ver el letrero
+    else if (ch == 'P') { panelAbierto = true; panelHasta = millis() + 15000; }
+#endif
     else if (ch == 't') Serial.printf("cuadro %lu us (animar %lu, dibujar %lu, flush %lu)  ble=%d\n", (unsigned long)frameUs,
       (unsigned long)tAnim, (unsigned long)tDib, (unsigned long)tFlush, (int)bleOn),
       Serial.printf("  envio %lu us (%lu px, max %lu)\n", (unsigned long)envioUs, (unsigned long)envioPx, (unsigned long)envioMax), Serial.printf("  borra %lu  cara %lu (detras %lu ojos %lu boca %lu delante %lu manos %lu brillos %lu)\n", (unsigned long)tBorra, (unsigned long)tCara,
@@ -1575,7 +1706,7 @@ void setup() {
   tamCara = prefs.getUChar("tam", 120); caras::tamano(tamCara / 100.f);
   apagarConCarro = prefs.getBool("carro", true);
   labios = prefs.getBool("lab", true); hibrido = prefs.getBool("hib", false); giro175 = prefs.getUChar("gir", 0) & 3; bocaMic = prefs.getBool("bmic", true); ponerColor(prefs.getUInt("ojos", 0xFFFFFF));
-  caras::paquete(prefs.getUChar("paq", caras::MINIMALISTA));
+  caras::paquete(prefs.getUChar("paq", IPHONE ? caras::GATO : caras::MINIMALISTA));
   umbralVoz = prefs.getFloat("uv", UMBRAL_VOZ); ganBoca = prefs.getFloat("gb", GANANCIA_BOCA);
   sensK = prefs.getFloat("sk", SONIDO_K); micGan = prefs.getUChar("mg", GANANCIA_MIC); ganVoz = prefs.getUChar("wkg", GANANCIA_DESPERTAR); adelante = prefs.getChar("adl", ADELANTE_SIGNO); umbralFreno = UMBRAL_FRENO;
   izqAcum = { prefs.getFloat("izx", 0), prefs.getFloat("izy", 0), prefs.getFloat("izz", 0) }; pesoGuardado = pesoIzq = prefs.getFloat("izp", 0);
@@ -1644,6 +1775,9 @@ void loop() {
   uint32_t now = millis();
   serialDebug();
   bleAtender();
+#if IPHONE
+  iphoneAtender(now);
+#endif
   if (rasgosNuevo && bleOn) {   // capturador: el celular lo guarda si está prendido
     rasgosNuevo = false;
     String m = String("rasgos|") + rasgosTxt + "\n";

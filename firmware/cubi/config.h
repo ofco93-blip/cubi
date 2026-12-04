@@ -2,7 +2,12 @@
 #pragma once
 
 // --- Bluetooth: así aparece el robot para la app ---
+#define IPHONE 1                    // 1 = Gigi para iPhone, sin aplicación (iphone.h); 0 = la de siempre, con la app de Android
+#if IPHONE
+#define NOMBRE_BLE "Gigi"           // así sale en Ajustes > Bluetooth
+#else
 #define NOMBRE_BLE "Cubi"
+#endif
 
 // --- Pantalla ---
 #define PANTALLA 0                  // 0 = auto, 1 = SH8601 (original), 2 = CO5300 (V2)
