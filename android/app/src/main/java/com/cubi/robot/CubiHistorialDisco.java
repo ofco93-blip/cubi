@@ -94,9 +94,9 @@ final class CubiHistorialDisco {
             if (ahora - desde < 5 * 60000) return;
             java.util.ArrayList<double[]> pts = new java.util.ArrayList<>();
             for (long a = desde; a < ahora; a += TROZO) {                 // por días: el rastreador entrega un máximo de puntos por pedido
-                SinoTrack.recorridoFallo = false;
+                SinoTrack.recorridoFallo.set(false);
                 List<double[]> l = SinoTrack.recorrido(app, p.equipo, a / 1000, Math.min(a + TROZO, ahora) / 1000);
-                if (SinoTrack.recorridoFallo) return;                     // sin red o el servidor falló: se reintenta la próxima vez
+                if (SinoTrack.recorridoFallo.get()) return;                     // sin red o el servidor falló: se reintenta la próxima vez
                 for (double[] q : l) if (!Double.isNaN(q[2])) pts.add(new double[]{q[0], q[1], q[2] > 1e12 ? q[2] : q[2] * 1000});
             }
             pts.sort((x, y) -> Double.compare(x[2], y[2]));
@@ -198,7 +198,7 @@ final class CubiHistorialDisco {
             for (CubiHistorial.Tramo x : h.tramos) ts.put(aJson(x));
             for (CubiHistorial.Carga x : h.cargas) cs.put(aJson(x));
             JSONObject ult = new JSONObject().put("t", h.ultT).put("mov", h.ultMov).put("sube", h.ultSube).put("cb", h.cargaBatPrimera).put("ct", h.cargaTPrimera);
-            p(ult, "bat", h.ultBat);
+            p(ult, "bat", h.ultBat); p(ult, "la", h.laUlt); p(ult, "lo", h.loUlt);
             JSONObject o = new JSONObject().put("v", 1).put("cap", h.capacidad).put("ult", ult).put("tramos", ts).put("cargas", cs);
             if (h.abierto != null) o.put("abierto", aJson(h.abierto));
             if (h.carga != null) o.put("carga", aJson(h.carga));
@@ -223,7 +223,7 @@ final class CubiHistorialDisco {
             if (o.optJSONObject("abierto") != null) r.abierto = tramo(o.getJSONObject("abierto"));
             if (o.optJSONObject("carga") != null) r.carga = carga(o.getJSONObject("carga"));
             JSONObject u = o.optJSONObject("ult");
-            if (u != null) { r.ultBat = d(u, "bat"); r.ultT = u.optLong("t"); r.ultMov = u.optLong("mov"); r.ultSube = u.optLong("sube"); r.cargaBatPrimera = u.optDouble("cb"); r.cargaTPrimera = u.optLong("ct"); }
+            if (u != null) { r.ultBat = d(u, "bat"); r.laUlt = d(u, "la"); r.loUlt = d(u, "lo"); r.ultT = u.optLong("t"); r.ultMov = u.optLong("mov"); r.ultSube = u.optLong("sube"); r.cargaBatPrimera = u.optDouble("cb"); r.cargaTPrimera = u.optLong("ct"); }
         } catch (Throwable e) {
             android.util.Log.w("CubiHistorial", "archivo ilegible, se guarda copia y se empieza de cero", e);
             try { File f = archivo(c); f.renameTo(new File(f.getPath() + ".malo")); } catch (Throwable ignored) { }

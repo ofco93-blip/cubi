@@ -643,7 +643,8 @@ public class MiCarroActivity extends Activity {
             contBox.addView(gr);
             contBox.addView(fila("desde el " + fechaHora(ct.t0), GRIS, 12));
             contBox.addView(filaDe(
-                    chica("Reiniciar", false, v -> { CubiCarroCuentas.reiniciar(this, k, r[0], c); pintarHistorial(); decir(ct.nombre + " en cero (lo anterior quedó en el registro)"); }),
+                    chica("Reiniciar", false, v -> dialogo("¿Poner en cero " + ct.nombre + "?").setMessage("Lo que lleva contado queda guardado en el registro.")
+                            .setPositiveButton("Poner en cero", (d, w) -> { CubiCarroCuentas.reiniciar(this, k, r[0], c); pintarHistorial(); decir(ct.nombre + " en cero (lo anterior quedó en el registro)"); }).setNegativeButton("Cancelar", null).show()),
                     peligro(chica("Borrar", false, v -> dialogo("¿Borrar el contador " + ct.nombre + "?").setMessage("Se pierde lo que lleva contado. Los reinicios anteriores se quedan en el registro.")
                             .setPositiveButton("Borrar", (d, w) -> { CubiCarroCuentas.borrar(this, k); pintarHistorial(); }).setNegativeButton("Cancelar", null).show()))));
         }

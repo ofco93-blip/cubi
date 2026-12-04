@@ -72,6 +72,7 @@ final class CubiGoogle {
                 }
                 @Override public void onError(int cod) {
                     pidiendo = false;
+                    if (cod == NavigationApi.ErrorCode.NETWORK_ERROR) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (CubiService.yo != null && CubiService.yo.carroMapa()) preparar(c); }, 30000);   // el carro arrancó sin señal
                     estado = "Google: " + (cod == NavigationApi.ErrorCode.NOT_AUTHORIZED ? "la llave no sirve, o al proyecto le falta activar la navegación o la facturación."
                             : cod == NavigationApi.ErrorCode.TERMS_NOT_ACCEPTED ? "falta aceptar los términos de Google."
                             : cod == NavigationApi.ErrorCode.NETWORK_ERROR ? "sin internet."
@@ -146,7 +147,7 @@ final class CubiGoogle {
     static void ir(double lat, double lon) {
         irLat = lat; irLon = lon;
         final Navigator n = nav;
-        if (n == null) return;
+        if (n == null) { CubiService s = CubiService.yo; if (s != null) preparar(s); return; }   // si arrancó sin internet, se pide otra vez; al estar listo sigue con este destino
         try {
             estado = "Google: calculando la ruta…";
             n.setDestination(Waypoint.builder().setLatLng(lat, lon).build()).setOnResultListener(st -> {
@@ -234,6 +235,7 @@ final class CubiGoogle {
             pr.setContentView(raiz);
             pr.show();
             vista.getMapAsync(m -> {
+                if (vd == null) return;                                // se cerró antes de que Google contestara
                 mapa = m;
                 try { m.setMapColorScheme(com.google.android.gms.maps.model.MapColorScheme.DARK); } catch (Throwable t) { }
                 try { m.setMapStyle(new com.google.android.gms.maps.model.MapStyleOptions(ESTILO)); } catch (Throwable t) { }

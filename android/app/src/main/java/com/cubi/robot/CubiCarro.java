@@ -116,7 +116,7 @@ public class CubiCarro extends CarAppService {
             super(c);
             new Thread(() -> {
                 java.util.List<String[]> r = null; String a = "";
-                try { SpotifyApi sp = new SpotifyApi(c); if (!sp.conectado()) a = "Conecta Spotify en la app Mascota Auto (pestaña Voz, Conexiones)."; else r = sp.listas(); }
+                try { SpotifyApi sp = new SpotifyApi(c); if (!sp.conectado()) a = "Conecta Spotify en la app Mascota Auto (pestaña Conexiones)."; else r = sp.listas(); }
                 catch (Exception e) { a = "No pude traer tus listas (¿hay internet?)."; }
                 final java.util.List<String[]> rr = r == null ? new java.util.ArrayList<>() : r; final String aa = a;
                 new Handler(Looper.getMainLooper()).post(() -> { ls = rr; aviso = aa; invalidate(); });
@@ -158,6 +158,7 @@ public class CubiCarro extends CarAppService {
                 catch (Exception e) { a = "No pude buscar (¿hay internet?)."; }
                 final java.util.List<String[]> rr = r; final String aa = a;
                 new Handler(Looper.getMainLooper()).post(() -> {
+                    if (getLifecycle().getCurrentState() == androidx.lifecycle.Lifecycle.State.DESTROYED) return;   // ya se salió de esta pantalla
                     buscando = false; aviso = aa; if (rr != null && !rr.isEmpty()) ops = rr;
                     if (solo && rr != null && rr.size() == 1) { escoger(rr.get(0)); return; }
                     if (solo && (rr == null || rr.isEmpty())) { irA(getCarContext(), q); getScreenManager().popToRoot(); return; }
@@ -200,9 +201,10 @@ public class CubiCarro extends CarAppService {
         }
         // los favoritos con su punto (se busca una vez al guardarlos, o la primera vez que se necesitan): para la tarjeta
         // de recomendados, como Casa y Trabajo en Google. Casa y Trabajo primero.
-        private static final java.util.Set<String> favBuscado = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+        private static final java.util.concurrent.ConcurrentHashMap<String, Long> favBuscado = new java.util.concurrent.ConcurrentHashMap<>();   // cuándo se intentó: si falla, otra vez a los 10 min
         static void favPunto(android.content.Context c, String nombre, String destino) {
-            if (!favBuscado.add(nombre + "\t" + destino) || CubiService.yo == null) return;
+            if (CubiService.yo == null) return;
+            favBuscado.put(nombre + "\t" + destino, System.currentTimeMillis());
             try {
                 String pt = null;
                 java.util.List<String[]> r = CubiService.yo.sitios(destino);
@@ -220,7 +222,11 @@ public class CubiCarro extends CarAppService {
             for (String r : p.getString("destinosFav", "").split("\n")) {
                 String[] q = r.split("\t"); if (q.length != 2) continue;
                 String pt = p.getString("favPt\t" + q[0] + "\t" + q[1], "");
-                if (pt.isEmpty()) { final String n = q[0], d = q[1]; new Thread(() -> favPunto(c, n, d)).start(); continue; }
+                if (pt.isEmpty()) {                                       // esto corre en cada cuadro: el hilo solo se abre cuando toca
+                    final String n = q[0], d = q[1]; Long t = favBuscado.get(n + "\t" + d); long ya = System.currentTimeMillis();
+                    if (CubiService.yo != null && (t == null || ya - t > 600000)) { favBuscado.put(n + "\t" + d, ya); new Thread(() -> favPunto(c, n, d)).start(); }
+                    continue;
+                }
                 String low = q[0].toLowerCase(Locale.ROOT);
                 if (low.contains("casa") || low.contains("hogar") || low.contains("trabajo") || low.contains("oficina")) l.add(0, new String[]{q[0], q[1], pt, "fav"});
                 else l.add(new String[]{q[0], q[1], pt, "fav"});
@@ -1066,7 +1072,7 @@ public class CubiCarro extends CarAppService {
             // con el mapa de Google no hay repisa: va exactamente encima de la pastilla del clima (su borde de arriba)
             burbujaAlta = google && estilo == 2;
             float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * BAJA_PATAS[gi] : repisa;   // + : las patas montadas sobre la pastilla (cada gata a su altura)   // Zelda se para encima de la burbuja (la alta)
-            if (conBarra && burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));   // con Google: la pastilla primero y ella encima, con las patas sobre ella
+            if (conBarra && burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande && !(estilo == 2 && sinHora) ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));   // con Google: la pastilla primero y ella encima, con las patas sobre ella
             // En el salto y en el frenón crece o sube más de lo que cabe hasta el borde de arriba: se achica y se baja lo justo.
             float ez = scz, yb = pisoZ;                               // escala, y dónde queda el borde de abajo de su cuadro
             if (salta && lleno) {
@@ -1107,7 +1113,7 @@ public class CubiCarro extends CarAppService {
                 if (anchoZ) letra(c, sv, libre + (x1 - libre) * 0.06f, y0 + vh * 0.2f, (x1 - libre) * 0.88f, vh * 0.62f);
                 else letra(c, sv, x0 + w * 0.04f, y0, w * 0.92f, vh * 0.26f);
             }
-            if (conBarra && !burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));
+            if (conBarra && !burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande && !(estilo == 2 && sinHora) ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));
             c.restore();
         }
         // La letra, dentro de una caja (x, y, w, h): arriba el artista, chiquito y en mayúsculas espaciadas; el renglón que se
@@ -1640,7 +1646,8 @@ public class CubiCarro extends CarAppService {
         private final Path vp = new Path();
         private void vidrio(Canvas c, float xa, float ya, float xb, float yb) {
             float rr = (yb - ya) / 2;
-            float[] rad = {0, 0, rr, rr, rr, rr, 0, 0};                   // pestaña: esquinas izquierdas rectas (pegada al borde), derecha redonda
+            float ri = xa < 0 ? 0 : rr;
+            float[] rad = {ri, ri, rr, rr, rr, rr, ri, ri};               // pegada al borde: esquinas izquierdas rectas; suelta (la música): redonda
             if (vidSh == null || vidT != ya || vidB != yb) {
                 vidT = ya; vidB = yb;
                 vidSh = new android.graphics.LinearGradient(0, ya, 0, yb, new int[]{0x70ffffff, 0x30ffffff, 0x48ffffff}, new float[]{0, 0.55f, 1}, android.graphics.Shader.TileMode.CLAMP);

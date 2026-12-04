@@ -130,6 +130,13 @@ public class CubiService extends Service {
     }
     void bacheDetector(boolean si) {
         getSharedPreferences("cubi", 0).edit().putBoolean("bacheDetector", si).apply();
+        bacheRevisar();
+    }
+    private void bacheRevisar() {                                 // el acelerómetro solo anda en el carro
+        boolean si = getSharedPreferences("cubi", 0).getBoolean("bacheDetector", false) && enCarro();
+        if (si != (bacheOido != null)) bacheSensor(si);
+    }
+    private void bacheSensor(boolean si) {
         android.hardware.SensorManager sm = getSystemService(android.hardware.SensorManager.class);
         if (sm == null) return;
         if (bacheOido != null) { sm.unregisterListener(bacheOido); bacheOido = null; }
@@ -207,7 +214,7 @@ public class CubiService extends Service {
                 .build();
         // "Hola Cubi" prendido de entrada (se apaga en la app); no escucha mientras el celular tiene un video sonando
         oidoQuiere = getSharedPreferences("cubi", 0).getBoolean("oido", true);
-        if (getSharedPreferences("cubi", 0).getBoolean("bacheDetector", false)) bacheDetector(true);
+        bacheRevisar();
         clima();
         primerPlano();
         gps();
@@ -224,6 +231,7 @@ public class CubiService extends Service {
             if (SinoTrack.configurado(CubiService.this) && MiCarroWidget.avisoActivo(CubiService.this))
                 new Thread(() -> MiCarroWidget.revisar(getApplicationContext(), false)).start();
             if (gpsActivo() && enCarro() != (oyeGps != null)) gps();   // se subió o se bajó del carro
+            bacheRevisar();
             ui.postDelayed(this, 2 * 60000);
         }
     };
@@ -264,11 +272,17 @@ public class CubiService extends Service {
         if (gatt != null) gatt.close();
         if (CubiMapi.yo != null) { CubiMapi.yo.parar(); CubiMapi.yo = null; }
         oido = null;
+        pararBusqueda();
+        bacheSensor(false);
+        escuchar(null);
+        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        am.unregisterAudioRecordingCallback(oyeMic);
+        if (oyeSonido != null) am.unregisterAudioPlaybackCallback(oyeSonido);
         if (oyeGps != null) ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(oyeGps);
         if (voz != null) voz.shutdown();
         if (oreja != null) oreja.destroy();
         bajarMusica(false);
-        ui.removeCallbacks(rastreador);
+        ui.removeCallbacksAndMessages(null);
         yo = null;
         super.onDestroy();
     }
@@ -283,11 +297,23 @@ public class CubiService extends Service {
     }
 
     // ---------- buscar y conectar ----------
-    void buscar() {
+    // Buscar a toda potencia gasta batería: solo los primeros minutos tras abrir la app, subirse al carro o desconectarse
+    // (rapidas). Después, búsquedas cortas y suaves cada minuto.
+    private int rapidas;
+    private final Runnable buscarR = this::buscarOtra, finBusqueda = () -> {
+        if (scanCb == null) return;
+        pararBusqueda();
+        avisar("no-encontrado");
+        ui.postDelayed(this.buscarR, rapidas > 0 ? 30000 : 60000);   // sigue intentando solo (Android limita las búsquedas seguidas)
+    };
+    void buscar() { ui.post(() -> { rapidas = 5; buscarOtra(); }); }
+    private void buscarOtra() {
+        ui.removeCallbacks(buscarR);
         if (gatt != null || scanCb != null) return;
         BluetoothAdapter a = ((BluetoothManager) getSystemService(BLUETOOTH_SERVICE)).getAdapter();
         if (a == null || !a.isEnabled()) {
             avisar("apagado");
+            ui.postDelayed(buscarR, 15000);                   // apenas prendan el Bluetooth la encuentra
             return;
         }
         try {
@@ -301,24 +327,20 @@ public class CubiService extends Service {
                 }
             };
             ScanFilter f = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SRV)).build();
-            ScanSettings cfg = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+            ScanSettings cfg = new ScanSettings.Builder().setScanMode(rapidas > 0 ? ScanSettings.SCAN_MODE_LOW_LATENCY : ScanSettings.SCAN_MODE_BALANCED).build();
+            if (rapidas > 0) rapidas--;
             scanner.startScan(Collections.singletonList(f), cfg, scanCb);
         } catch (SecurityException e) {
             scanCb = null;
             avisar("sin-permiso");
             return;
         }
-        ui.postDelayed(() -> {
-            if (scanCb != null) {
-                pararBusqueda();
-                avisar("no-encontrado");
-                ui.postDelayed(this::buscar, 30000);  // sigue intentando solo (Android limita las búsquedas seguidas)
-            }
-        }, 12000);
+        ui.removeCallbacks(finBusqueda);
+        ui.postDelayed(finBusqueda, 12000);
     }
 
     private void pararBusqueda() {
-        if (scanner != null && scanCb != null) scanner.stopScan(scanCb);
+        try { if (scanner != null && scanCb != null) scanner.stopScan(scanCb); } catch (Exception ignored) { }   // sin permiso o con el Bluetooth apagado
         scanCb = null;
     }
 
@@ -343,6 +365,7 @@ public class CubiService extends Service {
                     avisar("desconectado");
                     ui.post(CubiService.this::revisarAsistente);   // sin Cubi, el celular deja de escuchar "Hola Cubi"
                     ui.postDelayed(CubiService.this::buscar, otaTerminando ? 6000 : 3000);  // se reconecta solo
+                    otaTerminando = false;                    // si no, "¿Dónde parqueé?" dejaba de guardar después de actualizar a Gigi
                 }
             }
 
@@ -445,6 +468,7 @@ public class CubiService extends Service {
         siguiente();
     }
 
+    private final Runnable otraVez = this::siguiente;
     private void siguiente() {
         synchronized (cola) {
             if (!listo || ocupado || cola.isEmpty() || gatt == null) return;
@@ -454,7 +478,7 @@ public class CubiService extends Service {
             c.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);  // con confirmación: ninguno se pierde
             enVuelo = p;
             ocupado = gatt.writeCharacteristic(c);
-            if (!ocupado) enVuelo = null;
+            if (!ocupado) { enVuelo = null; cola.addFirst(p); ui.removeCallbacks(otraVez); ui.postDelayed(otraVez, 50); }   // Android no la recibió: no se pierde, va otra vez
         }
     }
 
@@ -603,7 +627,7 @@ public class CubiService extends Service {
     // el robot no esté en modo mapa. ponytail: al cerrarla, el GPS sigue a 1 s hasta el próximo cambio de ajuste del GPS.
     volatile long carroViendo;
     boolean carroMapa() { return System.currentTimeMillis() - carroViendo < 6000; }
-    void carroEntra() { carroViendo = System.currentTimeMillis(); gps(); }
+    void carroEntra() { carroViendo = System.currentTimeMillis(); gps(); bacheRevisar(); buscar(); CubiMapi.buscarYa(); }
     // al conectarse el carro: si a los 6 s no suena nada, le da "play" al último reproductor (como el botón del volante)
     void carroPrende() {
         ui.postDelayed(() -> {
@@ -630,11 +654,22 @@ public class CubiService extends Service {
     private volatile float[] rutaAcum; private volatile double rutaDura;
     volatile int rutaFaltaM = -1, rutaFaltaMin = -1;
     volatile String rutaLlega = "";
+    // En qué punto de la ruta va: el más cercano. Si la ruta pasa dos veces por ahí (un retorno, la otra calzada), de los que
+    // quedan casi igual de cerca (30 m) escoge el que sigue a lo ya andado: antes daba por llegado al pasar frente al destino.
+    private float[] rutaVista; private float rutaVa;
+    static int puntoRuta(double[] la, double[] lo, float[] ac, double lat, double lon, float va) {
+        double kx = Math.cos(Math.toRadians(lat)), mejor = 1e18; double[] d = new double[la.length];
+        for (int i = 0; i < la.length; i++) { d[i] = Math.hypot((lo[i] - lon) * kx, la[i] - lat) * 111320; mejor = Math.min(mejor, d[i]); }
+        int k = -1;
+        for (int i = 0; i < la.length; i++) if (d[i] <= mejor + 30 && (k < 0 || Math.abs(ac[i] - va) < Math.abs(ac[k] - va))) k = i;
+        while (k + 1 < la.length && d[k + 1] <= d[k]) k++;      // de ese pedazo, el punto más cercano
+        return k;
+    }
     private void faltaRuta(double lat, double lon) {
         double[] la = rutaLat, lo = rutaLon; float[] ac = rutaAcum;
-        if (la == null || lo == null || ac == null || ac.length != la.length || la.length < 2) { rutaFaltaM = -1; rutaFaltaMin = -1; rutaLlega = ""; return; }
-        double kx = Math.cos(Math.toRadians(lat)), mejor = 1e18; int k = 0;
-        for (int i = 0; i < la.length; i++) { double dx = (lo[i] - lon) * kx, dy = la[i] - lat, d2 = dx * dx + dy * dy; if (d2 < mejor) { mejor = d2; k = i; } }
+        if (la == null || lo == null || ac == null || ac.length != la.length || lo.length != la.length || la.length < 2) { rutaFaltaM = -1; rutaFaltaMin = -1; rutaLlega = ""; return; }
+        double kx = Math.cos(Math.toRadians(lat)); int k = puntoRuta(la, lo, ac, lat, lon, ac == rutaVista ? rutaVa : 0);
+        rutaVista = ac; rutaVa = ac[k];
         float total = ac[ac.length - 1], falta = total - ac[k];
         int min = total <= 0 ? 0 : (int) Math.round(rutaDura * falta / total / 60);
         rutaFaltaM = Math.round(falta); rutaFaltaMin = min;
@@ -1080,7 +1115,7 @@ public class CubiService extends Service {
     // qué tan lejos de la línea de la ruta va el carro, en metros
     private double fueraDeRuta(double lat, double lon) {
         double[] la = rutaLat, lo = rutaLon;
-        if (la == null || la.length < 2) return 1e9;
+        if (la == null || lo == null || lo.length != la.length || la.length < 2) return 1e9;
         double kx = 111320 * Math.cos(Math.toRadians(lat)), mejor = 1e9;
         for (int i = 1; i < la.length; i++) {
             double ax = (lo[i - 1] - lon) * kx, ay = (la[i - 1] - lat) * 111320, bx = (lo[i] - lon) * kx, by = (la[i] - lat) * 111320;
@@ -1323,7 +1358,8 @@ public class CubiService extends Service {
                 StringBuilder parte = new StringBuilder();
                 for (String v : lista) {
                     // un tramo muy largo se parte para que quepa en un mensaje (repite el punto del corte)
-                    while (v.length() > 197) { mensajes.add((parte.length() > 0 ? parte + "." : "") + v.substring(0, 197)); parte = new StringBuilder(); v = v.charAt(0) + v.substring(193); }
+                    if (v.length() > 197 && parte.length() > 0) { mensajes.add(parte.toString()); parte = new StringBuilder(); }   // lo que ya había va aparte: juntos no cabían y se perdían
+                    while (v.length() > 197) { mensajes.add(v.substring(0, 197)); v = v.charAt(0) + v.substring(193); }
                     if (parte.length() > 0 && parte.length() + 1 + v.length() > 200) { mensajes.add(parte.toString()); parte = new StringBuilder(); }
                     if (parte.length() > 0) parte.append('.');
                     parte.append(v);
@@ -2608,12 +2644,14 @@ public class CubiService extends Service {
         @Override public void onRecordingConfigChanged(java.util.List<android.media.AudioRecordingConfiguration> c) { revisarAsistente(); }
     };
 
+    private AudioManager.AudioPlaybackCallback oyeSonido;
     void escucharAsistente() {
         AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
         am.registerAudioRecordingCallback(oyeMic, ui);
-        if (Build.VERSION.SDK_INT >= 26) am.registerAudioPlaybackCallback(new AudioManager.AudioPlaybackCallback() {
+        oyeSonido = new AudioManager.AudioPlaybackCallback() {
             @Override public void onPlaybackConfigChanged(java.util.List<AudioPlaybackConfiguration> c) { revisarAsistente(); }
-        }, ui);
+        };
+        am.registerAudioPlaybackCallback(oyeSonido, ui);
     }
 
     // Los oídos que esperan un nombre ("Cubi", y el de Copi si lo usa) graban con la fuente MIC; Gemini y Google usan

@@ -246,7 +246,9 @@ public class MainActivity extends Activity {
         File d = new File(getCacheDir(), "apk");
         d.mkdirs();
         File f = new File(d, "cubi.apk");
-        try (OutputStream o = new FileOutputStream(f)) { copiar(apk, o); }
+        File tmp = new File(d, "cubi.tmp");                  // aparte: si se corta o se toca dos veces, no daña el que se está instalando
+        try (OutputStream o = new FileOutputStream(tmp)) { copiar(apk, o); }
+        if (!tmp.renameTo(f)) throw new Exception("no pude guardar el instalador");
         try {
             Uri u = androidx.core.content.FileProvider.getUriForFile(this, "com.cubi.robot.archivos", f);
             startActivityForResult(new Intent(Intent.ACTION_INSTALL_PACKAGE).setData(u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -264,6 +266,7 @@ public class MainActivity extends Activity {
             }
             Intent i = new Intent(this, MainActivity.class).setAction("cubi.INSTALADA");
             int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+            instalando = true;
             s.commit(PendingIntent.getActivity(this, 7, i, fl).getIntentSender());
         }
     }
@@ -277,7 +280,7 @@ public class MainActivity extends Activity {
             }).start();
             return;
         }
-        if (i == null || !"cubi.INSTALADA".equals(i.getAction())) return;
+        if (i == null || !"cubi.INSTALADA".equals(i.getAction()) || !instalando) return;
         int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
         if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirmar = i.getParcelableExtra(Intent.EXTRA_INTENT);
@@ -287,6 +290,8 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean bajandoApp = new java.util.concurrent.atomic.AtomicBoolean();
+    private static volatile boolean instalando;   // solo se abre la ventana de instalar si la pidió esta app (la actividad es pública)
     class Puente {
         @JavascriptInterface
         public void bleBuscar() {
@@ -779,12 +784,25 @@ public class MainActivity extends Activity {
                 return;
             }
             new Thread(() -> {
+                if (!bajandoApp.compareAndSet(false, true)) { js("toast('Ya se está descargando')"); return; }
                 try {
                     js("toast('Descargando la app nueva…')");
-                    try (InputStream in = abrir(urlArchivo(ultimaVersion(), "Cubi.apk"))) { instalarApk(in); }
+                    JSONObject v = ultimaVersion(); long t = 1;
+                    JSONArray as = v.getJSONArray("assets");
+                    for (int i = 0; i < as.length(); i++) if (as.getJSONObject(i).getString("name").equals("Cubi.apk")) t = Math.max(1, as.getJSONObject(i).optLong("size", 1));
+                    final long total = t;
+                    try (InputStream in = new java.io.FilterInputStream(abrir(urlArchivo(v, "Cubi.apk"))) {
+                        private long va; private int dicho;
+                        @Override public int read(byte[] b, int o, int n) throws java.io.IOException {
+                            int k = super.read(b, o, n);
+                            if (k > 0) { va += k; int p = (int) (va * 100 / total); if (total > 1 && p >= dicho + 5 && p <= 100) { dicho = p; js("toast('Descargando la app… " + p + " %')"); } }
+                            else if (k < 0 && total > 1 && va < total) throw new java.io.IOException("la descarga quedó a medias");
+                            return k;
+                        }
+                    }) { instalarApk(in); }
                 } catch (Exception e) {
                     js("toast(" + JSONObject.quote("No pude actualizar la app: " + e.getMessage()) + ")");
-                }
+                } finally { bajandoApp.set(false); }
             }).start();
         }
 

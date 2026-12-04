@@ -116,17 +116,19 @@ final class SinoTrack {
     private static String cortar(String s) { return s.length() > 23 ? s.substring(0, 23) : s; }
 
     // entra probando cada servidor (primero el que funcionó la última vez); guarda el que sirve. null = bien; si no, el error.
-    static String entrar(Context c, String usuario, String clave) {
+    static String entrar(Context c, String usuario, String clave) { return entrar(c, usuario, clave, true); }
+    // todo = false: solo el servidor y el tipo que ya sirvieron (el widget y la revisión de cada rato no tienen tiempo para probar los 36)
+    private static String entrar(Context c, String usuario, String clave, boolean todo) {
         String antes = prefs(c).getString("sinoServer", SERVIDORES[0]);
         ArrayList<String> orden = new ArrayList<>(); orden.add(antes);
-        for (String s : SERVIDORES) if (!s.equals(antes)) orden.add(s);
+        if (todo) for (String s : SERVIDORES) if (!s.equals(antes)) orden.add(s);
         String err = "";
         // Se puede entrar con el usuario, con el número del equipo (IMEI) o con otra cuenta: la página pregunta el tipo y entra
         // con ese. Aquí se prueban los tres (primero el que sirvió la última vez), y el usuario del pedido como lo manda la
         // página antes de entrar (vacío) o con el usuario.
         String[] tipos = {"Proc_Login", "Proc_LoginIMEI", "Proc_LoginAnother"};
         String tipoAntes = prefs(c).getString("sinoTipo", tipos[0]);
-        ArrayList<String> ts = new ArrayList<>(); ts.add(tipoAntes); for (String t : tipos) if (!t.equals(tipoAntes)) ts.add(t);
+        ArrayList<String> ts = new ArrayList<>(); ts.add(tipoAntes); if (todo) for (String t : tipos) if (!t.equals(tipoAntes)) ts.add(t);
         for (String s : orden) for (String tipo : ts) for (String su : new String[]{usuario, ""}) {
             List<JSONObject> r = pedir(s, su, tipo, datos(cortar(usuario), cortar(clave)));
             if (r != null && !r.isEmpty() && primeroOk(r.get(0))) {
@@ -178,7 +180,7 @@ final class SinoTrack {
         String u = prefs(c).getString("sinoUser", ""), s = prefs(c).getString("sinoServer", SERVIDORES[0]);
         List<JSONObject> r = pedir(s, u, "Proc_GetLastPosition", datos(u));
         if (r == null || r.isEmpty()) {
-            if (entrar(c, u, prefs(c).getString("sinoPass", "")) != null) return null;
+            if (entrar(c, u, prefs(c).getString("sinoPass", ""), false) != null) return null;
             r = pedir(prefs(c).getString("sinoServer", s), u, "Proc_GetLastPosition", datos(u));
         }
         if (r == null || r.isEmpty()) { if (r != null) ultimoError = "el rastreador no tiene posición"; return null; }
@@ -211,18 +213,18 @@ final class SinoTrack {
     // Campos (medidos en la página): nID, strTEID, nTime (unix s), dbLon, dbLat, nDirection, nSpeed (km/h), nGSMSignal,
     // nGPSSignal, nFuel, nMileage (metros acumulados), nTemp, nCarState, nTEState, nAlarmState, strOther ("Voltages=14.0").
     // Llega en páginas de 200: la página web repite EL MISMO pedido y el servidor entrega la siguiente (m_nAbsolutePage).
-    static volatile boolean recorridoFallo;   // el último recorrido() no pudo preguntar (sin red o el servidor falló), no que no haya puntos
+    static final ThreadLocal<Boolean> recorridoFallo = ThreadLocal.withInitial(() -> false);   // (por hilo: el historial y la pantalla preguntan a la vez) el último recorrido() no pudo preguntar (sin red o el servidor falló), no que no haya puntos
     static List<double[]> recorrido(Context c, String equipo, long desde, long hasta) {
         ArrayList<double[]> l = new ArrayList<>();
         if (!configurado(c) || equipo.isEmpty()) return l;
         String u = prefs(c).getString("sinoUser", ""), s = prefs(c).getString("sinoServer", SERVIDORES[0]);
         String d = datos(equipo, String.valueOf(desde), String.valueOf(hasta), "100000");
         List<JSONObject> r = pedir(s, u, "Proc_GetTrack", d);
-        if (r == null) recorridoFallo = true;
+        if (r == null) recorridoFallo.set(true);
         if (r == null || r.isEmpty()) return l;
         for (int vuelta = 0; pag.get()[1] > pag.get()[0] && vuelta < 100; vuelta++) {   // las demás páginas
             List<JSONObject> mas = pedir(s, u, "Proc_GetTrack", d);
-            if (mas == null) { recorridoFallo = true; return new ArrayList<>(); }   // a medias no sirve: se reintenta entero después
+            if (mas == null) { recorridoFallo.set(true); return new ArrayList<>(); }   // a medias no sirve: se reintenta entero después
             if (mas.isEmpty()) break;
             r.addAll(mas);
         }

@@ -177,7 +177,7 @@ final class MiCarroHistorial {
         final int mia = ++consulta; final long d0 = desde / 1000, h0 = hasta / 1000;
         parar(); estado.setText("Trayendo el historial…");
         new Thread(() -> {
-            SinoTrack.recorridoFallo = false;
+            SinoTrack.recorridoFallo.set(false);
             List<double[]> t = new ArrayList<>();
             final int dias = (int) Math.ceil((h0 - d0) / 86400.0);
             for (int k = 0; k < dias; k++) {
@@ -188,7 +188,7 @@ final class MiCarroHistorial {
                 for (double[] q : SinoTrack.recorrido(a, eq, x, y))
                     if (!Double.isNaN(q[2]) && (t.isEmpty() || q[2] > t.get(t.size() - 1)[2])) t.add(q);
             }
-            final boolean fallo = SinoTrack.recorridoFallo;
+            final boolean fallo = SinoTrack.recorridoFallo.get();
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || mia != consulta) return;
                 todos = t;

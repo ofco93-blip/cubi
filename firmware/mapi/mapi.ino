@@ -884,10 +884,11 @@ static void pintarCuadrada() {
     char t[24] = ""; if (faltaT >= 0) { if (faltaT < 60) snprintf(t, sizeof t, "%d min", faltaT); else snprintf(t, sizeof t, "%d h %02d", faltaT / 60, faltaT % 60); }
     char a[16] = ""; if (altura > -1000) altTexto(a, sizeof a);
     float y = 230;
-    if (t[0]) { dato(y, "Llegas en", t); y += paso; }
+    char km[16] = "", et[32] = "Llegas en"; if (faltaM >= 15) { metros(faltaM, km, sizeof km); snprintf(et, sizeof et, "Faltan %s", km); }   // los km van en el renglón chiquito: un cuarto dato no cabía y nunca salía
+    if (t[0]) { dato(y, et, t); y += paso; }
     if (llegaTxt[0]) { dato(y, "Llegada", llegaTxt); y += paso; }
     if (a[0]) { alto(y + 12, a); y += paso - 6; }
-    if (faltaM >= 0 && y < FH - 40) { char km[16]; metros(faltaM, km, sizeof km); dato(y, "Destino", km); }
+    if (!t[0] && km[0]) dato(y, "Destino", km);
   } else {                                                   // sin ruta: la hora grande, el clima, la calle, la pila y la altura
     horaTexto(b, sizeof b);
     if (b[0]) textoS(b, cx, 66, 58 * k, BLANCO, 1, false, L - 16);

@@ -51,6 +51,7 @@
     </queries>
 
     <application
+        android:allowBackup="false"
         android:label="Mascota Auto"
         android:icon="@drawable/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">

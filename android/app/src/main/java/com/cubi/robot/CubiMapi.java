@@ -65,18 +65,29 @@ final class CubiMapi {
         gatt = null; listo = false;
     }
 
+    // Buscar a toda potencia gasta batería: solo los primeros minutos tras abrir la app, subirse al carro o desconectarse
+    // (rapidas). Después, búsquedas cortas y suaves cada minuto.
+    private int rapidas = 5;
+    private final Runnable buscarR = this::buscar, finBusqueda = () -> {
+        if (scanCb == null) return;
+        pararBusqueda(); estado = "No encuentro a Mapi (¿está prendido?).";
+        ui.postDelayed(this.buscarR, rapidas > 0 ? 30000 : 60000);
+    };
+    static void buscarYa() { CubiMapi m = yo; if (m != null) m.ui.post(() -> { m.rapidas = 5; if (m.gatt == null) { m.pararBusqueda(); m.buscar(); } }); }
     private void buscar() {
+        ui.removeCallbacks(buscarR); ui.removeCallbacks(finBusqueda);
         if (parado || gatt != null) return;
         try {
             BluetoothAdapter a = ((BluetoothManager) sv.getSystemService(android.content.Context.BLUETOOTH_SERVICE)).getAdapter();
-            if (a == null || !a.isEnabled()) { estado = "El Bluetooth del celular está apagado."; ui.postDelayed(this::buscar, 15000); return; }
+            if (a == null || !a.isEnabled()) { estado = "El Bluetooth del celular está apagado."; ui.postDelayed(buscarR, 15000); return; }
             scanner = a.getBluetoothLeScanner();
             scanCb = new ScanCallback() { @Override public void onScanResult(int t, ScanResult r) { pararBusqueda(); conectar(r.getDevice()); } };
             scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SRV)).build()),
-                    new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb);
+                    new ScanSettings.Builder().setScanMode(rapidas > 0 ? ScanSettings.SCAN_MODE_LOW_LATENCY : ScanSettings.SCAN_MODE_BALANCED).build(), scanCb);
+            if (rapidas > 0) rapidas--;
             estado = "Buscando a Mapi…";
         } catch (SecurityException e) { estado = "Falta el permiso de Bluetooth."; return; }
-        ui.postDelayed(() -> { if (scanCb != null) { pararBusqueda(); estado = "No encuentro a Mapi (¿está prendido?)."; ui.postDelayed(this::buscar, 30000); } }, 12000);
+        ui.postDelayed(finBusqueda, 12000);
     }
 
     private void pararBusqueda() {
@@ -98,7 +109,7 @@ final class CubiMapi {
                         else estado = "Mapi se desconectó; lo busco otra vez.";
                         pila = -1;
                         actualizando = terminando = false; fw = null;
-                        ui.postDelayed(CubiMapi.this::buscar, 3000);
+                        rapidas = 5; ui.postDelayed(buscarR, 3000);
                     }
                 }
                 @Override public void onMtuChanged(BluetoothGatt g, int mtu, int st) { g.discoverServices(); }
@@ -206,9 +217,10 @@ final class CubiMapi {
         synchronized (cola) { if (cola.size() < 80) cola.add(new Paq(false, s.getBytes(StandardCharsets.UTF_8))); }
         siguiente();
     }
+    private final Runnable otraVez = this::siguiente;
     private void siguiente() {
         synchronized (cola) {
-            if (!listo || ocupado || (cola.isEmpty() && colaImg.isEmpty()) || gatt == null || rx == null) return;
+            if (!listo || ocupado || (posPend == null && cola.isEmpty() && colaImg.isEmpty()) || gatt == null || rx == null) return;
             Paq p = posPend != null ? posPend : !cola.isEmpty() ? cola.poll() : colaImg.poll();
             if (p == posPend) posPend = null;
             BluetoothGattCharacteristic c = p.canal == 1 ? otaC : p.canal == 2 ? imgC : rx;
@@ -216,7 +228,7 @@ final class CubiMapi {
             c.setValue(p.d); c.setWriteType(p.canal == 2 ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);   // con confirmación (la carátula sin: va mucho más rápido)
             enVuelo = p;
             try { ocupado = gatt.writeCharacteristic(c); } catch (SecurityException e) { ocupado = false; }
-            if (!ocupado) enVuelo = null;
+            if (!ocupado) { enVuelo = null; (p.canal == 2 ? colaImg : cola).addFirst(p); ui.removeCallbacks(otraVez); ui.postDelayed(otraVez, 50); }   // Android no la recibió: no se pierde, va otra vez
         }
     }
 
