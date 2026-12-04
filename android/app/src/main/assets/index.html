@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Gigi</title>
+<title>Mascota Auto</title>
 <style>
-/* Vidrio tipo Apple: fondo de colores difuminados y tarjetas translúcidas encima. Tres cosas aparte: Gigi, Mapi y
-   Mascota Auto, cada una en su pestaña; lo que conecta con afuera (Bluetooth, Spotify, Google) en Conexiones. */
+/* Vidrio oscuro: fondo difuminado y tarjetas translúcidas encima.
+   4 pestañas claras: Carro (inicio), Gigi, Mapi y Ajustes (incluye Conexiones). */
 :root {
-  --ink: #f5f7ff; --muted: rgba(235, 240, 255, .62); --line: rgba(255, 255, 255, .12);
-  --glass: rgba(255, 255, 255, .085); --glass2: rgba(255, 255, 255, .14); --borde: rgba(255, 255, 255, .16);
+  --ink: #f5f7ff; --muted: rgba(235, 240, 255, .76); --line: rgba(255, 255, 255, .13);
+  --glass: rgba(255, 255, 255, .09); --glass2: rgba(255, 255, 255, .15); --borde: rgba(255, 255, 255, .18);
   --azul: #0a84ff; --verde: #30d158; --rojo: #ff453a; --amarillo: #ffd60a;
   --cubi: #b18cff; --mapi: #4fc3ff; --auto: #ff9f43;
   --cara: #ffffff;
   --r: 24px;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { background: #070a16; overflow-x: hidden; }
+html { background: #070a16; overflow-x: hidden; max-width: 100%; }
 body { margin: 0; color: var(--ink); font: 400 16px/1.4 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
-  padding: 0 16px calc(104px + env(safe-area-inset-bottom)); min-height: 100vh; overflow-x: hidden; }
+  padding: 0 16px calc(108px + env(safe-area-inset-bottom)); min-height: 100vh; overflow-x: hidden; max-width: 100%; }
 /* el fondo: manchas de color que se ven a través del vidrio */
 body::before { content: ""; position: fixed; inset: -20%; z-index: -1;
   background: radial-gradient(40% 35% at 15% 10%, rgba(84, 101, 255, .55), transparent 70%),
@@ -28,130 +28,167 @@ body::before { content: ""; position: fixed; inset: -20%; z-index: -1;
   filter: blur(10px); }
 button { font: inherit; color: inherit; border: 0; cursor: pointer; background: none; }
 p { margin: 0; }
-section[hidden] { display: none; }
+section[hidden], [hidden] { display: none !important; }
 
-/* cabecera grande, como en iOS */
-.top { position: sticky; top: 0; z-index: 5; padding: calc(14px + env(safe-area-inset-top)) 4px 10px; margin: 0 -16px 6px; padding-left: 20px; padding-right: 20px;
-  background: linear-gradient(rgba(7, 10, 22, .86), rgba(7, 10, 22, .55) 70%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
-.top h1 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -.03em; }
-.pills { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-.pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; background: var(--glass); border: 1px solid var(--borde); font-size: 13px; color: var(--muted); }
-.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rojo); }
+/* cabecera compacta con pastillas táctiles */
+.top { position: sticky; top: 0; z-index: 5; padding: calc(12px + env(safe-area-inset-top)) 16px 10px; margin: 0 -16px 8px;
+  background: linear-gradient(rgba(7, 10, 22, .9), rgba(7, 10, 22, .62) 72%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.top h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+.pills { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; gap: 5px; min-height: 48px; min-width: 48px; padding: 6px 10px; border-radius: 999px;
+  background: var(--glass); border: 1px solid var(--borde); font-size: 14px; font-weight: 500; color: var(--ink); max-width: 100%; }
+.pill:active { transform: scale(.97); }
+.pill .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rojo); flex: none; }
 .pill .dot.on { background: var(--verde); box-shadow: 0 0 8px var(--verde); }
+.pill .dot.warn { background: var(--amarillo); }
 
 /* títulos de grupo y tarjetas de vidrio */
-h2 { margin: 26px 8px 8px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+h2 { margin: 22px 8px 8px; font-size: 14px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .card { background: var(--glass); border: 1px solid var(--borde); border-radius: var(--r); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .12); overflow: hidden; }
-.card > .in { padding: 16px; display: grid; gap: 12px; }
-/* filas tipo lista de ajustes: texto a la izquierda, control a la derecha, línea entre filas */
-.fila { display: flex; align-items: center; gap: 12px; padding: 13px 16px; min-height: 52px; }
-.fila + .fila, .fila + .in, .in + .fila { border-top: 1px solid var(--line); }
-.fila > span:first-child { flex: 1; min-width: 0; }
-.fila > span.ico { flex: none; } .fila > .ico + span { flex: 1; min-width: 0; }
-.fila small { display: block; color: var(--muted); font-size: 13px; margin-top: 1px; }
-.fila .val { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
-.ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; }
-.ico svg { width: 18px; height: 18px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.note { color: var(--muted); font-size: 14px; }
-/* controles */
-.sw { position: relative; width: 51px; height: 31px; flex: none; }
+.card + .card { margin-top: 12px; }
+.card.aviso { border-color: rgba(255, 214, 10, .45); background: rgba(255, 214, 10, .10); }
+.card > .in, details.mas > .in { padding: 16px; display: grid; gap: 12px; }
+.sin-gigi { opacity: .5; pointer-events: none; transition: opacity .2s; }
+
+/* filas tipo lista de ajustes: toda la fila del interruptor es tocable */
+.fila { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: 56px; width: 100%; }
+label.fila { cursor: pointer; }
+.fila + .fila, .fila + .in, .in + .fila, .fila + .desliza, .desliza + .fila, .desliza + .desliza,
+.fila + details.mas, .in + details.mas, details.mas + details.mas, details.mas + .fila,
+.lista-fav + .in { border-top: 1px solid var(--line); }
+.fila > span:first-child { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.fila > span.ico { flex: none; } .fila > .ico + span { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.fila small, summary small { display: block; color: var(--muted); font-size: 14px; font-weight: 400; margin-top: 2px; line-height: 1.35; overflow-wrap: break-word; }
+.fila .val { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; flex: none; }
+.ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+.ico svg { width: 20px; height: 20px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.note { color: var(--muted); font-size: 14px; line-height: 1.4; overflow-wrap: break-word; }
+
+/* controles: mínimo 48 px de toque y texto mínimo 14 px */
+.sw { position: relative; width: 54px; height: 32px; flex: none; display: inline-block; }
 .sw input { opacity: 0; width: 0; height: 0; position: absolute; }
-.sw i { position: absolute; inset: 0; background: rgba(120, 120, 128, .36); border-radius: 16px; transition: .25s; }
-.sw i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); transition: .25s; }
+.sw i { position: absolute; inset: 0; background: rgba(120, 120, 128, .42); border-radius: 16px; transition: .25s; }
+.sw i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); transition: .25s; }
 .sw input:checked + i { background: var(--verde); }
-.sw input:checked + i::after { left: 22px; }
-input[type=range] { width: 100%; accent-color: var(--azul); height: 28px; margin: 0; }
-.desliza { padding: 10px 16px 12px; display: grid; gap: 2px; }
-.desliza .fila { padding: 0; min-height: 0; border: 0; }
-select { appearance: none; -webkit-appearance: none; background: transparent; border: 0; color: var(--muted); font: inherit; font-size: 15px; text-align: right; padding: 4px 18px 4px 4px; max-width: 58%;
+.sw input:checked + i::after { left: 24px; }
+input[type=range] { width: 100%; accent-color: var(--azul); height: 48px; margin: 0; cursor: pointer; }
+.desliza { padding: 10px 16px 6px; display: grid; gap: 0; }
+.desliza .fila { padding: 2px 0 0; min-height: 30px; border: 0; }
+select { appearance: none; -webkit-appearance: none; background: rgba(255, 255, 255, .07); border: 1px solid var(--line); border-radius: 12px;
+  color: var(--ink); font: inherit; font-size: 15px; text-align: right; min-height: 48px; padding: 10px 26px 10px 12px; max-width: 56%; min-width: 0;
+  text-overflow: ellipsis; overflow: hidden; white-space: nowrap;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: right 7px center, right 2px center; background-size: 5px 5px; background-repeat: no-repeat; }
+  background-position: right 12px center, right 7px center; background-size: 5px 5px; background-repeat: no-repeat; }
 select option { background: #1c2033; color: #fff; }
-input[type=text], input[type=password], input:not([type]) { width: 100%; background: rgba(0, 0, 0, .25); border: 1px solid var(--borde); color: var(--ink); border-radius: 14px; padding: 13px 14px; font: inherit; }
-input:focus, select:focus { outline: 2px solid var(--azul); outline-offset: -1px; }
-.btn { display: block; width: 100%; padding: 14px; border-radius: 16px; background: var(--glass2); border: 1px solid var(--borde); font-weight: 600; text-align: center; color: var(--ink); }
+input[type=text], input[type=password], input[type=number], input:not([type]) {
+  width: 100%; min-height: 48px; background: rgba(0, 0, 0, .28); border: 1px solid var(--borde); color: var(--ink);
+  border-radius: 14px; padding: 12px 14px; font: inherit; font-size: 16px; }
+input[type=number] { width: 5.8em; text-align: right; padding: 10px 12px; flex: none; font-variant-numeric: tabular-nums; }
+input::placeholder { color: rgba(235, 240, 255, .52); }
+input:focus, select:focus, button:focus-visible, summary:focus-visible { outline: 2px solid var(--azul); outline-offset: -1px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 12px 16px;
+  border-radius: 16px; background: var(--glass2); border: 1px solid var(--borde); font-size: 15px; font-weight: 600; text-align: center; color: var(--ink); }
 .btn.main { background: linear-gradient(180deg, #3a9bff, #0a6cff); border-color: transparent; color: #fff; box-shadow: 0 6px 18px rgba(10, 108, 255, .35); }
-.btn.peligro { color: #ff6b61; }
-.btn:active, .paq:active, .colores button:active { transform: scale(.97); }
-.btn:disabled { opacity: .45; transform: none; }
+.btn.peligro { color: #ff7b72; }
+.btn:active, .paq:active, .colores button:active, .aro:active, .chip-rec:active { transform: scale(.97); }
+.btn:disabled, .enlace:disabled { opacity: .45; transform: none; pointer-events: none; }
 .dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .dos > *, .tres > * { min-width: 0; }
-.enlace { color: var(--azul); font-weight: 600; font-size: 15px; }
-/* lo que va guardado (extras, avanzado): se abre al tocarlo */
-details.mas > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; font-weight: 600; }
+#gigiAtajos .btn { flex-direction: column; gap: 2px; padding: 10px 6px; font-size: 14px; }
+.enlace { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; min-width: 48px; padding: 10px 14px;
+  border-radius: 12px; color: #56a8ff; font-weight: 600; font-size: 15px; flex: none; background: rgba(10, 132, 255, .12); }
+.enlace.sutil { background: rgba(255, 255, 255, .07); color: var(--ink); }
+.enlace.peligro { background: rgba(255, 69, 58, .15); color: #ff7b72; }
+.acciones { display: flex; align-items: center; gap: 6px; flex: none; }
+
+/* desplegables (avanzado, pruebas, configuración rara vez usada) */
+details.mas > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 54px; padding: 14px 16px; font-weight: 600; font-size: 15px; cursor: pointer; }
+details.mas > summary > span { flex: 1; min-width: 0; }
 details.mas > summary::-webkit-details-marker { display: none; }
-details.mas > summary::after { content: "›"; font-size: 22px; color: var(--muted); transition: transform .2s; }
+details.mas > summary::after { content: "›"; font-size: 24px; line-height: 1; color: var(--muted); transition: transform .2s; flex: none; }
 details.mas[open] > summary::after { transform: rotate(90deg); }
 details.mas[open] > summary { border-bottom: 1px solid var(--line); }
 
-/* la cara del robot, en grande y en cada mascota */
-.hero { display: grid; justify-items: center; gap: 14px; padding: 22px 16px 18px; }
-.eyes { display: flex; gap: .34em; align-items: center; justify-content: center; font-size: 30px; height: 1.1em; }
+/* recientes de destino */
+.recientes { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-rec { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 8px 14px; border-radius: 999px;
+  background: rgba(255, 255, 255, .08); border: 1px solid var(--line); font-size: 14px; color: var(--ink); max-width: 100%; }
+.chip-rec span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+
+/* la cara del robot, compacta arriba y en cada mascota */
+.hero { display: grid; justify-items: center; gap: 12px; padding: 18px 16px 16px; }
+.eyes { display: flex; gap: .34em; align-items: center; justify-content: center; font-size: 28px; height: 1.1em; }
 .eyes i { width: .37em; height: .67em; border-radius: .2em; background: var(--cara); box-shadow: 0 0 .4em color-mix(in srgb, var(--cara) 50%, transparent); }
 [data-paq="8"] .eyes i { width: .67em; height: .67em; border-radius: .33em .33em .17em .17em; }
 [data-paq="9"] .eyes i { background: none; border: .07em solid var(--cara); }
 [data-paq="10"] .eyes i { height: .5em; border-radius: 50%; }
 [data-paq="11"] .eyes i { background: #35b85f; box-shadow: none; }
 .paq[data-paq="11"] .eyes, #pantalla[data-paq="11"] { background: #f28c28; }
-.paq[data-paq="11"] .eyes { border-radius: 14px; padding: .1em .3em; }
-.pantalla { width: 180px; height: 180px; border-radius: 50%; background: #000; border: 1px solid var(--borde); display: grid; place-content: center;
-  box-shadow: 0 0 50px -8px color-mix(in srgb, var(--cara) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, .1); }
-.pantalla .eyes { font-size: 78px; }
+.paq[data-paq="11"] .eyes { border-radius: 12px; padding: .1em .3em; }
+.pantalla { width: 132px; height: 132px; border-radius: 50%; background: #000; border: 1px solid var(--borde); display: grid; place-content: center;
+  box-shadow: 0 0 42px -8px color-mix(in srgb, var(--cara) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, .1); }
+.pantalla .eyes { font-size: 58px; }
 .pantalla .eyes i { animation: parpadeo 5s infinite; }
 @keyframes parpadeo { 0%, 93%, 100% { transform: none; } 96% { transform: scaleY(.12); } }
 @media (prefers-reduced-motion: reduce) { .pantalla .eyes i { animation: none; } }
-.paqs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.paq { background: rgba(0, 0, 0, .25); border-radius: 16px; padding: 12px 2px 8px; display: grid; justify-items: center; gap: 6px; border: 2px solid transparent; font-size: 12px; }
+.paqs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.paqs .paq { grid-column: span 2; }
+.paqs .paq:nth-last-child(-n+2) { grid-column: span 3; }
+.paq { background: rgba(0, 0, 0, .25); border-radius: 16px; min-height: 66px; padding: 10px 6px 8px; display: grid; justify-items: center; align-content: center; gap: 6px;
+  border: 2px solid transparent; font-size: 14px; font-weight: 500; }
 .paq .eyes { font-size: 20px; }
-.paq.sel { border-color: var(--azul); background: rgba(10, 132, 255, .18); }
-.colores { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.colores button, .colores input { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--borde); padding: 0; background: var(--c); }
-.colores button.sel { border-color: #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .5) inset; }
+.paq.sel { border-color: var(--azul); background: rgba(10, 132, 255, .2); }
+.colores { display: grid; grid-template-columns: repeat(4, 48px); justify-content: space-between; gap: 10px; max-width: 260px; margin: 2px auto 0; }
+.colores button, .colores input { width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--borde); padding: 0; background: var(--c); }
+.colores button.sel { border-color: #fff; box-shadow: 0 0 0 3px rgba(0, 0, 0, .55) inset; }
 .colores input { background: conic-gradient(#f55, #fc3, #5e8, #3cf, #a7f, #f55); overflow: hidden; }
 .colores input::-webkit-color-swatch-wrapper, .colores input::-webkit-color-swatch { opacity: 0; }
-.face { background: rgba(0, 0, 0, .25); border-radius: 14px; padding: 12px 4px 8px; display: grid; justify-items: center; gap: 6px; font-size: 12px; --cara: var(--c); }
-.face .eyes { font-size: 22px; }
+.face { background: rgba(0, 0, 0, .25); border-radius: 14px; min-height: 64px; padding: 10px 4px 8px; display: grid; justify-items: center; align-content: center; gap: 6px;
+  font-size: 14px; --cara: var(--c); }
+.face .eyes { font-size: 20px; }
 
-/* Mapi y Mascota Auto: su dibujito arriba */
-.redonda { width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle at 50% 60%, #1a2a5a, #0b1430 70%); border: 4px solid #11151f;
-  box-shadow: 0 0 0 1px var(--borde), 0 0 40px -6px rgba(79, 195, 255, .5); position: relative; overflow: hidden; }
+/* Mapi: su pantallita compacta arriba */
+.redonda { width: 144px; height: 118px; border-radius: 22px; background: radial-gradient(circle at 50% 60%, #1a2a5a, #0b1430 70%); border: 3px solid #11151f;
+  box-shadow: 0 0 0 1px var(--borde), 0 0 36px -6px rgba(79, 195, 255, .45); position: relative; overflow: hidden; }
 .redonda::before { content: ""; position: absolute; left: 50%; top: 38%; width: 10px; height: 70%; background: #4c8bf5; transform: translateX(-50%) perspective(80px) rotateX(55deg); transform-origin: bottom; border-radius: 4px; }
-.redonda::after { content: ""; position: absolute; left: 50%; top: 66%; width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 18px solid #fff; transform: translateX(-50%); }
-.carro { width: 230px; height: 120px; border-radius: 22px; background: linear-gradient(160deg, #23306b, #101a3d); border: 1px solid var(--borde); position: relative; overflow: hidden;
-  box-shadow: 0 0 40px -8px rgba(255, 159, 67, .45); }
-.carro b { position: absolute; left: 18px; bottom: 10px; width: 64px; height: 64px; border-radius: 50% 50% 46% 46%; background: #f28c28; }
-.carro b::before, .carro b::after { content: ""; position: absolute; top: -12px; border-left: 12px solid transparent; border-right: 12px solid transparent; border-bottom: 20px solid #f28c28; }
-.carro b::before { left: 2px; } .carro b::after { right: 2px; }
-.carro i { position: absolute; right: 16px; top: 16px; width: 110px; height: 32px; border-radius: 16px; background: rgba(255, 255, 255, .2); border: 1px solid rgba(255, 255, 255, .5); }
-.carro u { position: absolute; right: 16px; bottom: 14px; width: 128px; height: 26px; border-radius: 13px; background: rgba(255, 255, 255, .14); }
+.redonda::after { content: ""; position: absolute; left: 50%; top: 64%; width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 18px solid #fff; transform: translateX(-50%); }
 
-/* pestañas: una cápsula de vidrio flotando abajo */
+/* barra de 4 pestañas abajo: 14 px legibles y >= 54 px de alto */
 nav { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; padding: 6px; z-index: 6; border-radius: 28px;
-  background: rgba(30, 34, 52, .6); border: 1px solid var(--borde); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .12); }
-nav button { flex: 1; min-width: 0; padding: 8px 0 6px; display: grid; justify-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); border-radius: 22px; transition: .2s; }
-nav button svg { width: 23px; height: 23px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-nav button.on { color: #fff; background: rgba(255, 255, 255, .14); }
-.toast { position: fixed; left: 16px; right: 16px; bottom: calc(100px + env(safe-area-inset-bottom)); background: rgba(40, 44, 64, .85); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
-  border: 1px solid var(--borde); padding: 12px 16px; border-radius: 16px; opacity: 0; transform: translateY(8px); transition: .25s; pointer-events: none; z-index: 7; }
+  background: rgba(24, 28, 46, .78); border: 1px solid var(--borde); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .48), inset 0 1px 0 rgba(255, 255, 255, .12); }
+nav button { position: relative; flex: 1; min-width: 0; min-height: 54px; padding: 7px 2px 6px; display: grid; justify-items: center; align-content: center; gap: 3px;
+  font-size: 14px; font-weight: 500; color: var(--muted); border-radius: 22px; transition: .2s; white-space: nowrap; }
+nav button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+nav button.on { color: #fff; background: rgba(255, 255, 255, .16); font-weight: 600; }
+.nav-dot { position: absolute; top: 8px; right: calc(50% - 16px); width: 9px; height: 9px; border-radius: 50%; background: var(--amarillo); box-shadow: 0 0 8px var(--amarillo); }
+
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); background: rgba(34, 38, 58, .94); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  border: 1px solid var(--borde); padding: 13px 16px; border-radius: 16px; font-size: 15px; opacity: 0; transform: translateY(8px); transition: .25s; pointer-events: none; z-index: 7; }
 .toast.on { opacity: 1; transform: none; }
-/* mientras se actualiza un firmware: tapa toda la app */
-.bloqueo { position: fixed; inset: 0; z-index: 20; background: rgba(4, 6, 14, .82); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); display: grid; place-items: center; padding: 24px; touch-action: none; }
-.bloqueo[hidden], #sinoCaja[hidden], #sinoSalirFila[hidden], #sinoVer[hidden] { display: none; }
+
+/* cortina de actualización OTA */
+.bloqueo { position: fixed; inset: 0; z-index: 20; background: rgba(4, 6, 14, .84); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); display: grid; place-items: center; padding: 24px; touch-action: none; }
 .bloqueo .card { width: 100%; max-width: 380px; padding: 22px; display: grid; gap: 14px; }
 .bloqueo b.t { font-size: 20px; }
 .barra { height: 10px; background: rgba(255, 255, 255, .12); border-radius: 5px; overflow: hidden; }
 .barra b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #3a9bff, #30d158); border-radius: 5px; transition: width .2s linear; }
 #otaPct { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
 .lista-fav .fila { padding: 10px 16px; }
-pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text; padding: 12px 16px; color: var(--muted); }
-/* el aro del giro: cada color se ve animado, llenándose como en Mapi */
-.aros { display: flex; gap: 10px; flex-wrap: wrap; padding: 4px 0 10px; }
-.aro { background: none; border: 2px solid transparent; border-radius: 16px; padding: 6px 6px 4px; color: var(--ink); font: inherit; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.aro.si { border-color: var(--ink); background: rgba(255, 255, 255, .08); }
-.aro svg { width: 52px; height: 52px; transform: rotate(-90deg); }
+pre.reg { margin: 0; max-height: 300px; overflow: auto; font: 14px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text;
+  padding: 12px 14px; border-radius: 14px; background: rgba(0, 0, 0, .28); color: var(--muted); }
+
+/* aro del giro en Mapi */
+.aros { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 4px 12px 14px; max-width: 420px; }
+.aro { background: rgba(255, 255, 255, .04); border: 2px solid transparent; border-radius: 16px; min-width: 0; min-height: 82px; padding: 8px 2px 6px;
+  color: var(--ink); font: inherit; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.aro.si { border-color: var(--ink); background: rgba(255, 255, 255, .11); }
+.aro svg { width: 48px; height: 48px; transform: rotate(-90deg); }
 .aro .carril { fill: none; stroke-width: 5; opacity: .2; }
 .aro .lleno { fill: none; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 126; stroke-dashoffset: 126; animation: aroLlena 2.6s ease-in infinite; }
 .aro .chispa { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 116; opacity: .75; animation: aroChispa 1.1s linear infinite; }
@@ -162,24 +199,117 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
 <body>
 
 <div class="top">
-  <h1 id="titulo">Gigi</h1>
+  <h1 id="titulo">Carro</h1>
   <div class="pills">
-    <button class="pill" id="conn"><span class="dot" id="dot"></span><span id="connTxt">Buscando a Gigi…</span></button>
-    <span class="pill"><span class="dot" id="dotMapi"></span><span id="mapiPill">Mapi</span></span>
+    <button class="pill" id="conn"><span class="dot" id="dot"></span><span id="connTxt">Gigi…</span></button>
+    <button class="pill" id="mapiPillBtn"><span class="dot" id="dotMapi"></span><span id="mapiPill">Mapi</span></button>
     <button class="pill" id="carroPill" hidden>📍 <span id="carroPillTxt">Mi carro</span></button>
   </div>
 </div>
 
-<!-- ================= GIGI: la pantalla redonda ================= -->
-<section id="tab-cubi">
+<!-- ================= 1. CARRO (pantalla inicial: Mi carro, destino y pantalla de Android Auto) ================= -->
+<section id="tab-auto">
+  <div class="card">
+    <div class="in">
+      <button class="btn main" id="miCarroIr">📍 Ver mi carro</button>
+    </div>
+    <div class="fila" id="parqueoCaja">
+      <span>¿Dónde parqueaste?<small id="parqueoNota">Se guarda sola al apagar a Gigi. No sale del celular.</small></span>
+      <button class="enlace" id="parqueoIr" hidden>Abrir</button>
+    </div>
+  </div>
+
+  <h2>Ir a un destino</h2>
+  <div class="card">
+    <div class="lista-fav" id="favLista"></div>
+    <div class="in">
+      <div class="recientes" id="favRecientes" hidden></div>
+      <input type="text" id="destino" placeholder="¿A dónde vas?" autocomplete="off">
+      <div class="dos"><button class="btn main" id="trazar">Trazar ruta</button><button class="btn" id="quitarRuta">Quitar</button></div>
+      <p class="note" id="rutaNota" hidden></p>
+      <button class="btn" id="irMaps">Abrir en Google Maps</button>
+    </div>
+    <div class="in" id="casaCaja" hidden><button class="btn" id="casaAqui">🏠 Estoy en mi casa: guardarla aquí</button><p class="note">Google no comparte la Casa que tienes en Maps. Se guarda solo en tu celular.</p></div>
+    <details class="mas"><summary>Agregar favorito</summary>
+      <div class="in">
+        <input type="text" id="favNombre" placeholder="Nombre (ej. Casa, Trabajo)" autocomplete="off">
+        <input type="text" id="favDestino" placeholder="Dirección o lugar" autocomplete="off">
+        <button class="btn" id="favGuardar">Guardar favorito</button>
+        <button class="btn" id="favAqui">Guardar el lugar donde estoy</button>
+      </div>
+    </details>
+  </div>
+
+  <h2>Pantalla del carro</h2>
+  <div class="card">
+    <div class="fila"><span>Gata</span><select id="carroZelda" aria-label="Gata"><option value="1">Zelda</option><option value="2">Charlotte</option></select></div>
+    <div class="fila"><span>Qué mostrar</span><select id="carroVista" aria-label="Qué mostrar"><option value="0">Mascota y mapa</option><option value="1">Solo la mascota</option><option value="2">Solo el mapa</option></select></div>
+    <div class="fila"><span>Tamaño de la gata</span><select id="carroZeldaTam" aria-label="Tamaño de la gata"><option value="0">Grande</option><option value="1">Mediana</option><option value="2">Pequeña</option></select></div>
+    <div class="fila"><span>Forma de la pila</span><select id="carroPila" aria-label="Forma de la pila"><option value="0">Gato de vidrio</option><option value="1">Gato oscuro</option><option value="2">Pastilla</option><option value="4">Huella</option><option value="5">Corazón</option><option value="6">Carrito</option><option value="3">No mostrar</option></select></div>
+  </div>
+
+  <h2>Avanzado</h2>
+  <div class="card">
+    <details class="mas"><summary>Más ajustes del carro</summary>
+      <div class="fila"><span>Fondo<small>Se ve en “Solo la mascota” o con el mapa propio</small></span><select id="carroFondo" aria-label="Fondo"><option value="-1">Automático</option><option value="0">Cielo</option><option value="1">Chicle</option><option value="2">Menta</option><option value="3">Lila</option><option value="4">Noche</option></select></div>
+      <div class="fila"><span>Tu carro en el mapa</span><select id="carroAuto" aria-label="Tu carro en el mapa"><option value="1">Crema</option><option value="2">Verde menta</option><option value="3">Gris</option><option value="4">Rojo</option><option value="5">Azul</option><option value="6">Negro</option><option value="0">Flechita de Google</option></select></div>
+      <div class="fila"><span>Consumo promedio<small>kWh/100 km del tablero. De ahí sale la autonomía.</small></span><input type="number" id="consumoCarro" min="8" max="35" step="0.1" inputmode="decimal" aria-label="Consumo promedio"></div>
+      <div class="fila"><span>Mapa en el carro<small>Cambia al volver a conectar el carro</small></span><select id="googleUsar" aria-label="Mapa en el carro"><option value="1">Google</option><option value="0">El propio</option></select></div>
+      <label class="fila"><span>Detectar baches y frenones<small>Usa el sensor de movimiento y el GPS andando</small></span><span class="sw"><input type="checkbox" id="bacheDetector"><i></i></span></label>
+    </details>
+    <details class="mas"><summary>Pruebas de la gata</summary>
+      <div class="in">
+        <p class="note">Dispara una reacción en la pantalla del carro al instante.</p>
+        <div class="dos"><button class="btn" id="bacheProbar">Probar bache</button><button class="btn" id="frenonProbar">Probar frenón</button></div>
+        <div class="dos"><button class="btn" id="giroIzq">Giro izquierda</button><button class="btn" id="giroDer">Giro derecha</button></div>
+      </div>
+    </details>
+    <details class="mas"><summary>Mapa propio sin internet</summary>
+      <div class="in">
+        <p class="note">Solo hace falta si usas “El propio” en vez de Google.</p>
+        <p class="note" id="paisEstado"></p>
+        <div class="dos"><button class="btn" id="paisBajar">Descargar Colombia</button><button class="btn peligro" id="paisBorrar">Borrar</button></div>
+        <p class="note">Mejor con WiFi. Datos © colaboradores de OpenStreetMap.</p>
+      </div>
+    </details>
+    <details class="mas"><summary>Registro del carro</summary>
+      <div class="in">
+        <div class="dos"><button class="btn" id="carroCopiar">Copiar</button><button class="btn" id="carroCompartir">Compartir</button></div>
+        <p class="note" id="caidaNota" hidden></p>
+        <pre class="reg" id="carroReg">…</pre>
+      </div>
+    </details>
+  </div>
+</section>
+
+<!-- ================= 2. GIGI: el robot redondo ================= -->
+<section id="tab-cubi" hidden>
   <div class="card"><div class="hero">
     <div class="pantalla" id="pantalla" data-paq="1"><span class="eyes"><i></i><i></i></span></div>
+    <p class="note" id="info" style="text-align:center"></p>
     <button class="btn main" id="gemini">Hablar con Gemini</button>
-    <p class="note">Di “Hi Lili” o “Hola Cubi”, o toca dos veces su pantalla.</p>
+    <button class="btn" id="permisoGemini" hidden>Permitir abrir con pantalla apagada</button>
+    <p class="note" style="text-align:center">También responde con “Hi Lili”, “Hola Cubi” o doble toque en su pantalla.</p>
   </div></div>
 
-  <h2>Mascota</h2>
-  <div class="card"><div class="in">
+  <div class="card aviso" id="gigiSinCon">
+    <div class="fila">
+      <span>Gigi desconectada<small>Conéctala para cambiar sus ajustes.</small></span>
+      <button class="enlace" id="gigiBuscarBtn">Buscar</button>
+    </div>
+  </div>
+
+  <h2>Atajos rápidos</h2>
+  <div class="card" id="gigiAtajos"><div class="in">
+    <div class="tres">
+      <button class="btn" id="gigiDia">☀️ Día</button>
+      <button class="btn" id="gigiNoche">🌙 Noche</button>
+      <button class="btn" id="gigiSilencio">🔇 Silencio</button>
+    </div>
+  </div></div>
+
+  <h2>Aspecto</h2>
+  <div class="card" id="gigiAspecto"><div class="in">
     <div class="paqs">
       <button class="paq" data-paq="1"><span class="eyes"><i></i><i></i></span>Gigi</button>
       <button class="paq" data-paq="8"><span class="eyes"><i></i><i></i></span>Pancho</button>
@@ -191,223 +321,188 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
   </div></div>
 
   <h2>Pantalla y sonido</h2>
-  <div class="card">
-    <div class="desliza"><div class="fila"><span>Tamaño de la cara</span><span class="val" id="vTam"></span></div><input type="range" id="tam" min="50" max="150" step="5"></div>
-    <div class="desliza" style="border-top:1px solid var(--line)"><div class="fila"><span>Brillo</span><span class="val" id="vBri"></span></div><input type="range" id="bri" min="10" max="255"></div>
-    <div class="desliza" style="border-top:1px solid var(--line)"><div class="fila"><span>Volumen</span><span class="val" id="vVol"></span></div><input type="range" id="vol" min="0" max="100"></div>
-    <div class="fila" style="border-top:1px solid var(--line)"><span>Sonidos del robot</span><label class="sw"><input type="checkbox" id="son"><i></i></label></div>
-    <div class="fila"><span>Apagarse con el carro<small>Se despide al minuto de quitarle el USB</small></span><label class="sw"><input type="checkbox" id="carro"><i></i></label></div>
-    <div class="fila"><span>Girar la pantalla<small>Según dónde te quede el USB-C</small></span><select id="gir" aria-label="Girar la pantalla"><option value="0">Normal</option><option value="1">90°</option><option value="2">180°</option><option value="3">270°</option></select></div>
+  <div class="card" id="gigiPantalla">
+    <div class="desliza"><div class="fila"><span>Brillo</span><span class="val" id="vBri"></span></div><input type="range" id="bri" min="10" max="255" aria-label="Brillo"></div>
+    <div class="desliza"><div class="fila"><span>Volumen</span><span class="val" id="vVol"></span></div><input type="range" id="vol" min="0" max="100" aria-label="Volumen"></div>
+    <label class="fila"><span>Sonidos del robot</span><span class="sw"><input type="checkbox" id="son"><i></i></span></label>
   </div>
 
   <h2>Música</h2>
-  <div class="card">
-    <div class="fila"><span>Bailar con la música</span><label class="sw"><input type="checkbox" id="mus"><i></i></label></div>
-    <div class="fila"><span>Cantar con la letra</span><label class="sw"><input type="checkbox" id="lab"><i></i></label></div>
-    <div class="fila"><span>Instrumento según lo que suena<small>Prueba: el género escoge y el micrófono ajusta</small></span><label class="sw"><input type="checkbox" id="hib"><i></i></label></div>
-    <div class="fila"><span>Solo con la música del celular<small>Apagado, también baila con lo que oiga</small></span><label class="sw"><input type="checkbox" id="mc"><i></i></label></div>
-    <div class="fila"><span class="note" id="letraNota">…</span></div>
+  <div class="card" id="gigiMusica">
+    <label class="fila"><span>Bailar con la música</span><span class="sw"><input type="checkbox" id="mus"><i></i></span></label>
+    <label class="fila"><span>Cantar con la letra</span><span class="sw"><input type="checkbox" id="lab"><i></i></span></label>
+    <div class="fila"><span class="note" id="letraNota">…</span><button class="enlace" id="gigiPermMusica" hidden>Permitir</button></div>
   </div>
 
   <h2>Voz</h2>
   <div class="card">
-    <div class="fila"><span>“Hola Cubi” desde el celular</span><label class="sw"><input type="checkbox" id="hola"><i></i></label></div>
-    <div class="desliza" style="border-top:1px solid var(--line)"><div class="fila"><span>Oído de “Hi Lili”</span><span class="val" id="vWkg"></span></div><input type="range" id="wkg" min="0" max="6" step="1" value="2"></div>
-    <div class="fila" style="border-top:1px solid var(--line)"><span>Su voz</span><select id="vozCubi" aria-label="Voz de Gigi"></select></div>
-    <div class="desliza" style="border-top:1px solid var(--line)"><div class="fila"><span>Tono</span><span class="val">más agudo = más robotito</span></div><input type="range" id="tonoCubi" min="0.8" max="2" step="0.05" value="1.4"></div>
-    <div class="in"><div class="dos"><button class="btn" id="probarVoz">Probar voz</button><button class="btn" id="bajarVoces">Más voces</button></div>
-      <button class="btn" id="permisoGemini" hidden>Permitir abrir Gemini con la pantalla apagada</button></div>
+    <label class="fila"><span>“Hola Cubi” desde el celular<small id="holaNota">Escucha desde el celular cuando Gigi está conectada</small></span><span class="sw"><input type="checkbox" id="hola"><i></i></span></label>
   </div>
 
-  <h2>Aparte</h2>
+  <h2>Avanzado</h2>
   <div class="card">
-    <details class="mas"><summary>Caritas, sonidos y pruebas</summary>
+    <details class="mas" id="gigiAvanzado"><summary>Instalación y ajustes finos</summary>
+      <div class="desliza"><div class="fila"><span>Tamaño de la cara</span><span class="val" id="vTam"></span></div><input type="range" id="tam" min="50" max="150" step="5" aria-label="Tamaño de la cara"></div>
+      <div class="fila"><span>Girar la pantalla<small>Según dónde quede el cable USB-C</small></span><select id="gir" aria-label="Girar la pantalla"><option value="0">Normal</option><option value="1">90°</option><option value="2">180°</option><option value="3">270°</option></select></div>
+      <label class="fila"><span>Apagarse con el carro<small>Se despide al minuto de quitar el USB</small></span><span class="sw"><input type="checkbox" id="carro"><i></i></span></label>
+      <label class="fila"><span>Solo con música del celular<small>Apagado, también baila con lo que oiga</small></span><span class="sw"><input type="checkbox" id="mc"><i></i></span></label>
+      <label class="fila"><span>Instrumento según lo que suena<small>Prueba: combina género y micrófono</small></span><span class="sw"><input type="checkbox" id="hib"><i></i></span></label>
+      <div class="desliza"><div class="fila"><span>Oído de “Hi Lili”<small>Palabra de fábrica del robot (0 la apaga)</small></span><span class="val" id="vWkg"></span></div><input type="range" id="wkg" min="0" max="6" step="1" value="2" aria-label="Oído de Hi Lili"></div>
+      <div class="in"><button class="btn" id="adl">Invertir frenar y arrancar</button><p class="note">Toca si al frenar Gigi se alegra en vez de asustarse.</p></div>
+    </details>
+    <details class="mas"><summary>Voz propia de Gigi</summary>
+      <div class="in"><p class="note">Se usa cuando Gigi responde sin internet o con Claude.</p></div>
+      <div class="fila"><span>Su voz</span><select id="vozCubi" aria-label="Voz de Gigi"></select></div>
+      <div class="desliza"><div class="fila"><span>Tono</span><span class="val">más agudo = más robot</span></div><input type="range" id="tonoCubi" min="0.8" max="2" step="0.05" value="1.4" aria-label="Tono"></div>
+      <div class="in"><div class="dos"><button class="btn" id="probarVoz">Probar voz</button><button class="btn" id="bajarVoces">Más voces</button></div></div>
+    </details>
+    <details class="mas" id="gigiPruebas"><summary>Caritas, sonidos y pruebas</summary>
       <div class="in">
-        <p class="note">Para probar a Gigi a mano. Ella solita las usa cuando toca.</p>
+        <p class="note">Para probar a Gigi a mano. Sola las usa cuando toca.</p>
         <div class="tres" id="caras"></div>
         <div class="tres" id="sonidos"></div>
         <div class="dos"><button class="btn" data-demo="canto">Que cante</button><button class="btn" data-demo="baile">Que baile</button></div>
         <div class="dos"><button class="btn" data-ev="whatsapp">WhatsApp</button><button class="btn" data-ev="llamada">Llamada</button></div>
-        <button class="btn" id="adl">Si al frenar se alegra en vez de asustarse, toca aquí</button>
       </div>
     </details>
   </div>
 </section>
 
-<!-- ================= MAPI: la pantalla cuadrada del mapa ================= -->
+<!-- ================= 3. MAPI: la pantallita del mapa ================= -->
 <section id="tab-mapi" hidden>
   <div class="card"><div class="hero">
-    <div class="redonda" style="width:184px;height:151px;border-radius:26px"></div>
+    <div class="redonda"></div>
     <b id="mapiEstado" style="text-align:center">Buscando a Mapi…</b>
-    <p class="note" style="text-align:center">Va por su cuenta: se conecta directo a este celular, no pasa por Gigi.</p>
+    <p class="note" style="text-align:center">Se conecta directo a este celular por Bluetooth.</p>
   </div></div>
-  <h2>Lo que muestra</h2>
-  <div class="card">
-    <div class="fila"><span class="ico" style="background:#4c8bf5"><svg viewBox="0 0 24 24"><path d="M12 3 5 21l7-4 7 4z"/></svg></span><span>El mapa, siempre<small>Acostado como los navegadores, con los colores de Google</small></span></div>
-    <div class="fila"><span class="ico" style="background:#5e5ce6"><svg viewBox="0 0 24 24"><path d="M9 18V8h8M13 4l4 4-4 4"/></svg></span><span>El giro<small>De la ruta de Google Maps en el celular</small></span></div>
-    <div class="fila"><span class="ico" style="background:#30d158"><svg viewBox="0 0 24 24"><rect x="7" y="4" width="10" height="17" rx="2"/><path d="M10 2h4"/></svg></span><span>La pila del carro<small>Cuando hay Android Auto</small></span></div>
-    <div class="fila"><span class="ico" style="background:#ff9f0a"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg></span><span>La hora y el clima</span></div>
+
+  <div class="card aviso" id="mapiActAviso" hidden>
+    <div class="fila">
+      <span>Hay versión nueva para Mapi<small>Puedes instalarla desde Ajustes.</small></span>
+      <button class="enlace" data-ir="ajustes">Actualizar</button>
+    </div>
   </div>
-  <h2>Para que funcione</h2>
-  <div class="card">
-    <div class="fila"><span>Usar el GPS<small>Sin GPS usa la última ubicación del celular</small></span><label class="sw"><input type="checkbox" id="gps2"><i></i></label></div>
-    <div class="fila"><span>Actualizar a Mapi</span><button class="enlace" data-ir="ajustes">En Ajustes</button></div>
+
+  <div class="card aviso" id="mapiSinGps" hidden>
+    <label class="fila">
+      <span>GPS apagado<small>Préndelo para que Mapi siga tu carro en vivo (solo corre en el carro).</small></span>
+      <span class="sw"><input type="checkbox" id="gps2"><i></i></span>
+    </label>
   </div>
+
   <h2>Cómo se ve</h2>
   <div class="card">
-    <div class="fila"><span>Zoom del mapa<small id="mapiZoomV">100 %</small></span><input type="range" id="mapiZoom" min="0.5" max="2.5" step="0.1" value="1" style="width:50%"></div>
-    <div class="fila"><span>Tamaño de la flecha<small id="mapiFlechaV">100 %</small></span><input type="range" id="mapiFlecha" min="0.6" max="2.5" step="0.1" value="1" style="width:50%"></div>
-    <div class="fila"><span>Tamaño de los números<small id="mapiLetraV">100 %</small></span><input type="range" id="mapiLetra" min="0.7" max="1.5" step="0.05" value="1" style="width:50%"></div>
-    <div class="fila"><span>Ancho de la ruta<small id="mapiRutaV">100 %</small></span><input type="range" id="mapiRuta" min="0.5" max="1" step="0.05" value="1" style="width:50%"></div>
-    <div class="fila"><span>Pantalla al revés<small>Si Mapi va montada de cabeza</small></span><label class="sw"><input type="checkbox" id="mapiVoltear"><i></i></label></div>
-    <div class="fila"><span>Consumo promedio del carro<small>kWh/100 km, el que muestra el carro desde que lo restableciste. De ahí sale la autonomía.</small></span><input type="number" id="consumoCarro" min="8" max="35" step="0.1" inputmode="decimal" style="width:5.5em"></div>
-    <div class="fila"><span>Aro del giro<small>Se va llenando desde 300 m y queda completo en el giro</small></span></div>
+    <div class="desliza"><div class="fila"><span>Zoom del mapa</span><span class="val" id="mapiZoomV">100 %</span></div><input type="range" id="mapiZoom" min="0.5" max="2.5" step="0.1" value="1" aria-label="Zoom del mapa"></div>
+    <div class="desliza"><div class="fila"><span>Tamaño de la flecha</span><span class="val" id="mapiFlechaV">100 %</span></div><input type="range" id="mapiFlecha" min="0.6" max="2.5" step="0.1" value="1" aria-label="Tamaño de la flecha"></div>
+    <div class="desliza"><div class="fila"><span>Tamaño de los números</span><span class="val" id="mapiLetraV">100 %</span></div><input type="range" id="mapiLetra" min="0.7" max="1.5" step="0.05" value="1" aria-label="Tamaño de los números"></div>
+    <div class="fila"><span>Aro del giro<small>Se llena desde 300 m antes de girar</small></span></div>
     <div class="aros" id="mapiAros"></div>
-    <div class="fila"><span>Girar con el giroscopio de Mapi<small>Apagado: gira igual que el mapa de la pantalla del carro</small></span><label class="sw"><input type="checkbox" id="mapiImu"><i></i></label></div>
-    <div class="fila"><span>Datos del viaje</span><select id="mapiEstilo" aria-label="Datos del viaje"><option value="0">A los lados</option><option value="1">Abajo</option></select></div>
   </div>
-  <h2>Mapas sin internet</h2>
-  <div class="card">
-    <p class="note" style="margin:4px 0 10px">Busca y agrega las ciudades o departamentos por donde andas. Una ciudad baja 12 km a la redonda; un departamento, entero. También baja las carreteras entre lo que agregues. Mejor con WiFi.</p>
-    <input type="text" id="mapasBusca" placeholder="Buscar ciudad o departamento" autocomplete="off">
-    <div id="mapasOps"></div>
-    <div id="mapasZonas" style="margin-top:8px"></div>
-    <div class="fila"><span><small id="mapasNota">…</small></span><button class="enlace" id="mapasBajar">Descargar</button></div>
-  </div>
-</section>
 
-<!-- ================= MASCOTA AUTO: Zelda en la pantalla del carro ================= -->
-<section id="tab-auto" hidden>
-  <button class="btn main" id="miCarroIr" style="margin:6px 0 4px">🚗 ¿Dónde está mi carro?</button>
-  <div class="card"><div class="hero">
-    <div class="carro"><i></i><u></u><b></b></div>
-    <p class="note" style="text-align:center">Lo que sale al abrir Mascota Auto en la pantalla del carro. Lo que cambies aquí se ve allá al instante.</p>
-  </div></div>
-  <h2>Mascota</h2>
+  <h2>Calles sin internet (Mapi)</h2>
   <div class="card">
-    <div class="fila"><span>Personaje</span><select id="carroZelda" aria-label="Personaje"><option value="1">Zelda, la gata</option><option value="2">Charlotte, la diva</option></select></div>
-    <div class="fila"><span>Fondo</span><select id="carroFondo" aria-label="Fondo"><option value="-1">Automático</option><option value="0">Cielo</option><option value="1">Chicle</option><option value="2">Menta</option><option value="3">Lila</option><option value="4">Noche</option></select></div>
-    <div class="fila"><span>Vista</span><select id="carroVista" aria-label="Vista"><option value="0">Mascota y mapa</option><option value="1">Solo la mascota</option><option value="2">Solo el mapa</option></select></div>
-    <div class="fila"><span>Tamaño junto al mapa</span><select id="carroZeldaTam" aria-label="Tamaño"><option value="0">Grande</option><option value="1">Mediana</option><option value="2">Pequeña</option></select></div>
-    <div class="fila"><span>Pila del carro</span><select id="carroPila" aria-label="Pila"><option value="0">Gato de vidrio</option><option value="1">Gato oscuro</option><option value="2">Pastilla</option><option value="4">Huella</option><option value="5">Corazón</option><option value="6">Carrito</option><option value="3">No mostrar</option></select></div>
-    <div class="fila"><span>El carro en el mapa</span><select id="carroAuto" aria-label="Carro en el mapa"><option value="1">Crema</option><option value="2">Verde menta</option><option value="3">Gris</option><option value="4">Rojo</option><option value="5">Azul</option><option value="6">Negro</option><option value="0">La flechita de Google</option></select></div>
-  </div>
-  <h2>Pruebas</h2>
-  <div class="card">
-    <div class="fila"><span>Bache<small>La gata sale volando y vuelve corriendo</small></span><button class="btn" id="bacheProbar" style="width:auto;padding:8px 16px">Probar</button></div>
-    <div class="fila"><span>Frenón<small>La gata se va hacia delante con la frenada</small></span><button class="btn" id="frenonProbar" style="width:auto;padding:8px 16px">Probar frenón</button></div>
-    <div class="fila"><span>Giros<small>La gata señala para dónde es</small></span><button class="btn" id="giroIzq" style="width:auto;padding:8px 12px">Izquierda</button><button class="btn" id="giroDer" style="width:auto;padding:8px 12px">Derecha</button></div>
-    <div class="fila"><span>Detectar baches y frenones<small>Prueba: con el acelerómetro y el GPS del celular, andando</small></span><label class="sw"><input type="checkbox" id="bacheDetector"><i></i></label></div>
-  </div>
-  <h2>Mapa</h2>
-  <div class="card">
-    <div class="fila"><span>Mapa en el carro</span><select id="googleUsar" aria-label="Mapa en el carro"><option value="1">Google</option><option value="0">El propio</option></select></div>
-    <div class="in">
-      <input type="text" id="destino" placeholder="¿A dónde vamos?" autocomplete="off">
-      <div class="dos"><button class="btn main" id="trazar">Trazar ruta</button><button class="btn" id="quitarRuta">Quitar</button></div>
-      <button class="btn" id="irMaps">Ir con Google Maps</button>
-    </div>
-  </div>
-  <h2>Favoritos</h2>
-  <div class="card">
-    <div class="lista-fav" id="favLista"></div>
-    <div class="in">
-      <div class="dos"><input type="text" id="favNombre" placeholder="Nombre" autocomplete="off"><input type="text" id="favDestino" placeholder="Dirección" autocomplete="off"></div>
-      <button class="btn" id="favGuardar">Guardar favorito</button>
-    </div>
-  </div>
-  <h2>Aparte</h2>
-  <div class="card">
-    <details class="mas"><summary>Mapa sin internet</summary>
+    <div class="fila"><span>Mapas guardados<small id="mapasNota">…</small></span><button class="enlace" id="mapasBajar">Descargar</button></div>
+    <details class="mas"><summary>Elegir ciudades o departamentos</summary>
       <div class="in">
-        <p class="note" id="paisEstado"></p>
-        <div class="dos"><button class="btn" id="paisBajar">Descargar Colombia</button><button class="btn peligro" id="paisBorrar">Borrar</button></div>
-        <p class="note">Mejor con wifi. Datos © colaboradores de OpenStreetMap.</p>
+        <p class="note">Una ciudad baja 12 km alrededor; un departamento, entero, más las carreteras entre ellos. Mejor con WiFi.</p>
+        <input type="text" id="mapasBusca" placeholder="Buscar ciudad o departamento" autocomplete="off">
+        <div id="mapasOps"></div>
+        <div id="mapasZonas"></div>
       </div>
     </details>
-    <details class="mas" style="border-top:1px solid var(--line)"><summary>Lo que dice el carro</summary>
-      <pre class="reg" id="carroReg">…</pre>
+  </div>
+
+  <h2>Avanzado</h2>
+  <div class="card">
+    <details class="mas"><summary>Montaje y ajustes finos</summary>
+      <div class="desliza"><div class="fila"><span>Ancho de la ruta</span><span class="val" id="mapiRutaV">100 %</span></div><input type="range" id="mapiRuta" min="0.5" max="1" step="0.05" value="1" aria-label="Ancho de la ruta"></div>
+      <label class="fila"><span>Pantalla al revés<small>Apagado: cable a la izquierda (normal) · Prendido: cable a la derecha</small></span><span class="sw"><input type="checkbox" id="mapiVoltear"><i></i></span></label>
+      <label class="fila"><span>Girar con el sensor de Mapi<small>Apagado: gira igual que el mapa del carro</small></span><span class="sw"><input type="checkbox" id="mapiImu"><i></i></span></label>
+      <div class="fila"><span>Datos del viaje<small>Solo aplica en la pantalla redonda</small></span><select id="mapiEstilo" aria-label="Datos del viaje"><option value="0">A los lados</option><option value="1">Abajo</option></select></div>
     </details>
   </div>
 </section>
 
-<!-- ================= CONEXIONES ================= -->
-<section id="tab-conexiones" hidden>
-  <h2>Bluetooth</h2>
-  <div class="card">
-    <div class="fila"><span class="ico" style="background:var(--cubi)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="M9 10v3M15 10v3"/></svg></span><span>Gigi<small id="bleNota">Buscando…</small></span><button class="enlace" id="reconectar">Buscar</button></div>
-    <div class="fila"><span class="ico" style="background:var(--mapi)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7 9 16l3-2 3 2z"/></svg></span><span>Mapi<small id="mapiNota">Buscando…</small></span></div>
-  </div>
-  <h2>Mi carro</h2>
-  <div class="card">
-    <div class="fila"><span class="ico" style="background:var(--auto)"><svg viewBox="0 0 24 24"><path d="M5 16V11l2-5h10l2 5v5M5 16h14M7 19v-3M17 19v-3M8 12h.01M16 12h.01"/></svg></span><span>Rastreador SinoTrack<small id="sinoNota">Sin conectar</small></span><button class="enlace" id="sinoVer">Ver</button></div>
-    <div class="in" id="sinoCaja">
-      <input type="text" id="sinoUser" placeholder="Usuario" autocomplete="off" autocapitalize="off">
-      <input type="password" id="sinoPass" placeholder="Contraseña" autocomplete="off">
-      <button class="btn main" id="sinoConectar">Conectar</button>
-    </div>
-    <div class="in"><input type="text" id="carroNombre" placeholder="Nombre de tu carro (ej. el apodo que le tienes)" autocomplete="off" maxlength="24"></div>
-    <div class="fila"><span>Avisarme si el carro arranca y no voy en él<small>Si Gigi o Mapi están conectados, vas en él</small></span><label class="sw"><input type="checkbox" id="sinoAviso"><i></i></label></div>
-    <div class="fila" id="sinoSalirFila" hidden><span class="note">Solo se lee la ubicación: nunca se le cambia nada al rastreador. La cuenta queda solo en este celular.</span><button class="enlace" id="sinoSalir">Salir</button></div>
-  </div>
-  <h2>Spotify</h2>
-  <div class="card">
-    <div class="fila"><span class="ico" style="background:#1db954"><svg viewBox="0 0 24 24"><path d="M7 10c3-1 7-1 10 1M8 13.5c2.5-.8 5.5-.6 8 .8M9 17c2-.5 4-.4 6 .5"/></svg></span><span>Spotify<small id="spotifyNota">Para que Gigi ponga canciones</small></span><button class="enlace" id="spotify">Conectar</button></div>
-    <div class="fila" id="permisoMusicaFila"><span>Controlar la música<small>Para cantar con la letra y saber qué suena</small></span><button class="enlace" id="permisoMusica">Permitir</button></div>
-  </div>
-  <h2>Google</h2>
-  <div class="card">
-    <div class="fila"><span class="ico" style="background:#4285f4"><svg viewBox="0 0 24 24"><path d="M12 3 5 21l7-4 7 4z"/></svg></span><span>Mapa de Google<small id="googleEstado">…</small></span></div>
-    <div class="in">
-      <input type="password" id="googleLlave" placeholder="Pega aquí tu llave de Google Cloud" autocomplete="off">
-      <div class="dos"><button class="btn main" id="googleGuardar">Guardar</button><button class="btn peligro" id="googleQuitar">Quitar</button></div>
-      <button class="btn" id="googleAbrir">Abrir Google Cloud</button>
-      <p class="note">La navegación y la búsqueda de Google en la pantalla del carro. Google regala una cuota al mes; lo demás lo cobra a tu cuenta. La llave se guarda solo en este celular.</p>
-    </div>
-  </div>
-  <div id="claudeCaja" hidden>
-    <h2>Claude</h2>
-    <div class="card">
-      <div class="fila"><span>Clave de Claude guardada<small>Mientras esté, Gigi conversa con Claude en vez de Gemini</small></span><button class="enlace" id="quitarClaude">Quitar</button></div>
-    </div>
-  </div>
-</section>
-
-<!-- ================= AJUSTES ================= -->
+<!-- ================= 4. AJUSTES (actualizaciones, viaje y conexiones) ================= -->
 <section id="tab-ajustes" hidden>
   <h2>Actualizaciones</h2>
   <div class="card">
     <div class="fila"><span class="ico" style="background:#5e5ce6"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></span><span>La app<small id="verApp">…</small></span><button class="enlace" id="actApp">Actualizar</button></div>
     <div class="fila"><span class="ico" style="background:var(--cubi)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="M9 10v3M15 10v3"/></svg></span><span>Gigi<small id="verCubi">…</small></span><button class="enlace" id="actCubi">Actualizar</button></div>
     <div class="fila"><span class="ico" style="background:var(--mapi)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7 9 16l3-2 3 2z"/></svg></span><span>Mapi<small id="verMapi">…</small></span><button class="enlace" id="actMapi">Actualizar</button></div>
-    <div class="fila"><span class="ico" style="background:#30d158"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg></span><span>Actualizar todo<small id="todoEstado">Gigi y luego Mapi, una tras otra</small></span><button class="enlace" id="actTodo">Actualizar todo</button></div>
-    <div class="fila"><span class="note">Cada una tiene su número. Gigi y Mapi solo piden actualizarse cuando cambia su firmware.</span><button class="enlace" id="buscarVer">Revisar</button></div>
+    <div class="fila"><span class="ico" style="background:#30d158"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg></span><span>Gigi y Mapi<small id="todoEstado">Actualiza los dos robots, uno tras otro</small></span><button class="enlace" id="actTodo">Actualizar</button></div>
+    <div class="fila"><span class="note">La app se actualiza aparte. Gigi y Mapi solo cuando cambia su versión.</span><button class="enlace sutil" id="buscarVer">Revisar</button></div>
   </div>
+
   <h2>Viaje</h2>
   <div class="card">
-    <div class="fila"><span>Usar el GPS</span><label class="sw"><input type="checkbox" id="gps"><i></i></label></div>
-    <div class="fila"><span>Reaccionar al clima<small id="climaNota">Lluvia, sol, frío o calor</small></span><label class="sw"><input type="checkbox" id="clima"><i></i></label></div>
+    <label class="fila"><span>Usar el GPS<small>Solo se prende cuando estás en el carro</small></span><span class="sw"><input type="checkbox" id="gps"><i></i></span></label>
+    <label class="fila"><span>Reaccionar al clima<small id="climaNota">Lluvia, sol, frío o calor</small></span><span class="sw"><input type="checkbox" id="clima"><i></i></span></label>
   </div>
-  <h2>¿Dónde parqueé?</h2>
-  <div class="card">
-    <div class="fila"><span class="note" id="parqueoNota">Se guarda sola cuando Gigi se desconecta (se apagó el carro). No sale del celular.</span><button class="enlace" id="parqueoIr" hidden>Abrir</button></div>
+
+  <!-- Conexiones vive dentro de Ajustes (se conserva el id tab-conexiones) -->
+  <div id="tab-conexiones">
+    <h2>Bluetooth</h2>
+    <div class="card">
+      <div class="fila"><span class="ico" style="background:var(--cubi)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="M9 10v3M15 10v3"/></svg></span><span>Gigi<small id="bleNota">Buscando…</small></span><button class="enlace" id="reconectar">Buscar</button></div>
+      <div class="fila"><span class="ico" style="background:var(--mapi)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7 9 16l3-2 3 2z"/></svg></span><span>Mapi<small id="mapiNota">Buscando…</small></span></div>
+    </div>
+
+    <h2>Rastreador del carro</h2>
+    <div class="card">
+      <div class="fila"><span class="ico" style="background:var(--auto)"><svg viewBox="0 0 24 24"><path d="M5 16V11l2-5h10l2 5v5M5 16h14M7 19v-3M17 19v-3M8 12h.01M16 12h.01"/></svg></span><span>SinoTrack<small id="sinoNota">Sin conectar</small></span><button class="enlace" id="sinoVer" hidden>Abrir</button></div>
+      <div class="in" id="sinoCaja">
+        <input type="text" id="sinoUser" placeholder="Usuario" autocomplete="off" autocapitalize="off">
+        <input type="password" id="sinoPass" placeholder="Contraseña" autocomplete="off">
+        <button class="btn main" id="sinoConectar">Conectar</button>
+      </div>
+      <label class="fila"><span>Avisar si el carro arranca sin ti<small>Si Gigi o Mapi están conectadas, vas en él</small></span><span class="sw"><input type="checkbox" id="sinoAviso"><i></i></span></label>
+      <details class="mas"><summary>Nombre del carro y cuenta</summary>
+        <div class="in">
+          <input type="text" id="carroNombre" placeholder="Apodo de tu carro (ej. Ora)" autocomplete="off" maxlength="24">
+          <p class="note">Solo lee la ubicación: nunca cambia nada en el rastreador. La cuenta queda solo en este celular.</p>
+        </div>
+        <div class="fila" id="sinoSalirFila" hidden><span>Cerrar sesión de SinoTrack</span><button class="enlace peligro" id="sinoSalir">Salir</button></div>
+      </details>
+    </div>
+
+    <h2>Música y mapas</h2>
+    <div class="card">
+      <div class="fila"><span class="ico" style="background:#1db954"><svg viewBox="0 0 24 24"><path d="M7 10c3-1 7-1 10 1M8 13.5c2.5-.8 5.5-.6 8 .8M9 17c2-.5 4-.4 6 .5"/></svg></span><span>Spotify<small id="spotifyNota">Para que Gigi ponga canciones</small></span><button class="enlace" id="spotify">Conectar</button></div>
+      <div class="fila" id="permisoMusicaFila"><span>Controlar la música<small>Para cantar con la letra y saber qué suena</small></span><button class="enlace" id="permisoMusica">Permitir</button></div>
+      <details class="mas"><summary><span>Mapa de Google<small id="googleEstado">…</small></span></summary>
+        <div class="in">
+          <input type="password" id="googleLlave" placeholder="Pega aquí tu llave de Google Cloud" autocomplete="off">
+          <div class="dos"><button class="btn main" id="googleGuardar">Guardar</button><button class="btn peligro" id="googleQuitar">Quitar</button></div>
+          <button class="btn" id="googleAbrir">Abrir Google Cloud</button>
+          <p class="note">Navegación y búsqueda de Google en el carro. Google regala una cuota mensual; la llave queda solo en este celular.</p>
+        </div>
+      </details>
+    </div>
+
+    <div id="claudeCaja" hidden>
+      <h2>Claude</h2>
+      <div class="card">
+        <div class="fila"><span>Clave de Claude guardada<small>Mientras esté, Gigi conversa con Claude en vez de Gemini</small></span><button class="enlace peligro" id="quitarClaude">Quitar</button></div>
+      </div>
+    </div>
   </div>
-  <p class="note" id="info" style="text-align:center;margin:22px 0 0"></p>
 </section>
 
-<nav>
-  <button data-tab="cubi" class="on"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="M9 10v3M15 10v3"/></svg>Gigi</button>
+<nav aria-label="Pestañas principales">
+  <button data-tab="auto" class="on"><svg viewBox="0 0 24 24"><path d="M5 9V4l4 3h6l4-3v5a7 7 0 0 1-14 0zM10 12v1M14 12v1"/></svg>Carro</button>
+  <button data-tab="cubi"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="M9 10v3M15 10v3"/></svg>Gigi</button>
   <button data-tab="mapi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7 9 16l3-2 3 2z"/></svg>Mapi</button>
-  <button data-tab="auto"><svg viewBox="0 0 24 24"><path d="M5 9V4l4 3h6l4-3v5a7 7 0 0 1-14 0zM10 12v1M14 12v1"/></svg>Mascota Auto</button>
-  <button data-tab="conexiones"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Conexiones</button>
-  <button data-tab="ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ajustes</button>
+  <button data-tab="ajustes"><span class="nav-dot" id="badgeAjustes" hidden></span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ajustes</button>
 </nav>
-<div class="toast" id="toast"></div>
-<!-- Mientras se actualiza Gigi o Mapi: tapa toda la app, no deja tocar nada -->
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- Mientras se actualiza Gigi o Mapi: tapa toda la app -->
 <div class="bloqueo" id="bloqueo" hidden>
   <div class="card">
     <b class="t" id="otaTitulo">Actualizando a Gigi</b>
-    <p class="note" id="otaAviso">No cierres la app, no lo apagues y deja el celular cerca.</p>
+    <p class="note" id="otaAviso">No cierres la app, no la apagues y deja el celular cerca.</p>
     <div class="barra"><b id="otaBarra"></b></div>
     <div class="fila" style="padding:0;min-height:0"><span id="otaPct">0 %</span><span class="note" id="otaKb"></span></div>
   </div>
@@ -416,24 +511,46 @@ pre.reg { margin: 0; max-height: 320px; overflow: auto; font: 11px/1.35 ui-monos
 <script>
 const $ = id => document.getElementById(id);
 const A = () => window.Android;
-const TITULOS = {cubi: 'Gigi', mapi: 'Mapi', auto: 'Mascota Auto', conexiones: 'Conexiones', ajustes: 'Ajustes'};
-// las caritas para probar a mano (aparte): las que Gigi usa en el carro
+const TITULOS = { auto: 'Carro', cubi: 'Gigi', mapi: 'Mapi', ajustes: 'Ajustes' };
 const CARAS = [['saludo', 'Saludo', '#7CF7FF'], ['risa', 'Risa', '#FFE66B'], ['amor', 'Amor', '#FF8FCF'], ['sorpresa', 'Sorpresa', '#FFFFFF'],
-  ['guino', 'Guiño', '#7CF7FF'], ['curiosa', 'Curioso', '#9CC9FF'], ['feliz', 'Feliz', '#FFE66B'], ['triste', 'Triste', '#9CC9FF'],
-  ['sueno', 'Con sueño', '#C6B0FF'], ['llegamos', 'Llegamos', '#FFE66B'], ['frenazo', 'Frenazo', '#FF6A3D'], ['bache', 'Hueco', '#C3B5FF']];
+  ['guino', 'Guiño', '#7CF7FF'], ['curiosa', 'Curiosa', '#9CC9FF'], ['feliz', 'Feliz', '#FFE66B'], ['triste', 'Triste', '#9CC9FF'],
+  ['sueno', 'Sueño', '#C6B0FF'], ['llegamos', 'Llegamos', '#FFE66B'], ['frenazo', 'Frenazo', '#FF6A3D'], ['bache', 'Hueco', '#C3B5FF']];
 const SONIDOS = [['risa', 'Risa'], ['feliz', 'Feliz'], ['sorpresa', 'Sorpresa']];
+const GIGI_BLOQUES = ['gigiAtajos', 'gigiAspecto', 'gigiPantalla', 'gigiMusica', 'gigiAvanzado', 'gigiPruebas'];
 
-let vivo = false, tab = 'cubi', ini = true, actualizando = false;
+let vivo = false, tab = 'auto', ini = true, actualizando = false, hayPermFaltante = false;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2600); }
 
-// ---------- Bluetooth con Gigi: la parte Android conecta; aquí se mandan "id|ruta" y llegan "id|respuesta" ----------
+// Doble toque de seguridad (sin género) para acciones destructivas
+function dobleToque(btn, textoNormal, accion) {
+  let pidio = 0, timer = 0;
+  btn.onclick = () => {
+    if (Date.now() - pidio > 4000) {
+      pidio = Date.now(); btn.textContent = '¿Confirmas?';
+      clearTimeout(timer); timer = setTimeout(() => { btn.textContent = textoNormal; }, 4000);
+      return;
+    }
+    pidio = 0; clearTimeout(timer); btn.textContent = textoNormal; accion();
+  };
+}
+
+// ---------- Bluetooth con Gigi ----------
 const pend = {}; let sigId = 1;
 const TEXTO_BLE = { buscando: 'Buscando a Gigi…', conectando: 'Conectando con Gigi…', conectado: 'Gigi conectada', desconectado: 'Gigi desconectada',
   'no-encontrado': 'No encuentro a Gigi', apagado: 'Bluetooth apagado', 'sin-permiso': 'Falta permiso de Bluetooth' };
+const PILL_BLE = { buscando: 'Gigi…', conectando: 'Gigi…', conectado: 'Gigi', desconectado: 'Gigi',
+  'no-encontrado': 'Gigi', apagado: 'Gigi · sin BT', 'sin-permiso': 'Gigi · permiso' };
+function syncGigiVivo() {
+  $('gigiSinCon').hidden = vivo;
+  GIGI_BLOQUES.forEach(id => $(id).classList.toggle('sin-gigi', !vivo));
+}
 function bleEstado(s) {
   vivo = s === 'conectado';
   $('dot').classList.toggle('on', vivo);
-  $('connTxt').textContent = TEXTO_BLE[s] || s; $('bleNota').textContent = TEXTO_BLE[s] || s;
+  $('dot').classList.toggle('warn', s === 'buscando' || s === 'conectando');
+  $('connTxt').textContent = PILL_BLE[s] || 'Gigi';
+  $('bleNota').textContent = TEXTO_BLE[s] || s;
+  syncGigiVivo();
   if (vivo) { ini = true; estado(); }
 }
 function bleRespuesta(linea) {
@@ -441,7 +558,8 @@ function bleRespuesta(linea) {
   if (!p) return;
   delete pend[linea.slice(0, i)];
   const r = linea.slice(i + 1);
-  if (r.startsWith('!')) p.rej(new Error(r.slice(1))); else p.res(r.startsWith('{') ? JSON.parse(r) : r);
+  if (r.startsWith('!')) return p.rej(new Error(r.slice(1)));
+  try { p.res(r.startsWith('{') ? JSON.parse(r) : r); } catch (e) { p.rej(new Error('La respuesta de Gigi llegó cortada')); }
 }
 function api(path, ms = 3000) {
   return new Promise((res, rej) => {
@@ -452,14 +570,16 @@ function api(path, ms = 3000) {
     setTimeout(() => { if (pend[id]) { delete pend[id]; rej(new Error('Gigi no respondió')); } }, ms);
   });
 }
-const mandar = p => api(p).catch(e => toast(e.message));
-function conectar() { if (A()) A().bleBuscar(); }
-$('conn').onclick = () => { if (!vivo) conectar(); };
-$('reconectar').onclick = conectar;
+const mandar = p => api(p).catch(e => { toast(e.message); if (vivo) { ini = true; estado(); } });
+function conectar() { if (A()) { A().bleBuscar(); } }
+$('conn').onclick = () => { if (!vivo) { conectar(); toast('Buscando a Gigi…'); } else ir('cubi'); };
+$('reconectar').onclick = () => { conectar(); toast('Buscando a Gigi…'); };
+$('gigiBuscarBtn').onclick = () => { conectar(); toast('Buscando a Gigi…'); };
+$('mapiPillBtn').onclick = () => ir('mapi');
 
 // ---------- lo que cuenta Gigi ----------
 function pintarEstado(j) {
-  $('connTxt').textContent = 'Gigi conectada' + (j.bat >= 0 ? ' · ' + j.bat + '%' : '');
+  $('connTxt').textContent = 'Gigi' + (j.bat >= 0 ? ' ' + j.bat + '%' : '');
   if (j.fw !== undefined) { vFw = j.fw; notaVersiones(); }
   if (j.paq !== undefined) pintarPaq(j.paq);
   $('info').textContent = 'Gigi v' + j.ver + (j.carga ? ' · cargando' : j.usb ? ' · con USB' : ' · con batería');
@@ -471,14 +591,14 @@ function pintarEstado(j) {
     if (j.hib !== undefined) $('hib').checked = !!j.hib;
     if (j.gir !== undefined) $('gir').value = String(j.gir);
     if (j.wkg !== undefined) $('wkg').value = j.wkg;
-    if (j.ojos !== undefined && document.activeElement !== $('ojos')) pintarColor('#' + j.ojos.toString(16).padStart(6, '0'));
+    if (typeof j.ojos === 'number' && document.activeElement !== $('ojos')) pintarColor('#' + j.ojos.toString(16).padStart(6, '0'));
     $('bri').value = j.bri; $('vol').value = j.vol; $('son').checked = !!j.son; $('mus').checked = !!j.mus; if (j.mc !== undefined) $('mc').checked = !!j.mc;
     etiquetas();
   }
 }
 async function estado() { if (vivo) try { pintarEstado(await api('/estado')); } catch (e) {} }
 
-// ---------- ajustes de Gigi ----------
+// ---------- ajustes y atajos rápidos de Gigi ----------
 function etiquetas() {
   $('vBri').textContent = Math.round($('bri').value / 2.55) + '%';
   $('vTam').textContent = $('tam').value + '%';
@@ -498,6 +618,10 @@ $('mus').onchange = e => mandar('/ajuste?mus=' + (e.target.checked ? 1 : 0));
 $('mc').onchange = e => mandar('/ajuste?mc=' + (e.target.checked ? 1 : 0));
 $('gir').onchange = e => mandar('/ajuste?gir=' + e.target.value);
 $('adl').onclick = () => { mandar('/ajuste?adl=1'); toast('Listo: frenar y arrancar quedaron al revés'); };
+$('gigiDia').onclick = () => { $('bri').value = 210; $('son').checked = true; etiquetas(); mandar('/brillo?v=210'); mandar('/ajuste?son=1'); toast('Modo día en Gigi'); };
+$('gigiNoche').onclick = () => { $('bri').value = 64; etiquetas(); mandar('/brillo?v=64'); toast('Modo noche en Gigi'); };
+$('gigiSilencio').onclick = () => { $('son').checked = false; mandar('/ajuste?son=0'); toast('Gigi en silencio'); };
+
 const COLORES = ['#ffffff', '#5ee6ff', '#ff6fb0', '#ffd23f', '#7dff9a', '#b78cff', '#ff8a3d'];
 function pintarColor(c) {
   $('ojos').value = c; document.documentElement.style.setProperty('--cara', c);
@@ -524,24 +648,42 @@ CARAS.forEach(([n, t, c]) => {
 SONIDOS.forEach(([n, t]) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = '♪ ' + t; b.onclick = () => mandar('/sonar?n=' + n); $('sonidos').appendChild(b); });
 document.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => mandar('/evento?tipo=' + b.dataset.ev));
 document.querySelectorAll('[data-demo]').forEach(b => b.onclick = () => { mandar('/demo?t=' + b.dataset.demo); toast(b.dataset.demo === 'canto' ? 'Gigi está cantando…' : 'Gigi está bailando…'); });
-function letra() { if (A() && A().estadoLetra) $('letraNota').textContent = A().estadoLetra() || 'No suena música en el celular'; }
-setInterval(() => { if (tab === 'cubi') letra(); }, 2000);
+function letra() {
+  if (!A() || !A().estadoLetra) return;
+  const sinPerm = A().puedeTocarMusica && !A().puedeTocarMusica();
+  $('gigiPermMusica').hidden = !sinPerm;
+  $('letraNota').textContent = sinPerm ? 'Falta permiso para leer la música y la letra.' : (A().estadoLetra() || 'No suena música en el celular');
+}
+$('gigiPermMusica').onclick = () => { if (A()) { A().pedirTocarMusica(); toast('Busca Mascota Auto y actívalo'); } };
+setInterval(() => { if (tab === 'cubi') { letra(); holaEstadoVer(); } }, 2000);
 
 // ---------- voz ----------
 $('gemini').onclick = () => { if (A()) A().abrirAsistente(); };
-$('permisoGemini').onclick = () => A().pedirAbrirSolo();
-$('hola').onchange = e => A().holaCubi(e.target.checked);
-function holaEstado(si) { $('hola').checked = si; }
+$('permisoGemini').onclick = () => { if (A()) A().pedirAbrirSolo(); };
+$('hola').onchange = e => { if (A()) A().holaCubi(e.target.checked); setTimeout(holaEstadoVer, 400); };
+function holaEstado(si) { $('hola').checked = si; holaEstadoVer(); }
+function holaEstadoVer() {
+  if (!A() || !A().estadoHola) return;
+  const s = A().estadoHola();
+  if (s) $('holaNota').textContent = s.split(' — La última vez')[0];
+}
+const REGIONES = { co: 'Colombia', us: 'EE. UU.', es: 'España', mx: 'México', ar: 'Argentina', cl: 'Chile', pe: 'Perú', ve: 'Venezuela', xl: 'Latinoamérica', '419': 'Latinoamérica' };
+function etiquetaVoz(v, i) {
+  const m = String(v.n || '').toLowerCase().match(/(?:^|[-_])(co|us|es|mx|ar|cl|pe|ve|xl|419)(?:$|[-_])/);
+  const reg = m && REGIONES[m[1]] ? REGIONES[m[1]] : 'Español';
+  return (i === 0 ? '★ ' : '') + 'Voz ' + (i + 1) + ' · ' + reg + (v.red ? ' (internet)' : '');
+}
 function cargarVoces() {
   if (!A()) return;
-  const d = JSON.parse(A().vocesCubi() || '{}'), sel = $('vozCubi');
-  if (!d.voces || !d.voces.length) { setTimeout(cargarVoces, 1500); return; }   // la voz del celular tarda en arrancar
+  let d = {}; try { d = JSON.parse(A().vocesCubi() || '{}') || {}; } catch (e) { }
+  const sel = $('vozCubi');
+  if (!d.voces || !d.voces.length) { setTimeout(cargarVoces, 1500); return; }
   sel.innerHTML = '';
-  d.voces.forEach((v, i) => { const o = document.createElement('option'); o.value = v.n; o.textContent = (i === 0 ? '★ ' : '') + v.n + (v.red ? ' (internet)' : ''); sel.appendChild(o); });
+  d.voces.forEach((v, i) => { const o = document.createElement('option'); o.value = v.n; o.textContent = etiquetaVoz(v, i); sel.appendChild(o); });
   if (d.sel) sel.value = d.sel;
   $('tonoCubi').value = d.tono || 1.4;
 }
-const guardarVoz = () => A().vozCubi($('vozCubi').value, parseFloat($('tonoCubi').value));
+const guardarVoz = () => { if (A()) A().vozCubi($('vozCubi').value, parseFloat($('tonoCubi').value)); };
 $('vozCubi').onchange = guardarVoz; $('tonoCubi').onchange = guardarVoz; $('probarVoz').onclick = guardarVoz;
 let vocesAbiertas = false;
 $('bajarVoces').onclick = () => { if (!A()) return; vocesAbiertas = true; A().abrirVoces(); };
@@ -554,38 +696,42 @@ document.addEventListener('visibilitychange', () => {
 function mapi() {
   if (!A() || !A().mapiEstado) return;
   const e = A().mapiEstado(), si = e.startsWith('Conectado');
+  const buscando = /buscando|conectando/i.test(e), sinBt = /apagado/i.test(e);
   $('dotMapi').classList.toggle('on', si);
-  let pc = A().mapiPila ? A().mapiPila() : -1; const carga = pc >= 1000; if (carga) pc -= 1000;   // la pila de Mapi (si tiene)
-  $('mapiPill').textContent = si ? 'Mapi conectado' + (pc >= 0 ? ' · ' + pc + '%' + (carga ? ' ⚡' : '') : '') : 'Mapi';
-  $('mapiEstado').textContent = e; $('mapiNota').textContent = e;
+  $('dotMapi').classList.toggle('warn', !si && buscando);
+  let pc = A().mapiPila ? A().mapiPila() : -1; const carga = pc >= 1000; if (carga) pc -= 1000;
+  $('mapiPill').textContent = si ? 'Mapi' + (pc >= 0 ? ' ' + pc + '%' + (carga ? '⚡' : '') : '') : sinBt ? 'Mapi · BT' : buscando ? 'Mapi…' : 'Mapi';
+  $('mapiEstado').textContent = e;
+  $('mapiNota').textContent = si ? e : e + (buscando ? '' : ' (se busca sola cada 30 s)');
   if (A().mapasEstado) $('mapasNota').textContent = A().mapasEstado();
 }
 setInterval(mapi, 2000);
-// mapas sin internet: se busca, se escoge de la lista y queda en "lo que se baja"
-let mapasZ = []; try { mapasZ = JSON.parse(A().mapasZonas()); } catch (e) { }
+
+let mapasZ = []; try { if (A() && A().mapasZonas) mapasZ = JSON.parse(A().mapasZonas()); } catch (e) { }
+mapasZ = Array.isArray(mapasZ) ? mapasZ.filter(z => z && z.n) : [];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 function mapasPintar() {
   const n = A() && A().mapasCuenta ? A().mapasCuenta(JSON.stringify(mapasZ)) : 0;
-  $('mapasZonas').innerHTML = mapasZ.map((z, i) => `<div class="fila"><span>${esc(z.n)}<small>${esc(z.t)} · ${esc(z.d.split(',').slice(0, 2).join(','))}</small></span><button class="enlace" data-quita="${i}">Quitar</button></div>`).join('')
-    + (mapasZ.length ? `<p class="note" style="margin:6px 0">≈ ${n} cuadros, unos ${Math.max(1, Math.round(n * 0.012))} MB guardados (más las carreteras)${n > 6000 ? '. Es mucho: mejor con WiFi y el celular cargando.' : '.'}</p>` : '');
-  $('mapasZonas').querySelectorAll('[data-quita]').forEach(b => b.onclick = () => { mapasZ.splice(+b.dataset.quita, 1); A().mapasGuardar(JSON.stringify(mapasZ)); mapasPintar(); });
+  $('mapasZonas').innerHTML = mapasZ.map((z, i) => `<div class="fila"><span>${esc(z.n)}<small>${esc(z.t)} · ${esc(String(z.d || '').split(',').slice(0, 2).join(','))}</small></span><button class="enlace peligro" data-quita="${i}">Quitar</button></div>`).join('')
+    + (mapasZ.length ? `<p class="note" style="margin:6px 0">≈ ${n} cuadros, unos ${Math.max(1, Math.round(n * 0.012))} MB (más carreteras)${n > 6000 ? '. Es mucho: mejor con WiFi y cargando.' : '.'}</p>` : '');
+  $('mapasZonas').querySelectorAll('[data-quita]').forEach(b => b.onclick = () => { mapasZ.splice(+b.dataset.quita, 1); if (A()) A().mapasGuardar(JSON.stringify(mapasZ)); mapasPintar(); });
 }
 let mapasOpsL = [], mapasT;
 window.mapasOpciones = (q, r) => {
-  if (q !== $('mapasBusca').value.trim()) return;          // ya escribió otra cosa
+  if (q !== $('mapasBusca').value.trim()) return;
   let l = null; try { l = JSON.parse(r); } catch (e) { }
   mapasOpsL = l || [];
   $('mapasOps').innerHTML = l === null ? '<p class="note">No pude buscar (¿hay internet?).</p>' : !mapasOpsL.length ? '<p class="note">No encontré ciudades ni departamentos con ese nombre.</p>'
     : mapasOpsL.map((o, i) => `<div class="fila"><span>${esc(o.n)}<small>${esc(o.t)} · ${esc(o.d.split(',').slice(0, 2).join(','))}</small></span><button class="enlace" data-pon="${i}">Agregar</button></div>`).join('');
   $('mapasOps').querySelectorAll('[data-pon]').forEach(b => b.onclick = () => {
-    mapasZ.push(mapasOpsL[+b.dataset.pon]); A().mapasGuardar(JSON.stringify(mapasZ));
+    mapasZ.push(mapasOpsL[+b.dataset.pon]); if (A()) A().mapasGuardar(JSON.stringify(mapasZ));
     $('mapasBusca').value = ''; $('mapasOps').innerHTML = ''; mapasPintar();
   });
 };
 $('mapasBusca').oninput = () => {
   clearTimeout(mapasT); const q = $('mapasBusca').value.trim();
   if (q.length < 3) { $('mapasOps').innerHTML = ''; return; }
-  mapasT = setTimeout(() => { if (A() && A().mapasBuscar) { $('mapasOps').innerHTML = '<p class="note">Buscando…</p>'; A().mapasBuscar(q); } }, 700);   // una búsqueda por pausa
+  mapasT = setTimeout(() => { if (A() && A().mapasBuscar) { $('mapasOps').innerHTML = '<p class="note">Buscando…</p>'; A().mapasBuscar(q); } }, 700);
 };
 mapasPintar();
 if (A() && A().mapiAjuste) $('mapiEstilo').value = Math.round(A().mapiAjuste('mapiEstilo'));
@@ -598,7 +744,7 @@ $('consumoCarro').onchange = e => {
   if (A() && A().consumoCarroPon) { A().consumoCarroPon(v); toast('Listo: la autonomía arranca con ' + v.toFixed(1) + ' kWh/100 km'); }
 };
 $('mapiEstilo').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('mapiEstilo', +e.target.value); };
-{ // los colores del aro, cada uno con su animación; tocar uno lo escoge (Mapi cambia al segundo)
+{
   const aros = [['Verde', '#46dc82'], ['Naranja', '#ff8c28'], ['Azul', '#4c8bf5'], ['Cian', '#3cd2f0'], ['Sin aro', '']];
   let aroSel = A() && A().mapiAjuste ? Math.round(A().mapiAjuste('mapiAro')) : 0;
   const pinta = () => {
@@ -610,16 +756,17 @@ $('mapiEstilo').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('m
   };
   pinta();
 }
-if (A() && A().mapiAjuste) $('mapiVoltear').checked = Math.abs(A().mapiAjuste('mapiGiro')) > 90;
-$('mapiVoltear').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('mapiGiro', e.target.checked ? 180 : 0); };
-['mapiZoom', 'mapiFlecha', 'mapiLetra', 'mapiRuta'].forEach(k => {   // se ve en Mapi al segundo, mientras se mueve
-  const pon = v => { $(k + 'V').textContent = k === 'mapiGiro' ? Math.round(v) + '°' : Math.round(v * 100) + ' %'; };
+// En Mapi 1.8 el valor normal es 180° (cable a la izquierda); prendido = 0° (al revés)
+if (A() && A().mapiAjuste) $('mapiVoltear').checked = Math.abs(A().mapiAjuste('mapiGiro')) <= 90;
+$('mapiVoltear').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('mapiGiro', e.target.checked ? 0 : 180); };
+['mapiZoom', 'mapiFlecha', 'mapiLetra', 'mapiRuta'].forEach(k => {
+  const pon = v => { $(k + 'V').textContent = Math.round(v * 100) + ' %'; };
   if (A() && A().mapiAjuste) { $(k).value = A().mapiAjuste(k); pon(A().mapiAjuste(k)); }
   $(k).oninput = e => { pon(+e.target.value); if (A() && A().mapiAjustar) A().mapiAjustar(k, +e.target.value); };
 });
 $('mapasBajar').onclick = () => { if (!mapasZ.length) { toast('Primero busca y agrega una ciudad o departamento'); return; } if (A() && A().mapasBajar) { A().mapasBajar(); toast('Descargando los mapas…'); } };
 
-// ---------- Mascota Auto ----------
+// ---------- Carro: destino, recientes, favoritos, opciones y registro ----------
 ['carroZelda', 'carroFondo', 'carroVista', 'carroZeldaTam', 'carroPila', 'carroAuto'].forEach(k => {
   $(k).onchange = e => { if (A() && A().carroPon) A().carroPon(k, +e.target.value); };
   if (A() && A().carroOpcion) setTimeout(() => { $(k).value = A().carroOpcion(k); }, 500);
@@ -629,60 +776,116 @@ for (const [id, izq] of [['giroIzq', true], ['giroDer', false]]) $(id).onclick =
 $('frenonProbar').onclick = () => { if (A() && A().frenonProbar) { A().frenonProbar(); toast('¡Frenón! Mira la pantalla del carro'); } };
 if (A() && A().bacheDetector) setTimeout(() => { $('bacheDetector').checked = A().bacheDetector(); }, 500);
 $('bacheDetector').onchange = e => { if (A() && A().bacheDetectorPon) A().bacheDetectorPon(e.target.checked); };
-$('trazar').onclick = () => { if (A()) { A().destinoCubi($('destino').value); toast('Buscando la ruta…'); } };
-$('quitarRuta').onclick = () => { $('destino').value = ''; if (A()) A().destinoCubi(''); };
+
+// Historial rápido de últimos 3 destinos locales (1 toque para repetir)
+function leerRecientes() { try { const l = JSON.parse(localStorage.getItem('ultDestinos') || '[]'); return Array.isArray(l) ? l.slice(0, 3) : []; } catch (e) { return []; } }
+function guardarReciente(q) {
+  const s = q.trim(); if (!s) return;
+  const l = [s, ...leerRecientes().filter(x => x.toLowerCase() !== s.toLowerCase())].slice(0, 3);
+  try { localStorage.setItem('ultDestinos', JSON.stringify(l)); } catch (e) { }
+  pintarRecientes();
+}
+function pintarRecientes() {
+  const l = leerRecientes(), caja = $('favRecientes');
+  caja.hidden = !l.length; caja.textContent = '';
+  l.forEach(d => {
+    const b = document.createElement('button'); b.className = 'chip-rec';
+    const sp = document.createElement('span'); sp.textContent = '🕘 ' + d;
+    b.appendChild(sp); b.onclick = () => irADestino(d);
+    caja.appendChild(b);
+  });
+}
+function rutaEstadoVer() {
+  if (!A() || !A().estadoNav) return;
+  const dest = $('destino').value.trim(), s = A().estadoNav();
+  const mostrar = dest && s && !/^Esperando una ruta|^Apagado\./.test(s);
+  $('rutaNota').hidden = !mostrar;
+  if (mostrar) $('rutaNota').textContent = s;
+}
+function irADestino(d, etiqueta) {
+  const q = String(d || '').trim();
+  if (!q) return toast('Escribe un destino primero');
+  $('destino').value = q;
+  if (!etiqueta) guardarReciente(q);          // los favoritos ya tienen su botón “Ir”
+  if (A()) A().destinoCubi(q);
+  toast('Buscando ruta a ' + (etiqueta || q) + '…');
+  [800, 2500, 5000].forEach(t => setTimeout(rutaEstadoVer, t));
+}
+$('trazar').onclick = () => irADestino($('destino').value);
+$('quitarRuta').onclick = () => { $('destino').value = ''; $('rutaNota').hidden = true; if (A()) A().destinoCubi(''); toast('Ruta quitada'); };
 $('irMaps').onclick = () => { if (A() && A().irMaps) A().irMaps(); };
-if (A() && A().destinoTexto) setTimeout(() => { $('destino').value = A().destinoTexto(); }, 500);
+if (A() && A().destinoTexto) setTimeout(() => { $('destino').value = A().destinoTexto(); rutaEstadoVer(); }, 500);
+pintarRecientes();
+
 function favs() {
   if (!A() || !A().favLista) return;
   const caja = $('favLista'); caja.textContent = '';
-  A().favLista().split('\n').filter(r => r.includes('\t')).forEach((r, i) => {
-    const [n, d] = r.split('\t'), fila = document.createElement('div'), t = document.createElement('span'), b = document.createElement('button');
-    fila.className = 'fila'; t.innerHTML = '★ <b></b><small></small>'; t.querySelector('b').textContent = n; t.querySelector('small').textContent = d;
-    b.className = 'enlace'; b.textContent = 'Quitar'; b.onclick = () => { A().favQuita(i); favs(); };
-    fila.append(t, b); caja.append(fila);
+  $('casaCaja').hidden = /^(mi )?(casa|hogar)\b/im.test(A().favLista());
+  A().favLista().split('\n').forEach((r, i) => {      // i: el renglón de verdad, para quitar el que es
+    if (!r.includes('\t')) return;
+    const [n, d] = r.split('\t'), fila = document.createElement('div'), t = document.createElement('span'), acc = document.createElement('div');
+    const bIr = document.createElement('button'), bQuita = document.createElement('button');
+    fila.className = 'fila'; acc.className = 'acciones';
+    t.innerHTML = '★ <b></b><small></small>'; t.querySelector('b').textContent = n; t.querySelector('small').textContent = /^-?\d+\.\d+,-?\d+\.\d+$/.test(d) ? 'Lugar guardado' : d;
+    bIr.className = 'enlace'; bIr.textContent = 'Ir'; bIr.onclick = () => irADestino(d, n);
+    bQuita.className = 'enlace peligro'; bQuita.textContent = 'Quitar'; bQuita.onclick = () => { A().favQuita(i); favs(); };
+    acc.append(bIr, bQuita); fila.append(t, acc); caja.append(fila);
   });
 }
-$('favGuardar').onclick = () => { const n = $('favNombre').value.trim(), d = $('favDestino').value.trim(); if (n && d && A()) { A().favPon(n, d); $('favNombre').value = ''; $('favDestino').value = ''; favs(); } };
+$('favGuardar').onclick = () => {
+  const n = $('favNombre').value.trim(), d = $('favDestino').value.trim();
+  if (!n || !d) return toast('Escribe el nombre y la dirección');
+  if (A()) { A().favPon(n, d); $('favNombre').value = ''; $('favDestino').value = ''; favs(); toast('Favorito guardado'); }
+};
+const guardarAqui = n => { if (!A() || !A().favAqui) return; toast('Buscando dónde estás…'); A().favAqui(n); };
+$('casaAqui').onclick = () => guardarAqui('Casa');
+$('favAqui').onclick = () => { const n = $('favNombre').value.trim(); if (!n) return toast('Escribe el nombre primero'); guardarAqui(n); };
 setTimeout(favs, 500);
-const pais = () => { if (A() && A().paisEstado) $('paisEstado').textContent = A().paisEstado(); };
-$('paisBajar').onclick = () => { A().paisBajar(); pais(); };
-$('paisBorrar').onclick = () => { A().paisBorrar(); pais(); };
-setInterval(() => { if (tab === 'auto') pais(); }, 1500);
-document.querySelectorAll('details.mas').forEach(d => d.addEventListener('toggle', () => {
-  if (d.open && d.querySelector('#carroReg')) { const p = $('carroReg'); p.textContent = A() && A().carroRegistro ? A().carroRegistro() : '…'; p.scrollTop = p.scrollHeight; }
-}));
 
-// ---------- Conexiones ----------
-function spotifyEstado() { if (!A()) return; const si = A().spotifyConectado(); $('spotify').textContent = si ? 'Desconectar' : 'Conectar'; $('spotifyNota').textContent = si ? 'Conectado' : 'Para que Gigi ponga canciones'; }
-$('spotify').onclick = () => A().spotifyConectar();
-$('permisoMusica').onclick = () => { A().pedirTocarMusica(); toast('Busca Mascota Auto y actívalo'); };
+const pais = () => { if (A() && A().paisEstado) $('paisEstado').textContent = A().paisEstado(); };
+$('paisBajar').onclick = () => { if (A()) { A().paisBajar(); pais(); } };
+dobleToque($('paisBorrar'), 'Borrar', () => { if (A()) { A().paisBorrar(); pais(); toast('Mapa propio borrado'); } });
+setInterval(() => { if (tab === 'auto') { pais(); rutaEstadoVer(); } }, 2000);
+
+document.querySelectorAll('details.mas').forEach(d => d.addEventListener('toggle', () => {
+  if (d.open && d.querySelector('#carroReg')) {
+    const p = $('carroReg'); p.textContent = A() && A().carroRegistro ? A().carroRegistro() : '…'; p.scrollTop = p.scrollHeight;
+    const c = A() && A().caida ? A().caida() : '';
+    $('caidaNota').hidden = !c; if (c) $('caidaNota').textContent = 'Último cierre inesperado: ' + c;
+  }
+}));
+$('carroCopiar').onclick = () => { if (A() && A().copiar) { A().copiar($('carroReg').textContent || ''); toast('Registro copiado'); } };
+$('carroCompartir').onclick = () => { if (A() && A().compartir) A().compartir($('carroReg').textContent || ''); };
+
+// ---------- Conexiones (dentro de Ajustes) ----------
+function spotifyEstado() { if (!A()) return; const si = A().spotifyConectado(); $('spotify').textContent = si ? 'Desconectar' : 'Conectar'; $('spotifyNota').textContent = si ? 'Conectado' : 'Para poner canciones y tus listas'; }
+$('spotify').onclick = () => { if (A()) A().spotifyConectar(); };
+$('permisoMusica').onclick = () => { if (A()) { A().pedirTocarMusica(); toast('Busca Mascota Auto y actívalo'); } };
 function permisos() {
   if (!A()) return;
+  const sinMus = !A().puedeTocarMusica();
   $('permisoGemini').hidden = A().puedeAbrirSolo();
-  $('permisoMusicaFila').hidden = A().puedeTocarMusica();
+  $('permisoMusicaFila').hidden = !sinMus;
   $('claudeCaja').hidden = !(A().claudeListo && A().claudeListo());
+  hayPermFaltante = sinMus;
   spotifyEstado();
+  letra();
+  actualizarInsignia();
 }
-$('quitarClaude').onclick = () => { A().claudeClave(''); permisos(); toast('Listo: Gigi conversa con Gemini'); };
+$('quitarClaude').onclick = () => { if (A()) { A().claudeClave(''); permisos(); toast('Listo: Gigi conversa con Gemini'); } };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) permisos(); });
 if (A() && A().googleEstado) {
   const goo = () => { $('googleEstado').textContent = A().googleEstado(); };
   $('googleGuardar').onclick = () => { const k = $('googleLlave').value.trim(); if (k) { A().googleLlave(k); $('googleLlave').value = ''; } else if (A().googleAceptar) A().googleAceptar(); goo(); [2000, 8000, 20000].forEach(t => setTimeout(goo, t)); };
-  // Quitar pide un segundo toque: la llave se borró sola una mañana (seguramente un toque sin querer al bajar la pantalla)
-  let quitarPide = 0;
-  $('googleQuitar').onclick = () => {
-    const b = $('googleQuitar');
-    if (Date.now() - quitarPide > 4000) { quitarPide = Date.now(); b.textContent = '¿Seguro? Toca otra vez'; setTimeout(() => { b.textContent = 'Quitar'; }, 4000); return; }
-    quitarPide = 0; b.textContent = 'Quitar'; A().googleLlave(''); goo(); toast('Llave quitada');
-  };
+  dobleToque($('googleQuitar'), 'Quitar', () => { A().googleLlave(''); goo(); toast('Llave quitada'); });
   $('googleAbrir').onclick = () => A().googleAbrir();
   $('googleUsar').onchange = e => A().googleUsar(e.target.value === '1');
+  goo();
   setTimeout(() => { $('googleUsar').value = A().googleUsa() ? '1' : '0'; goo(); }, 500);
-  setInterval(() => { if (tab === 'conexiones') goo(); }, 2000);
+  setInterval(() => { if (tab === 'ajustes') goo(); }, 2500);
 }
 
-// ---------- Mi carro: el rastreador SinoTrack ----------
+// ---------- Mi carro: rastreador SinoTrack ----------
 function sinoVer() {
   if (!A() || !A().sinoConectado) return;
   const si = A().sinoConectado();
@@ -692,75 +895,87 @@ function sinoVer() {
 }
 function sinoListo(ok, msg) {
   $('sinoConectar').disabled = false; $('sinoNota').textContent = msg; toast(msg);
-  if (ok) { $('sinoPass').value = ''; sinoVer(); }
+  if (ok) { $('sinoPass').value = ''; sinoVer(); carroPill(); }
 }
 $('sinoConectar').onclick = () => {
   const u = $('sinoUser').value.trim(), p = $('sinoPass').value;
   if (!u || !p) return toast('Escribe el usuario y la contraseña');
-  $('sinoConectar').disabled = true; $('sinoNota').textContent = 'Conectando…'; A().sinoConectar(u, p);
+  $('sinoConectar').disabled = true; $('sinoNota').textContent = 'Conectando…'; if (A()) A().sinoConectar(u, p);
 };
-$('sinoSalir').onclick = () => { A().sinoSalir(); $('sinoUser').value = ''; sinoVer(); toast('Rastreador desconectado'); };
-$('sinoAviso').onchange = e => A().sinoAviso(e.target.checked);
-$('sinoVer').onclick = () => A().abrirMiCarro();
-// el nombre del carro (queda solo en este celular) y la pastilla de arriba "📍 Ubicación de …"
+dobleToque($('sinoSalir'), 'Salir', () => { if (A()) { A().sinoSalir(); $('sinoUser').value = ''; sinoVer(); carroPill(); toast('Rastreador desconectado'); } });
+$('sinoAviso').onchange = e => { if (A()) A().sinoAviso(e.target.checked); };
+$('sinoVer').onclick = () => { if (A()) A().abrirMiCarro(); };
 function carroPill() {
   const si = A() && A().sinoConectado && A().sinoConectado(), n = A() && A().carroNombre ? A().carroNombre() : '';
-  $('carroPill').hidden = !si; $('carroPillTxt').textContent = n ? 'Ubicación de ' + n : 'Mi carro';
+  $('carroPill').hidden = !si; $('carroPillTxt').textContent = n || 'Mi carro';
+  $('miCarroIr').textContent = si ? ('📍 Ver ' + (n || 'mi carro')) : '📍 Conectar rastreador de mi carro';
   if (document.activeElement !== $('carroNombre')) $('carroNombre').value = n;
 }
-$('carroPill').onclick = () => A().abrirMiCarro();
+$('carroPill').onclick = () => { if (A()) A().abrirMiCarro(); };
 $('carroNombre').onchange = e => { if (A() && A().carroNombrePon) A().carroNombrePon(e.target.value.trim()); carroPill(); };
 setTimeout(carroPill, 600); setInterval(carroPill, 5000);
-$('miCarroIr').onclick = () => { if (A() && A().sinoConectado && A().sinoConectado()) A().abrirMiCarro(); else { toast('Primero conecta el rastreador en Conexiones'); } };
+$('miCarroIr').onclick = () => {
+  if (A() && A().sinoConectado && A().sinoConectado()) A().abrirMiCarro();
+  else { ir('conexiones'); toast('Conecta aquí tu rastreador SinoTrack'); }
+};
 setTimeout(sinoVer, 500);
 
-// ---------- Ajustes: viaje y parqueo ----------
-function gpsEstado(si) { $('gps').checked = si; $('gps2').checked = si; }
-$('gps').onchange = e => { A().gpsCubi(e.target.checked); gpsEstado(e.target.checked); };
-$('gps2').onchange = e => { A().gpsCubi(e.target.checked); gpsEstado(e.target.checked); };
-$('clima').onchange = e => A().climaCubi(e.target.checked);
+// ---------- Viaje y parqueo ----------
+function gpsEstado(si) {
+  $('gps').checked = si; $('gps2').checked = si;
+  $('mapiSinGps').hidden = si;
+}
+$('gps').onchange = e => { if (A()) A().gpsCubi(e.target.checked); gpsEstado(e.target.checked); };
+$('gps2').onchange = e => { if (A()) A().gpsCubi(e.target.checked); gpsEstado(e.target.checked); };
+$('clima').onchange = e => { if (A()) A().climaCubi(e.target.checked); };
 function climaEstado(si) { $('clima').checked = si; }
 function climaTexto(s) { if (s) $('climaNota').textContent = s; }
 function parqueoVer() {
   if (!A()) return;
-  const p = A().parqueo().split(','), hay = p.length >= 3;
+  const p = A().parqueo().split(','), hay = p.length >= 3 && +p[2] > 0;
   $('parqueoIr').hidden = !hay;
   if (hay) {
     const d = new Date(+p[2]), hoy = new Date().toDateString() === d.toDateString();
-    $('parqueoNota').textContent = 'Guardado ' + (hoy ? 'hoy' : d.toLocaleDateString('es-CO', {weekday: 'long', day: 'numeric', month: 'short'}))
-      + ' a las ' + d.toLocaleTimeString('es-CO', {hour: 'numeric', minute: '2-digit'}) + '.' + (A().parqueoDir && A().parqueoDir() ? ' ' + A().parqueoDir() : '');
+    const hora = d.toLocaleTimeString('es-CO', {hour: 'numeric', minute: '2-digit'}).replace(/\.$/, '');
+    const dir = A().parqueoDir && A().parqueoDir() ? ' · ' + A().parqueoDir() : '';
+    $('parqueoNota').textContent = 'Guardado ' + (hoy ? 'hoy' : d.toLocaleDateString('es-CO', {weekday: 'long', day: 'numeric', month: 'short'})) + ' a las ' + hora + dir;
   }
 }
-$('parqueoIr').onclick = () => A().abrirParqueo();
+$('parqueoIr').onclick = () => { if (A()) A().abrirParqueo(); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) parqueoVer(); });
 
-// ---------- actualizaciones: la app, Gigi y Mapi, cada una con su número ----------
+// ---------- Actualizaciones ----------
 function otaEmpieza(total) { actualizando = true; $('otaTitulo').textContent = 'Actualizando a Gigi'; $('bloqueo').hidden = false; otaProgreso(0, total); }
 function otaProgreso(hecho, total) {
-  const p = Math.floor(hecho * 100 / total);
+  const p = total > 0 ? Math.floor(hecho * 100 / total) : 0;
   if (todoVa) $('todoEstado').textContent = 'Gigi… ' + p + ' %';
   $('otaBarra').style.width = p + '%'; $('otaPct').textContent = p + ' %';
   $('otaKb').textContent = Math.round(hecho / 1024) + ' de ' + Math.round(total / 1024) + ' KB';
 }
 function otaFin(ok, msg) { if (otaEspera) { const r = otaEspera; otaEspera = null; r(ok); } actualizando = false; $('bloqueo').hidden = true; if (A()) A().otaListo(); toast(ok ? '¡Listo! ' + msg : msg); }
 function otaCancelada() {}
-// Mapi se actualiza por su propia conexión: mientras tanto, la misma cortina con lo que va contando
-function mapiCortina() {
+function mapiCortina(intentos) {
   const sigue = A() && A().mapiActualizando && A().mapiActualizando();
   if (sigue) {
     $('otaTitulo').textContent = 'Actualizando a Mapi'; $('bloqueo').hidden = false;
     const e = A().mapiEstado(), m = e.match(/(\d+) %/); $('otaKb').textContent = e;
     if (m) { $('otaBarra').style.width = m[1] + '%'; $('otaPct').textContent = m[1] + ' %'; }
-    setTimeout(mapiCortina, 700);
+    setTimeout(() => mapiCortina(0), 700);
   } else if ($('otaTitulo').textContent === 'Actualizando a Mapi' && !$('bloqueo').hidden) {
     $('bloqueo').hidden = true; toast(A().mapiEstado());
+  } else if (intentos > 0) {
+    setTimeout(() => mapiCortina(intentos - 1), 1000);
   }
 }
-$('actCubi').onclick = () => { if (!vivo) return toast('Primero conecta a Gigi'); A().actualizarCubi(); };
-$('actMapi').onclick = () => { if (A() && A().actualizarMapi) { A().actualizarMapi(); [1500, 4000, 8000].forEach(t => setTimeout(mapiCortina, t)); } };
-$('actApp').onclick = () => A().actualizarApp();
-// "Actualizar todo": Gigi y, cuando termina bien, Mapi. Reutiliza actualizarCubi y actualizarMapi; la que no esté conectada
-// la salta y la que ya tenga la última no se reinstala. Al final: "Gigi ✓ · Mapi ✓".
+$('actCubi').onclick = () => { if (!vivo) return toast('Primero conecta a Gigi'); if (A()) A().actualizarCubi(); };
+$('actMapi').onclick = () => { if (A() && A().actualizarMapi) { A().actualizarMapi(); mapiCortina(30); } };
+let appBajando = false;
+$('actApp').onclick = () => {
+  if (!A() || appBajando) return;
+  appBajando = true; $('actApp').disabled = true; $('actApp').textContent = 'Descargando…';
+  A().actualizarApp();
+  setTimeout(() => { appBajando = false; notaVersiones(); }, 20000);
+};
 let todoVa = false, otaEspera = null;
 const esperar = ms => new Promise(r => setTimeout(r, ms));
 $('actTodo').onclick = async () => {
@@ -768,28 +983,26 @@ $('actTodo').onclick = async () => {
   todoVa = true; $('actTodo').disabled = true;
   const est = t => $('todoEstado').textContent = t, res = [];
   const v = n => '2.0.' + n;
-  // Gigi
   let gigiOk = true;
   if (!vivo) res.push('Gigi: sin conexión, la salto');
-  else if (vFw > 0 && vCubiUlt >= 0 && vFw >= vCubiUlt) res.push('Gigi: ya está en la última (' + v(vFw) + ')');
+  else if (vFw > 0 && vCubiUlt >= 0 && vFw >= vCubiUlt) res.push('Gigi: al día (' + v(vFw) + ')');
   else {
     est('Gigi… descargando');
     gigiOk = await new Promise(r => { otaEspera = r; A().actualizarCubi(); setTimeout(() => { if (otaEspera === r) { otaEspera = null; r(false); } }, 600000); });
     res.push(gigiOk ? 'Gigi ✓' : 'Gigi ✗');
   }
-  // Mapi, solo si Gigi no falló
-  if (!gigiOk) res.push('Mapi: no la toco porque Gigi falló');
+  if (!gigiOk) res.push('Mapi: sin tocar porque Gigi falló');
   else {
     const mv = A().mapiVersion ? A().mapiVersion() : '', mn = mv ? parseInt(mv.split('.').pop()) || 0 : -1;
     if (!(A().mapiEstado && A().mapiEstado().startsWith('Conectado'))) res.push('Mapi: sin conexión, la salto');
-    else if (mn > 0 && vMapiUlt >= 0 && mn >= vMapiUlt) res.push('Mapi: ya está en la última (' + mv + ')');
+    else if (mn > 0 && vMapiUlt >= 0 && mn >= vMapiUlt) res.push('Mapi: al día (' + mv + ')');
     else {
       est('Mapi… descargando'); A().actualizarMapi();
       let empezo = false, t0 = Date.now();
       for (;;) {
         await esperar(700);
         const e = A().mapiEstado();
-        if (A().mapiActualizando()) { if (!empezo) { empezo = true; mapiCortina(); } est('Mapi… ' + e); }
+        if (A().mapiActualizando()) { if (!empezo) { empezo = true; mapiCortina(0); } est('Mapi… ' + e); }
         else if (empezo) { res.push(/cort|fall|error|no pud/i.test(e) ? 'Mapi ✗' : 'Mapi ✓'); break; }
         else if (Date.now() - t0 > 90000) { res.push('Mapi ✗ (no arrancó)'); break; }
       }
@@ -798,40 +1011,60 @@ $('actTodo').onclick = async () => {
   todoVa = false; $('actTodo').disabled = false;
   est(res.join(' · ')); toast(res.join(' · ')); buscarVersion(true);
 };
-let vUltima = -1, vApp = -1, vFw = -1, vError = '', vCubiUlt = -1, vMapiUlt = -1;
-function versionGithub(ultima, mia, error, cubiUlt, mapiUlt) { vUltima = ultima; vApp = mia; vError = error || ''; vCubiUlt = cubiUlt === undefined ? ultima : cubiUlt; vMapiUlt = mapiUlt === undefined ? ultima : mapiUlt; notaVersiones(); }
-setInterval(() => { if (vUltima >= 0) notaVersiones(); }, 3000);   // la versión de Mapi llega cuando se conecta
+
+let vUltima = -1, vApp = -1, vFw = -1, vError = '', vCubiUlt = -1, vMapiUlt = -1, hayActPend = false;
+function actualizarInsignia() { $('badgeAjustes').hidden = !(hayActPend || hayPermFaltante); }
+function versionGithub(ultima, mia, error, cubiUlt, mapiUlt) {
+  vUltima = ultima;
+  vApp = mia > 0 ? mia : (A() && A().version ? A().version() : vApp);
+  vError = error || '';
+  vCubiUlt = cubiUlt === undefined ? ultima : cubiUlt;
+  vMapiUlt = mapiUlt === undefined ? ultima : mapiUlt;
+  notaVersiones();
+}
+setInterval(() => { if (vUltima >= 0) notaVersiones(); }, 3000);
 function boton(b, alDia, nada) { b.disabled = alDia || nada; b.textContent = alDia ? 'Al día' : 'Actualizar'; }
 function notaVersiones() {
   const v = n => '2.0.' + n;
-  $('verApp').textContent = vApp > 0 ? v(vApp) + (vUltima > vApp ? ' · hay nueva: ' + v(vUltima) : ' · la última') : (vError ? 'No pude revisar: ' + vError : '…');
-  boton($('actApp'), vApp > 0 && vUltima >= 0 && vApp >= vUltima, false);
-  $('verCubi').textContent = vFw < 0 ? 'Conéctalo para ver su versión' : vFw === 0 ? 'Compilado a mano' : v(vFw) + (vCubiUlt > vFw ? ' · hay nueva: ' + v(vCubiUlt) : ' · la última');
+  const hayApp = vApp > 0 && vUltima > vApp;
+  $('verApp').textContent = vApp > 0 ? v(vApp) + (hayApp ? ' · nueva: ' + v(vUltima) : vError ? ' · sin revisar' : ' · al día') : (vError ? 'Sin revisar: ' + vError : '…');
+  if (!appBajando) boton($('actApp'), vApp > 0 && vUltima >= 0 && vApp >= vUltima, false);
+  const hayCubi = vFw > 0 && vCubiUlt > vFw;
+  $('verCubi').textContent = vFw < 0 ? 'Conecta a Gigi para ver su versión' : vFw === 0 ? 'Compilado a mano' : v(vFw) + (hayCubi ? ' · nueva: ' + v(vCubiUlt) : ' · al día');
   boton($('actCubi'), vFw > 0 && vCubiUlt >= 0 && vFw >= vCubiUlt, vFw < 0);
   const mv = A() && A().mapiVersion ? A().mapiVersion() : '', mn = mv ? parseInt(mv.split('.').pop()) || 0 : -1;
   const con = A() && A().mapiEstado && A().mapiEstado().startsWith('Conectado');
-  $('verMapi').textContent = !con ? 'Conéctalo para ver su versión' : mn < 0 ? 'Versión de antes · hay nueva' : mv + (vMapiUlt > mn ? ' · hay nueva: ' + v(vMapiUlt) : ' · la última');
+  const hayMapi = con && (mn < 0 || (vMapiUlt > mn));
+  $('verMapi').textContent = !con ? 'Conecta a Mapi para ver su versión' : mn < 0 ? 'Versión anterior · hay nueva' : mv + (vMapiUlt > mn ? ' · nueva: ' + v(vMapiUlt) : ' · al día');
   boton($('actMapi'), mn > 0 && vMapiUlt >= 0 && mn >= vMapiUlt, !con);
+  $('mapiActAviso').hidden = !hayMapi;
+  if (!todoVa) boton($('actTodo'), !(hayCubi || hayMapi) && (vFw > 0 || mn > 0), !(vivo || con));
+  hayActPend = hayApp || hayCubi || hayMapi;
+  actualizarInsignia();
 }
 let verRevisada = 0;
 function buscarVersion(forzar) { if (!A() || (!forzar && Date.now() - verRevisada < 60000)) return; verRevisada = Date.now(); A().buscarVersion(); }
 $('buscarVer').onclick = () => { $('verApp').textContent = 'Revisando…'; buscarVersion(true); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarVersion(false); });
 
-// ---------- pestañas ----------
+// ---------- pestañas (4 principales + alias #conexiones) ----------
 function ir(t) {
-  tab = t; $('titulo').textContent = TITULOS[t];
-  document.querySelectorAll('nav button').forEach(o => o.classList.toggle('on', o.dataset.tab === t));
-  document.querySelectorAll('section').forEach(s => s.hidden = s.id !== 'tab-' + t);
-  window.scrollTo(0, 0);
-  if (t === 'auto') pais();
-  if (t === 'cubi') letra();
+  const irAConex = t === 'conexiones';
+  const destino = irAConex ? 'ajustes' : (TITULOS[t] ? t : 'auto');
+  tab = destino; $('titulo').textContent = TITULOS[destino];
+  document.querySelectorAll('nav button').forEach(o => o.classList.toggle('on', o.dataset.tab === destino));
+  document.querySelectorAll('section').forEach(s => s.hidden = s.id !== 'tab-' + destino);
+  if (irAConex) { $('tab-conexiones').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else window.scrollTo(0, 0);
+  if (destino === 'auto') { pais(); rutaEstadoVer(); parqueoVer(); }
+  if (destino === 'cubi') { letra(); holaEstadoVer(); }
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => ir(b.dataset.tab));
 document.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => ir(b.dataset.ir));
-if (TITULOS[location.hash.slice(1)]) ir(location.hash.slice(1));
+const hashTab = location.hash.slice(1);
+if (hashTab === 'conexiones' || TITULOS[hashTab]) ir(hashTab);
 
-etiquetas(); conectar(); permisos(); mapi(); buscarVersion(true);
+syncGigiVivo(); etiquetas(); conectar(); permisos(); mapi(); buscarVersion(true);
 setTimeout(cargarVoces, 800); setTimeout(parqueoVer, 600);
 if (A()) setTimeout(() => { holaEstado(A().holaActivo()); gpsEstado(A().gpsActivo()); climaEstado(A().climaActivo()); climaTexto(A().climaTexto()); }, 500);
 setInterval(estado, 2000);

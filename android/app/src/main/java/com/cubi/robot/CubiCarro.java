@@ -552,7 +552,9 @@ public class CubiCarro extends CarAppService {
                     // adentro de zelda(), después del fondo y antes de ella. La letra va abajo, en una tarjeta bajita.
                     final float aL = a.left, aT = a.top, aR = a.right, aW = a.width(), mZ = m, uZ = u, aB = a.bottom;
                     reprAncho = musica;                                                         // la letra ya no va en su caja: va dentro del reproductor de la barra
-                    karAlto = reprAncho && s != null && s.hayLetra() ? 25 * u : 0;              // lo que tapa la letra: el mapa deja el carrito más arriba
+                    double mg = nav && s != null ? s.metrosGiro() : -1;
+                    karGiro = mg >= 0 && mg <= (karGiro ? 350 : 300);                           // cerca del giro se quita la letra, para ver el mapa completo (350: que no parpadee en el borde)
+                    karAlto = reprAncho && !karGiro && s != null && s.hayLetra() ? 25 * u : 0;  // lo que tapa la letra: el mapa deja el carrito más arriba
                     final float abajo = a.bottom - Math.max(a.height() * (reprAncho ? 0.2f : 0.16f), 30) - m;
                     final boolean mapZ = !google && s != null && (hayMapa || (nav && s.carroDatos != null && !Double.isNaN(s.posLat))), navZ = mapZ && nav;
                     final Canvas cZ = c; final CubiService sZ = s;
@@ -1269,6 +1271,7 @@ public class CubiCarro extends CarAppService {
         private final RectF cancR = new RectF();                      // dónde quedó la X de cancelar el destino
         boolean tocaCancelar(float x, float y) { return cancR.contains(x, y); }
         private float corte;                                          // hasta dónde queda el mapa a la vista
+        private boolean karGiro;
         private float karAlto, colPie, colAntes;                        // el alto de la letra sobre el mapa; hasta dónde baja la columna de botones de la derecha (este cuadro y el anterior)
         private boolean sinCaja, noche;                               // sinCaja: el mapa va sin recuadro, fundido con el fondo
         private final Paint pdL = new Paint(), pdB = new Paint(); private float degrX = -1, degrB = -1;
