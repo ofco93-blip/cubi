@@ -2163,6 +2163,8 @@ public class CubiService extends Service {
     private volatile boolean[] letraVoz;   // si esa línea tiene letra (las vacías son partes sin voz)
     volatile String letraSigue = "";       // el renglón que viene después, para mostrarlo apagado
     volatile String letraAhora = "";       // el renglón de la letra que se está cantando
+    volatile long letraCuando;             // la última vez que estaban cantando (elapsedRealtime): en las partes sin voz la letra se quita de la pantalla del carro
+    boolean hayLetra() { long[] t = letraT; return musicaPlay && t != null && t.length > 0; }
     private volatile String[] letraTxt;    // el texto de cada línea, para mostrarlo en la pantalla de música de la gata
     private volatile String[] letraSil;    // una vocal por sílaba de cada línea: la boca de Cubi las va diciendo
     private volatile boolean[] letraCoro;  // la línea se repite en la canción: es del coro
@@ -2291,6 +2293,7 @@ public class CubiService extends Service {
                 for (int k = 0; k < t.length && t[k] <= pos + 150; k++) i = k;  // 150 ms antes: lo que tarda en llegar a Cubi
                 long d = i >= 0 ? durLinea(t, sil, i) : 0;
                 int s = i >= 0 && v[i] && !sil[i].isEmpty() && pos + 150 - t[i] < d ? 1 : 0;   // al terminar la línea cierra la boca
+                if (s == 1) letraCuando = ahora;
                 if (s == 1 && i != lineaEnviada) {   // línea nueva: sus sílabas, para que la boca vaya con la letra
                     enviar("asis|/musica?voz=1&s=" + sil[i] + "&d=" + d + "&o=" + (pos + 150 - t[i]) + "&c=" + (coro[i] ? 1 : 0));
                     String[] tx = letraTxt;
@@ -2464,7 +2467,7 @@ public class CubiService extends Service {
                 }
                 if (!id.equals(cancionId)) return;
                 if (mejor == null || dif > 10) { estadoLetra = cancionTexto + ": sin letra sincronizada (usa el micrófono)"; return; }
-                ArrayList<Long> ts = new ArrayList<>(); ArrayList<Boolean> vs = new ArrayList<>(); ArrayList<String> xs = new ArrayList<>();
+                ArrayList<Long> ts = new ArrayList<>(); ArrayList<Boolean> vs = new ArrayList<>(); ArrayList<String> xs = new ArrayList<>(), os = new ArrayList<>();
                 java.util.HashMap<String, Integer> veces = new java.util.HashMap<>();
                 for (String linea : mejor.split("\n")) {
                     Matcher mt = LINEA.matcher(linea.trim());
@@ -2472,7 +2475,7 @@ public class CubiService extends Service {
                     ts.add((long) ((Integer.parseInt(mt.group(1)) * 60 + Double.parseDouble(mt.group(2))) * 1000));
                     String x = mt.group(3).trim().toLowerCase(Locale.ROOT);
                     vs.add(!x.isEmpty());
-                    xs.add(x);
+                    xs.add(x); os.add(mt.group(3).trim());
                     veces.merge(x, 1, Integer::sum);
                 }
                 long[] t = new long[ts.size()]; boolean[] v = new boolean[ts.size()], coro = new boolean[ts.size()];
@@ -2483,7 +2486,7 @@ public class CubiService extends Service {
                 }
                 letraCoro = coro;
                 letraSil = sil;
-                letraTxt = xs.toArray(new String[0]);
+                letraTxt = os.toArray(new String[0]);
                 letraVoz = v;
                 letraT = t;
             } catch (Exception e) {  // sin internet o sin letra: Cubi sigue con lo que oye
