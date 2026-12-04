@@ -872,7 +872,7 @@ const float PANEL_BY = 300;                       // fila de botones (en lo que 
 float panelBx(int i) { return dib::W / 2 + (i - 1) * 146; }
 
 #if IPHONE
-const char *IPH_B[6] = {"Volumen", "Brillo", "Ojos", "Girar", "Siri", "Olvidar"};
+const char *IPH_B[6] = {"Volumen", "Brillo", "Ojos", "Girar", "Música", "Olvidar"};
 const struct { const char *n; uint32_t c; } IPH_OJOS[6] = {{"blancos", 0xFFFFFF}, {"azules", 0x50B4FF}, {"verdes", 0x5AE68C}, {"amarillos", 0xFFD23C}, {"rosados", 0xFF78B4}, {"morados", 0xB482FF}};
 int iphOjos() { for (int i = 0; i < 6; i++) if (IPH_OJOS[i].c == colorOjos) return i; return 0; }
 float iphBx(int i) { return dib::W / 2 + (i % 3 - 1) * 120; }
@@ -905,7 +905,7 @@ void dibujarPanel(uint32_t now) {
     if (i == 0) { if (sonidoOn) snprintf(v, sizeof v, "%d%%", volumen); else strcpy(v, "no"); }
     else if (i == 1) snprintf(v, sizeof v, "%d%%", brillo * 100 / 255);
     else if (i == 2) strlcpy(v, IPH_OJOS[iphOjos()].n, sizeof v);
-    else strcpy(v, i == 3 ? "pantalla" : i == 4 ? "hablar" : now < olvidaHasta ? "¿seguro?" : "iPhone");
+    else strcpy(v, i == 3 ? "pantalla" : i == 4 ? musicaCel ? "del iPhone" : "micrófono" : now < olvidaHasta ? "¿seguro?" : "iPhone");
     figura(x - 58, y - 35, x + 58, y + 35, solido(i == 5 && now < olvidaHasta ? Col{120, 40, 44} : Col{40, 46, 64}), [=](float px, float py) { return dCaja(px, py, x, y, 56, 33, 16); });
     texto(IPH_B[i], x, y - 12, 21, BLANCO); texto(v, x, y + 14, 18, celeste);
   }
@@ -949,7 +949,7 @@ void tocarPanel(int x, int y, uint32_t now) {
       if (placa175) giro175 = (giro175 + 1) & 3;
       else { rotacion = rotacion == 3 ? 1 : 3; cv->setRotation(rotacion); memset(memorias[0], 0, dib::RW * dib::RH * 2); memset(memorias[1], 0, dib::RW * dib::RH * 2); }
       dib::todo(); xSemaphoreGive(pantallaLibre); guardar();
-    } else if (i == 4) { panelAbierto = false; llamarAsistente(); }
+    } else if (i == 4) { musicaCel = !musicaCel; guardar(); }   // baila con lo que oye o solo con lo que suena en el iPhone (Siri: doble toque)
     else if (now < olvidaHasta) { olvidaHasta = 0; panelAbierto = false; iph::pedir(iph::P_OLVIDA); iph::letrero("iPhone olvidado", "Bórrala también en Ajustes > Bluetooth", 9000); }
     else olvidaHasta = now + 4000;
     return;
@@ -1300,7 +1300,7 @@ void energiaUpdate(uint32_t now) {
 }
 
 void guardar() {
-  prefs.putUChar("rot", rotacion); prefs.putUChar("vol", volumen); prefs.putBool("son", sonidoOn); prefs.putBool("mus", musicaOn); prefs.putBool("mc", musicaCel); prefs.putUChar("tam", tamCara); prefs.putBool("carro", apagarConCarro); prefs.putBool("lab", labios); prefs.putBool("hib", hibrido); prefs.putUChar("gir", giro175); prefs.putBool("bmic", bocaMic); prefs.putUInt("ojos", colorOjos);
+  prefs.putUChar("rot", rotacion); prefs.putUChar("vol", volumen); prefs.putBool("son", sonidoOn); prefs.putBool("mus", musicaOn); prefs.putBool(IPHONE ? "mci" : "mc", musicaCel); prefs.putUChar("tam", tamCara); prefs.putBool("carro", apagarConCarro); prefs.putBool("lab", labios); prefs.putBool("hib", hibrido); prefs.putUChar("gir", giro175); prefs.putBool("bmic", bocaMic); prefs.putUInt("ojos", colorOjos);
   prefs.putFloat("uv", umbralVoz); prefs.putFloat("gb", ganBoca); prefs.putFloat("sk", sensK); prefs.putUChar("mg", micGan); prefs.putUChar("wkg", ganVoz); prefs.putChar("adl", adelante); prefs.putFloat("fr", umbralFreno);
 }
 
@@ -1615,7 +1615,7 @@ void iphoneAtender(uint32_t now) {
         if (s.n > 20) avisoPila = false;
         else if (s.n <= 15 && !avisoPila) { avisoPila = true; char b[32]; snprintf(b, sizeof b, "iPhone al %d%%", s.n); iph::letrero(b, "Ponlo a cargar", 6000); reac(caras::BATERIA); }
         break;
-      case iph::SUENA: celPlay = s.n == 1; celVideo = s.n == 2; if (!celPlay) { estilo = NADA; celRitmo = -1; } break;
+      case iph::SUENA: celPlay = s.n == 1; celVideo = s.n == 2; if (!celPlay) { if (musicaCel) estilo = NADA; celRitmo = -1; } break;
       case iph::CANCION:
         if (!celPlay) break;
         celRitmo = iph::ritmoDe(s.b);
@@ -1684,6 +1684,8 @@ void serialDebug() {
     else if (ch == 'X') { iph::cajaBorrar(); Serial.println("caja borrada"); }
     else if (ch == 'i') iph::probar();
     else if (strchr("CVWREFGH", ch)) iph::simular(ch);
+    else if (ch == 'M') Serial.printf("musica=%s oye=%d baila=%d play=%d
+", musicaCel ? "iphone" : "mic", (int)estilo, (int)est, celPlay);
     else if (ch == 'P') { panelAbierto = true; panelHasta = millis() + 15000; }
 #endif
     else if (ch == 't') Serial.printf("cuadro %lu us (animar %lu, dibujar %lu, flush %lu)  ble=%d\n", (unsigned long)frameUs,
@@ -1708,7 +1710,7 @@ void setup() {
   energiaInit();
   prefs.begin("robot");
   rotacion = prefs.getUChar("rot", ROTACION_INICIAL); volumen = prefs.getUChar("vol", VOLUMEN_INICIAL);
-  sonidoOn = prefs.getBool("son", true); musicaOn = prefs.getBool("mus", true); musicaCel = prefs.getBool("mc", true);
+  sonidoOn = prefs.getBool("son", true); musicaOn = prefs.getBool("mus", true); musicaCel = prefs.getBool(IPHONE ? "mci" : "mc", !IPHONE);
   tamCara = prefs.getUChar("tam", 120); caras::tamano(tamCara / 100.f);
   apagarConCarro = prefs.getBool("carro", true);
   labios = prefs.getBool("lab", true); hibrido = prefs.getBool("hib", false); giro175 = prefs.getUChar("gir", 0) & 3; bocaMic = prefs.getBool("bmic", true); ponerColor(prefs.getUInt("ojos", 0xFFFFFF));
