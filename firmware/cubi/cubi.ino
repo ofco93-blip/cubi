@@ -592,7 +592,7 @@ void animar(uint32_t now) {
     else if (celVideo) est = NADA;
   }
   // con el micrófono: si además el iPhone dice que hay música y ella oye algo, baila de una, sin esperar a sacar el ritmo
-  if (IPHONE && !musicaCel && bleOn && celPlay && libre && est < BALADA && now - tSonido < 2000) est = estPlay;
+  if (IPHONE && !musicaCel && bleOn && celPlay && libre && est < BALADA && (int32_t)(now - tSonido) < 2000) est = estPlay;
   if (now < demoHasta) {  // simulación para probar sin música (desde la app o por serie)
     float t = (now - demoT0) / 1000.f;
     est = TROPICAL; libre = true;
