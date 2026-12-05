@@ -409,7 +409,7 @@ void tareaAudio(void *) {
     if (e == cand) candN++; else { cand = e; candN = 1; }
     // Entrar a la música: 4 s. Cambiar de estilo: 6 s. Salir de la música mientras sigue sonando algo: 10 s
     // (un verso suave sin golpe no la saca). Con silencio sale a los 3 s (arriba).
-    uint8_t pide = estilo < BALADA ? 2 : e >= BALADA ? 3 : 5;
+    uint8_t pide = estilo < BALADA ? (IPHONE && reg > 0.5f ? 1 : 2) : e >= BALADA ? 3 : 5;
     if (candN >= pide) estilo = e;
   }
 }
@@ -591,6 +591,8 @@ void animar(uint32_t now) {
     if (celPlay) est = libre ? (estilo >= BALADA ? estilo : estPlay) : NADA;
     else if (celVideo) est = NADA;
   }
+  // con el micrófono: si además el iPhone dice que hay música y ella oye algo, baila de una, sin esperar a sacar el ritmo
+  if (IPHONE && !musicaCel && bleOn && celPlay && libre && est < BALADA && now - tSonido < 2000) est = estPlay;
   if (now < demoHasta) {  // simulación para probar sin música (desde la app o por serie)
     float t = (now - demoT0) / 1000.f;
     est = TROPICAL; libre = true;
@@ -1684,7 +1686,7 @@ void serialDebug() {
     else if (ch == 'X') { iph::cajaBorrar(); Serial.println("caja borrada"); }
     else if (ch == 'i') iph::probar();
     else if (strchr("CVWREFGH", ch)) iph::simular(ch);
-    else if (ch == 'M') Serial.printf("musica=%s oye=%d baila=%d play=%d\n", musicaCel ? "iphone" : "mic", (int)estilo, (int)est, celPlay);
+    else if (ch == 'M') Serial.printf("musica=%s oye=%d baila=%d play=%d nivel=%.0f piso=%.0f bpm=%.0f parejo=%.2f\n", musicaCel ? "iphone" : "mic", (int)estilo, (int)est, celPlay, (float)aRms, (float)aPiso, (float)aBpm, (float)aReg);
     else if (ch == 'P') { panelAbierto = true; panelHasta = millis() + 15000; }
 #endif
     else if (ch == 't') Serial.printf("cuadro %lu us (animar %lu, dibujar %lu, flush %lu)  ble=%d\n", (unsigned long)frameUs,
