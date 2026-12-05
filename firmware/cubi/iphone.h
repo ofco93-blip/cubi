@@ -204,25 +204,26 @@ static bool esVideo(const char *app) {
 }
 
 // ---------------------------------------------------------------- los avisos (ANCS)
-struct Pend { uint32_t uid; uint8_t ev, cat, flags; };
-static Pend pend[12]; static int nPend = 0; static bool pidiendo = false; static uint32_t pideT = 0;
+struct Pend { uint32_t uid; uint8_t ev, cat, flags; bool soloMapa; };
+static Pend pend[32]; static int nPend = 0; static bool pidiendo = false; static uint32_t pideT = 0;
 static uint8_t ds[420]; static int dsN = 0;
 static uint32_t u32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static void ponU32(uint8_t *p, uint32_t u) { for (int i = 0; i < 4; i++) p[i] = u >> (8 * i); }
 static void sacaPend() { pidiendo = false; if (nPend) memmove(pend, pend + 1, sizeof(Pend) * --nPend); }
 static void avisoNuevo(const Aviso &a) {                           // solo dice que llegó (o se quitó) uno: el detalle se pide aparte
   if (a.n < 8) return;
-  const Pend p{u32(a.d + 4), a.d[0], a.d[2], a.d[1]};              // ev: 0 nuevo, 1 cambió, 2 se quitó; cat: 1 llamada, 10 ubicación, 12 en llamada
+  Pend p{u32(a.d + 4), a.d[0], a.d[2], a.d[1], false};              // ev: 0 nuevo, 1 cambió, 2 se quitó; cat: 1 llamada, 10 ubicación, 12 en llamada
   if (p.ev == 2) {
     if (hayLlamada && p.uid == uidLlamada) { hayLlamada = false; caja("llamada: se quito el aviso"); avisa(LLAMA_FIN, 0); }
     if (hayEnCurso && p.uid == uidEnCurso) { hayEnCurso = false; caja("llamada en curso: termino"); avisa(LLAMA_FIN, 1); }
     return;
   }
   if (p.cat == 12) { if (!hayEnCurso) { uidEnCurso = p.uid; hayEnCurso = true; caja("llamada en curso"); avisa(EN_LLAMADA); } return; }
-  if ((p.flags & 4) && p.cat != 1) return;                         // ya estaba antes de conectarse
-  if (p.ev == 1 && p.cat != 10) return;                            // de los que cambian solo interesan los de ubicación (mapas)
+  // los que ya estaban antes de conectarse y los que solo cambian se leen igual, pero se usan solo si son de un mapa:
+  // la navegación de Google Maps es un aviso que ya estaba y se va actualizando con cada giro
+  p.soloMapa = ((p.flags & 4) && p.cat != 1) || p.ev == 1;
   if (p.cat == 1) { uidLlamada = p.uid; hayLlamada = true; }
-  if (nPend == 12) return;                                         // demasiados a la vez: se pierde el último
+  if (nPend == 32) return;                                         // demasiados a la vez: se pierde el último
   pend[nPend++] = p;
 }
 static void avisoPide() {
@@ -246,6 +247,7 @@ static void avisoDetalle(const Aviso &a) {                         // puede lleg
   const Pend q = pend[0]; sacaPend();
   const String app = llano(v[0]);
   const bool mapa = app.indexOf("maps") >= 0 || app.indexOf("waze") >= 0;
+  if (q.soloMapa && !mapa) return;
   if (mapa) caja("MAPA %s ev=%d cat=%d flags=%d: %s | %s", v[0], q.ev, q.cat, q.flags, tapar(llano(v[1])).c_str(), tapar(llano(v[2])).c_str());
   else caja("aviso %s ev=%d cat=%d flags=%d (titulo %d, mensaje %d letras)", v[0], q.ev, q.cat, q.flags, (int)strlen(v[1]), (int)strlen(v[2]));
   if (q.cat == 1) { if (hayLlamada && uidLlamada == q.uid) avisa(LLAMA, 0, v[0], v[1], v[2]); }
