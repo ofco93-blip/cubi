@@ -343,8 +343,15 @@ public class CubiCarro extends CarAppService {
         private int ancho, alto;
         private boolean sonaba;
         private final Runnable cuadro = new Runnable() {
-            @Override public void run() { pintar(); if (sup != null) h.postDelayed(this, 33); }
+            // Repinta justo cuando toca el cuadro siguiente de la gata (24 por segundo). Antes esperaba 33 ms DESPUÉS de dibujar:
+            // con lo que tarda el dibujo el ritmo quedaba desparejo y unos cuadros se veían dos veces y otros se saltaban.
+            @Override public void run() {
+                long t0 = System.currentTimeMillis(); pintar(); long ya = System.currentTimeMillis();
+                dibujoMs += ((ya - t0) - dibujoMs) * 0.1f;
+                if (sup != null) h.postDelayed(this, Math.max(1, ((ya * 24 / 1000 + 1) * 1000 + 23) / 24 - ya));
+            }
         };
+        private float dibujoMs;                                       // lo que tarda un dibujo, promediado (va a la caja negra)
 
         Pantalla(CarContext c) {
             super(c);
@@ -457,7 +464,7 @@ public class CubiCarro extends CarAppService {
         private void dibujarEn(Canvas c) {
             try {
                 CubiService sv0 = CubiService.yo;
-                CubiCarroDatos.cada(getCarContext(), "PANTALLA_CARRO", 30000, () -> "dibujando | google=" + (goo != null) + " | suena=" + (sv0 != null && sv0.musicaPlay)
+                CubiCarroDatos.cada(getCarContext(), "PANTALLA_CARRO", 30000, () -> "dibujando " + Math.round(dibujoMs) + " ms | google=" + (goo != null) + " | suena=" + (sv0 != null && sv0.musicaPlay)
                         + " | " + (sv0 == null ? "" : sv0.cancionTitulo) + " " + (sv0 == null ? "" : String.valueOf(sv0.musicaPos / 1000)) + " s");
                 Rect a = zona.isEmpty() ? new Rect(0, 0, ancho, alto) : zona;
                 lienzo.pila = prefs.getInt("carroPila", 0);
@@ -893,7 +900,7 @@ public class CubiCarro extends CarAppService {
         static final int[] FONDO_Z = {0xff35c3e8, 0xfff0457e, 0xff27c48f, 0xff8b6cf0, 0xff262262}, LETRA_Z = {0xffffd23f, 0xffffffff, 0xff0f3d33, 0xfffff3b0, 0xff9a95ff};
         private final Path gp = new Path();
         private final RectF gr = new RectF();
-        // Los clips de Zelda en 3D: cuadros sueltos en assets/zelda/<clip>/NN.jpg (48 por clip, 12 por segundo).
+        // Los clips de Zelda en 3D: cuadros sueltos en assets/zelda/<clip>/NN.jpg (76 por clip, 24 por segundo).
         android.content.res.AssetManager assets;
         private final android.graphics.Matrix mz = new android.graphics.Matrix(), mm = new android.graphics.Matrix();
         static final String[] QUIETA = {"quieta"}, BAILES = {"cabeceo", "pata", "audifonos", "baile", "cabeceo", "audifonos"}, RAP = {"rapcabeza", "rapmano", "rapcabeza"};
