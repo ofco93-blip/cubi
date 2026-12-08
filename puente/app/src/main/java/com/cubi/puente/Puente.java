@@ -50,7 +50,7 @@ public class Puente extends Activity {
                     BluetoothDevice d = adaptador(mac);
                     if (d == null) { log("No hay adaptador vinculado (Vlink/OBD)"); continue; }
                     log("PC conectado; abriendo " + d.getName());
-                    BluetoothAdapter.getDefaultAdapter().cancelDiscovery();
+                    try { BluetoothAdapter.getDefaultAdapter().cancelDiscovery(); } catch (Exception ignored) {}  // pide BLUETOOTH_SCAN; no hace falta
                     try (BluetoothSocket bt = d.createRfcommSocketToServiceRecord(SPP)) {
                         bt.connect();
                         log("Conectado a " + d.getName());
