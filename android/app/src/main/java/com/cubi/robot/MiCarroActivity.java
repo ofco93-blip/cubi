@@ -20,6 +20,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -64,7 +65,8 @@ public class MiCarroActivity extends Activity {
     static final int CARTA = 0xe6232d52;  // tarjetas casi sólidas (90 %): no se ve el mapa detrás del texto
     private BateriaView icono;
     private LinearLayout histBox, resumenBox, cargasBox, mantBox, contBox, precioBox, dondeBox;
-    private boolean verReinicios, pendienteVivo;
+    private boolean verReinicios, pendienteVivo, verMant, verDetalle;
+    private LinearLayout irMenu; private TextView bIr;
     private String frecuente = "";          // el lugar donde más se ha cargado (para marcar casa / público)
     private final Set<Long> diasAbiertos = new HashSet<>();
     private boolean verTodo, verMes;
@@ -131,7 +133,7 @@ public class MiCarroActivity extends Activity {
         FrameLayout asa = new FrameLayout(this); asa.setTag(-1);
         View tir = new View(this); GradientDrawable gt = new GradientDrawable(); gt.setColor(0x99ffffff); gt.setCornerRadius(3 * dp); tir.setBackground(gt);
         asa.addView(tir, new FrameLayout.LayoutParams(Math.round(44 * dp), Math.round(5 * dp), Gravity.CENTER));
-        bBajar = texto("▾", 24, TINTA, true); bBajar.setGravity(Gravity.CENTER); bBajar.setContentDescription("Bajar o subir la hoja");
+        bBajar = texto("", 24, TINTA, true); bBajar.setGravity(Gravity.CENTER); bBajar.setCompoundDrawables(ico(R.drawable.ic_chev, TINTA, 22), null, null, null); bBajar.setContentDescription("Bajar o subir la hoja");
         bBajar.setPadding(Math.round(14 * dp), 0, Math.round(4 * dp), 0);
         asa.addView(bBajar, new FrameLayout.LayoutParams(-2, -1, Gravity.END));
         asa.setOnClickListener(v -> bajar(!abajo)); bBajar.setOnClickListener(v -> bajar(!abajo));
@@ -151,55 +153,53 @@ public class MiCarroActivity extends Activity {
         aviso = texto(vista == null ? (CubiGoogle.llave(this).isEmpty() ? "Sin llave de Google no hay mapa: pon la tuya en Conexiones." : "Falta aceptar los términos de Google en Conexiones para ver el mapa.") : "", 13, GRIS, false);
         aviso.setVisibility(vista == null ? View.VISIBLE : View.GONE);
         hoja.addView(aviso);
-        // las dos tarjetas de energía: batería y autonomía, y lo de hoy (salen del historial guardado en el celular)
-        bateria = new LinearLayout(this); hoyEnergia = new LinearLayout(this);
-        for (LinearLayout t : new LinearLayout[]{bateria, hoyEnergia}) {
-            t.setOrientation(LinearLayout.VERTICAL);
-            t.setPadding(Math.round(12 * dp), Math.round(8 * dp), Math.round(12 * dp), Math.round(8 * dp));
-            t.setBackground(vidrio(CARTA, 14));
-            LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(-1, -2); lt.topMargin = Math.round(8 * dp);
-            hoja.addView(t, lt);
-        }
-        // cada caja es de una pestaña: 0 Carro, 1 Viajes, 2 Consumo, 3 Cargas
-        mantBox = caja(0); rastBox = caja(1); historialRastreador = new MiCarroHistorial(this, rastBox); histBox = caja(1); contBox = caja(2); resumenBox = caja(2); precioBox = caja(2); dondeBox = caja(2); cargasBox = caja(3);
-        pintarEnergia();
-
+        // Orden de la pestaña Carro (revisado con Neon): estado y distancia, cuánto alcanza, ir al carro / recorrido y
+        // Mantenimiento plegado al final. Lo de hoy se fue a Consumo; el texto crudo del rastreador sale con un toque largo al estado.
         LinearLayout fila = new LinearLayout(this);
-        fila.setOrientation(LinearLayout.HORIZONTAL);
+        fila.setOrientation(LinearLayout.HORIZONTAL); fila.setGravity(Gravity.CENTER_VERTICAL);
         fila.setPadding(0, Math.round(10 * dp), 0, 0);
         chip = pastilla("Buscando el carro…", 0x26ffffff, TINTA);
-        fila.addView(chip, new LinearLayout.LayoutParams(0, -2, 1));
+        chip.setOnLongClickListener(v -> { dialogo("Lo que dice el rastreador").setMessage(crudo.getText()).setPositiveButton("Listo", null).show(); return true; });
+        fila.addView(chip, new LinearLayout.LayoutParams(-2, -2));
+        fila.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         // volver a preguntarle al rastreador ya mismo
-        TextView act = pastilla("🔄", 0x26ffffff, TINTA);
-        act.setContentDescription("Actualizar");
+        ImageView act = new ImageView(this); act.setImageDrawable(ico(R.drawable.ic_radar, TINTA, 20));
+        act.setScaleType(ImageView.ScaleType.CENTER); act.setBackground(vidrio(0x14ffffff, 999)); act.setContentDescription("Actualizar");
         act.setOnClickListener(v -> { chip.setText("Preguntando al rastreador…"); refrescar(); });
-        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(-2, -2); la.leftMargin = Math.round(8 * dp);
-        fila.addView(act, la);
+        fila.addView(act, new LinearLayout.LayoutParams(Math.round(38 * dp), Math.round(38 * dp)));
         hoja.addView(fila);
-        lejos = texto("", 15, TINTA, false); lejos.setPadding(0, Math.round(10 * dp), 0, 0);
+        lejos = texto("", 13, GRIS, false); lejos.setPadding(0, Math.round(6 * dp), 0, 0);
         hoja.addView(lejos);
-        hoyKm = texto("", 13, GRIS, false);
-        hoja.addView(hoyKm);
+        hoyKm = texto("", 13, GRIS, false);   // ponytail: ya no se muestra (lo de hoy está en Consumo); se deja porque el recorrido en vivo lo llena
+        crudo = texto("", 11, GRIS, false);   // lo que dice el rastreador tal cual: se ve con un toque largo al estado
+        // la tarjeta de cuánto alcanza (las otras autonomías van en "Más detalles")
+        bateria = new LinearLayout(this);
+        bateria.setOrientation(LinearLayout.VERTICAL);
+        bateria.setPadding(Math.round(14 * dp), Math.round(10 * dp), Math.round(14 * dp), Math.round(10 * dp));
+        bateria.setBackground(vidrio(CARTA, 18));
+        LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(-1, -2); lt.topMargin = Math.round(10 * dp);
+        hoja.addView(bateria, lt);
 
-        TextView comoIr = texto("Cómo ir a tu carro", 13, GRIS, false); comoIr.setPadding(0, Math.round(14 * dp), 0, 0);
-        hoja.addView(comoIr);
-        LinearLayout ir = new LinearLayout(this);
-        ir.setOrientation(LinearLayout.HORIZONTAL);
-        ir.setPadding(0, Math.round(6 * dp), 0, 0);
-        ir.addView(boton("🚶 Ir caminando", true, v -> navegar("w")), new LinearLayout.LayoutParams(0, -2, 1));
-        View hueco = new View(this); ir.addView(hueco, new LinearLayout.LayoutParams(Math.round(10 * dp), 1));
-        ir.addView(boton("🚕 Ir en carro", false, v -> navegar("d")), new LinearLayout.LayoutParams(0, -2, 1));
-        hoja.addView(ir);
-
+        // Ir a tu carro (despliega caminando / en carro / Google Maps) y Recorrido
+        LinearLayout acciones = new LinearLayout(this); acciones.setOrientation(LinearLayout.VERTICAL); acciones.setPadding(0, Math.round(12 * dp), 0, 0);
+        LinearLayout ir = new LinearLayout(this); ir.setOrientation(LinearLayout.HORIZONTAL);
+        TextView bIr = boton("Ir a tu carro", true, null);
+        conIcono(bIr, R.drawable.ic_ir, R.drawable.ic_chev, 0xff4fc3ff);
+        ir.addView(bIr, new LinearLayout.LayoutParams(0, -2, 1.25f));
+        ir.addView(new View(this), new LinearLayout.LayoutParams(Math.round(10 * dp), 1));
         bRecorrido = boton("Recorrido", false, v -> { verRecorrido = !verRecorrido; pintarDias(); cargarRecorrido(); });
-        LinearLayout ir2 = new LinearLayout(this);
-        ir2.setOrientation(LinearLayout.HORIZONTAL);
-        ir2.setPadding(0, Math.round(10 * dp), 0, 0);
-        ir2.addView(bRecorrido, new LinearLayout.LayoutParams(0, -2, 1));
-        ir2.addView(new View(this), new LinearLayout.LayoutParams(Math.round(10 * dp), 1));
+        conIcono(bRecorrido, R.drawable.ic_recorrido, 0, TINTA);
+        ir.addView(bRecorrido, new LinearLayout.LayoutParams(0, -2, 1));
+        acciones.addView(ir);
+        irMenu = new LinearLayout(this); irMenu.setOrientation(LinearLayout.VERTICAL); irMenu.setBackground(vidrio(CARTA, 16)); irMenu.setVisibility(View.GONE);
+        irMenu.addView(opcion(R.drawable.ic_caminar, "Caminando", v -> { abrirIr(false); navegar("w"); }));
+        irMenu.addView(opcion(R.drawable.ic_en_carro, "En carro", v -> { abrirIr(false); navegar("d"); }));
         // ver el carro en la app de Google Maps (sirve aunque no haya llave para el mapa de aquí)
-        ir2.addView(boton("🗺️ Google Maps", false, v -> verEnMaps()), new LinearLayout.LayoutParams(0, -2, 1));
-        hoja.addView(ir2);
+        irMenu.addView(opcion(R.drawable.ic_mapa, "Ver en Google Maps", v -> { abrirIr(false); verEnMaps(); }));
+        LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(-1, -2); lm.topMargin = Math.round(8 * dp);
+        acciones.addView(irMenu, lm);
+        this.bIr = bIr; bIr.setOnClickListener(v -> abrirIr(irMenu.getVisibility() != View.VISIBLE));
+        hoja.addView(acciones);
         LinearLayout fd = new LinearLayout(this);
         fd.setOrientation(LinearLayout.HORIZONTAL);
         fd.setPadding(0, Math.round(10 * dp), 0, 0);
@@ -214,9 +214,10 @@ public class MiCarroActivity extends Activity {
         }
         hoja.addView(fd);
         pintarDias();
-        // lo que dice el rastreador tal cual (estado del carro, alarmas): para ver qué cambia al prender y apagar
-        crudo = texto("", 11, GRIS, false); crudo.setPadding(0, Math.round(12 * dp), 0, 0); crudo.setTextIsSelectable(true);
-        hoja.addView(crudo);
+
+        // cada caja es de una pestaña: 0 Carro, 1 Viajes, 2 Consumo, 3 Cargas. Mantenimiento va plegado al final de Carro.
+        mantBox = caja(0); rastBox = caja(1); historialRastreador = new MiCarroHistorial(this, rastBox); histBox = caja(1); hoyEnergia = caja(2); contBox = caja(2); resumenBox = caja(2); precioBox = caja(2); dondeBox = caja(2); cargasBox = caja(3);
+        pintarEnergia();
 
         // barra de pestañas fija abajo: cada pestaña muestra solo sus tarjetas (las mismas de siempre, solo se esconden o se muestran)
         LinearLayout barra = new LinearLayout(this);
@@ -285,7 +286,7 @@ public class MiCarroActivity extends Activity {
         return t;
     }
     private void elegirPestana(int k) {
-        pestana = k;
+        pestana = k; if (irMenu != null) abrirIr(false);
         for (int i = 0; i < hoja.getChildCount(); i++) {
             View v = hoja.getChildAt(i);
             int de = v.getTag() instanceof Integer ? (Integer) v.getTag() : 0;
@@ -300,9 +301,32 @@ public class MiCarroActivity extends Activity {
             botones[i].setBackground(i == k ? activo(true) : null);   // la pestaña elegida: pastilla con borde azul
         }
     }
+    // un ícono propio de Cubi (res/drawable/ic_*) teñido y del tamaño pedido, en dp
+    android.graphics.drawable.Drawable ico(int res, int color, int tam) {
+        android.graphics.drawable.Drawable d = getDrawable(res).mutate(); d.setTint(color);
+        d.setBounds(0, 0, Math.round(tam * dp), Math.round(tam * dp)); return d;
+    }
+    // ícono a la izquierda del texto y, si se pide, la flechita de desplegar a la derecha
+    void conIcono(TextView t, int izq, int der, int color) {
+        t.setCompoundDrawables(izq == 0 ? null : ico(izq, color, 20), null, der == 0 ? null : ico(der, color, 16), null);
+        t.setCompoundDrawablePadding(Math.round(8 * dp)); t.setPadding(Math.round(14 * dp), t.getPaddingTop(), Math.round(14 * dp), t.getPaddingBottom());
+    }
+    // una opción del menú de Ir a tu carro: ícono azul y texto, a lo ancho
+    private TextView opcion(int res, String s, View.OnClickListener al) {
+        TextView t = texto(s, 15, TINTA, false); t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setCompoundDrawables(ico(res, 0xff4fc3ff, 22), null, null, null); t.setCompoundDrawablePadding(Math.round(12 * dp));
+        t.setPadding(Math.round(14 * dp), Math.round(12 * dp), Math.round(14 * dp), Math.round(12 * dp));
+        t.setOnClickListener(al); return t;
+    }
+    void abrirIr(boolean si) {
+        if (irMenu == null) return;
+        android.transition.TransitionManager.beginDelayedTransition(hoja);
+        irMenu.setVisibility(si ? View.VISIBLE : View.GONE);
+        conIcono(bIr, R.drawable.ic_ir, si ? 0 : R.drawable.ic_chev, 0xff4fc3ff);
+    }
     // baja la hoja al tercio inferior (para ver el mapa) o la vuelve a subir
     void bajar(boolean si) {
-        abajo = si; bBajar.setText(si ? "▴" : "▾");
+        abajo = si; bBajar.setRotation(si ? 180 : 0);
         ViewGroup.LayoutParams p = sv.getLayoutParams();
         p.height = si ? getResources().getDisplayMetrics().heightPixels / 3 : ViewGroup.LayoutParams.WRAP_CONTENT;
         sv.setLayoutParams(p);
@@ -353,12 +377,20 @@ public class MiCarroActivity extends Activity {
             double[] h0 = CubiHistorialDisco.hoy(this);
             double cHoy = CubiHistorial.consumo(h0[2], h0[3]), cGen = CubiHistorialDisco.consumoGeneral(this);
             icono.poner(soc); icono.setVisibility(View.VISIBLE); pctTitulo.setText(Math.round(soc) + " %");
-            bateria.addView(par("Batería", Math.round(soc) + " % · " + n1(queda) + " de " + n1(cap) + " kWh", TINTA));
-            bateria.addView(par("Último dato", MiCarroWidget.hace(hora), GRIS));
-            bateria.addView(par("Autonomía NEDC (la del carro)", km0(nedc), TINTA));
-            bateria.addView(par("Autonomía WLTP", km0(rango), TINTA));
-            bateria.addView(par("Autonomía hoy", km0(queda / cHoy * 100), TINTA));
-            bateria.addView(par("Autonomía promedio", km0(queda / cGen * 100), TINTA));
+            // en grande lo que alcanza con el consumo de siempre (si aún no hay, la WLTP); el resto en "Más detalles"
+            double prom = queda / cGen * 100, grande = Double.isNaN(prom) || prom <= 0 ? rango : prom;
+            bateria.addView(texto("Te alcanza", 13, GRIS, false));
+            TextView n = texto(km0(grande), 34, TINTA, false); n.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+            bateria.addView(n);
+            bateria.addView(texto(n1(queda) + " de " + n1(cap) + " kWh · WLTP " + km0(rango) + " · " + MiCarroWidget.hace(hora), 13, GRIS, false));
+            LinearLayout det = new LinearLayout(this); det.setOrientation(LinearLayout.VERTICAL); det.setVisibility(verDetalle ? View.VISIBLE : View.GONE);
+            det.addView(par("Autonomía del carro (NEDC)", km0(nedc), TINTA));
+            det.addView(par("Autonomía WLTP", km0(rango), TINTA));
+            det.addView(par("Con el consumo de hoy", km0(queda / cHoy * 100), TINTA));
+            det.addView(par("Con el consumo de siempre", km0(prom), TINTA));
+            TextView mas = texto(verDetalle ? "Menos detalles" : "Más detalles", 13, 0xff4fc3ff, true); mas.setGravity(Gravity.END); mas.setPadding(0, Math.round(6 * dp), 0, 0);
+            mas.setOnClickListener(v -> { verDetalle = !verDetalle; android.transition.TransitionManager.beginDelayedTransition(hoja); det.setVisibility(verDetalle ? View.VISIBLE : View.GONE); mas.setText(verDetalle ? "Menos detalles" : "Más detalles"); });
+            bateria.addView(mas); bateria.addView(det);
             double kw = p.getFloat("energia_kw", Float.NaN);
             if (p.getBoolean("energia_cargando", false) && System.currentTimeMillis() - hora < 15 * 60000L) {
                 String v = "sí";
@@ -602,7 +634,7 @@ public class MiCarroActivity extends Activity {
         return l;
     }
     TextView chica(String s, boolean principal, View.OnClickListener al) {
-        TextView t = pastilla(s, principal ? 0xff0a84ff : 0x26ffffff, principal ? Color.WHITE : TINTA); t.setTextSize(13); t.setOnClickListener(al);
+        TextView t = pastilla(s, principal ? 0x330a84ff : 0x14ffffff, principal ? 0xff4fc3ff : TINTA); t.setTextSize(13); t.setOnClickListener(al);
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = Math.round(8 * dp); t.setLayoutParams(l);
         return t;
     }
@@ -614,7 +646,7 @@ public class MiCarroActivity extends Activity {
 
     // la carga fue en casa (1), en cargador público (2) o que decida la app (0)
     private void cambiarTipo(CubiHistorial.Carga x) {
-        dialogo("Esta carga fue en…").setItems(new String[]{"🏠 Casa", "🔌 Cargador público", "Que decida la app"}, (d, i) -> { CubiHistorialDisco.cambiarTipo(this, x, i == 0 ? 1 : i == 1 ? 2 : 0); pintarHistorial(); }).show();
+        dialogo("Esta carga fue en…").setItems(new String[]{"Casa", "Cargador público", "Que decida la app"}, (d, i) -> { CubiHistorialDisco.cambiarTipo(this, x, i == 0 ? 1 : i == 1 ? 2 : 0); pintarHistorial(); }).show();
     }
 
     private void pintarPrecio() {
@@ -698,13 +730,33 @@ public class MiCarroActivity extends Activity {
     }
 
     // el kilometraje del tablero: el odómetro de hoy se estima sumando los km del historial (celular y rastreador)
+    // Mantenimiento va plegado: una línea con el resumen (al día, cuántos pendientes o sin configurar) que se abre al tocarla
     private void pintarMant(List<CubiHistorial.Tramo> ts) {
         mantBox.removeAllViews();
-        mantBox.addView(subtitulo("Mantenimiento"));
+        LinearLayout cuerpo = new LinearLayout(this); cuerpo.setOrientation(LinearLayout.VERTICAL);
+        int vencidos = pintarMantCuerpo(ts, cuerpo);
+        LinearLayout cab = new LinearLayout(this); cab.setOrientation(LinearLayout.HORIZONTAL); cab.setGravity(Gravity.CENTER_VERTICAL);
+        cab.setPadding(0, Math.round(4 * dp), 0, Math.round(4 * dp));
+        ImageView ic = new ImageView(this); ic.setImageDrawable(ico(R.drawable.ic_mantenimiento, 0xff4fc3ff, 22));
+        cab.addView(ic, new LinearLayout.LayoutParams(Math.round(22 * dp), Math.round(22 * dp)));
+        TextView tt = texto("Mantenimiento", 15, TINTA, true); tt.setPadding(Math.round(10 * dp), 0, 0, 0);
+        cab.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean hay = CubiCarroCuentas.hayOdo(this);
+        cab.addView(texto(!hay ? "Sin configurar" : vencidos > 0 ? vencidos + (vencidos == 1 ? " pendiente" : " pendientes") : "Al día", 13, !hay ? GRIS : vencidos > 0 ? 0xffff453a : VERDE, false));
+        ImageView ch = new ImageView(this); ch.setImageDrawable(ico(R.drawable.ic_chev, GRIS, 18)); ch.setRotation(verMant ? 180 : 0);
+        LinearLayout.LayoutParams lc = new LinearLayout.LayoutParams(Math.round(18 * dp), Math.round(18 * dp)); lc.leftMargin = Math.round(8 * dp);
+        cab.addView(ch, lc);
+        cuerpo.setVisibility(verMant ? View.VISIBLE : View.GONE);
+        cab.setOnClickListener(v -> { verMant = !verMant; android.transition.TransitionManager.beginDelayedTransition(hoja); cuerpo.setVisibility(verMant ? View.VISIBLE : View.GONE); ch.animate().rotation(verMant ? 180 : 0).setDuration(180).start(); });
+        mantBox.addView(cab); mantBox.addView(cuerpo);
+    }
+    // lo de adentro de Mantenimiento (odómetro y recordatorios); devuelve cuántos recordatorios están vencidos
+    private int pintarMantCuerpo(List<CubiHistorial.Tramo> ts, LinearLayout mantBox) {
+        int vencidos = 0;
         if (!CubiCarroCuentas.hayOdo(this)) {
             mantBox.addView(fila("Escribe lo que marca el tablero y la app te dice cuándo toca rotar llantas, la revisión y los frenos.", GRIS, 13));
             mantBox.addView(boton("Poner kilometraje del tablero", false, v -> pedirOdo()));
-            return;
+            return 0;
         }
         final double base = CubiCarroCuentas.odoBase(this), odo = base + CubiCarroCuentas.kmDesde(ts, CubiCarroCuentas.odoBaseT(this));
         mantBox.addView(fila("Odómetro estimado: " + Math.round(odo) + " km (lo pusiste el " + fecha(CubiCarroCuentas.odoBaseT(this)) + " con " + Math.round(base) + " km)", TINTA, 14));
@@ -725,11 +777,13 @@ public class MiCarroActivity extends Activity {
                 Calendar c = Calendar.getInstance(); c.setTimeInMillis(ut); c.add(Calendar.MONTH, r.meses);
                 if (c.getTimeInMillis() <= ahora) { vencido = true; partes.add("vencido desde el " + fecha(c.getTimeInMillis())); } else partes.add("vence el " + fecha(c.getTimeInMillis()));
             }
+            if (vencido) vencidos++;
             TextView t = fila(r.nombre + (partes.isEmpty() ? " · sin intervalo" : " · " + android.text.TextUtils.join(" · ", partes)), vencido ? 0xffff453a : TINTA, 14);
             t.setOnClickListener(v -> editarRecordatorio(k)); t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
             mantBox.addView(filaDe(chica("Hecho", false, v -> { CubiCarroCuentas.hecho(this, k, odo); pintarHistorial(); }), t));
         }
         mantBox.addView(fila("Toca el nombre de un recordatorio para cambiar cada cuánto toca.", GRIS, 12));
+        return vencidos;
     }
     private void pedirOdo() {
         final boolean hay = CubiCarroCuentas.hayOdo(this);

@@ -52,6 +52,8 @@ final class CubiMapi {
     private final ArrayDeque<Paq> colaImg = new ArrayDeque<>();   // los pedazos de la carátula: van cuando la otra fila está vacía (no atrasan el giro ni la canción)
     private volatile String estado = "Buscando a Mapi…";
     private static volatile List<String> ultMapa; private static volatile int ultVias;
+    // un color guardado como número (0xRRGGBB en un float: cabe exacto) a "rrggbb"; -1 = el de fábrica (vacío)
+    static String hex(float v) { return v < 0 ? "" : String.format(Locale.US, "%06x", (int) v & 0xffffff); }
     private String yaGiro = "", yaLlega = "", yaPila = "", yaClima = "", yaLimite = "", yaAjuste = "", yaAlt = ""; private long yaHora, yaSinGps, yaCalle, yaLim;
     private volatile int limiteAhora = -1; private double limLa = Double.NaN, limLo;
     // la actualización
@@ -392,6 +394,7 @@ final class CubiMapi {
             if (!pr.getBoolean("mapiGiroMig", false)) pr.edit().putFloat("mapiGiro", 180).putBoolean("mapiGiroMig", true).apply();   // una vez: la 1.8 va montada al otro lado (USB-C a la izquierda)
             String aj = String.format(Locale.US, "/ajuste?z=%.2f&f=%.2f&l=%.2f&rw=%.2f&g=%.0f&e=%d&a=%d&i=%d", pr.getFloat("mapiZoom", 1), pr.getFloat("mapiFlecha", 1), pr.getFloat("mapiLetra", 1), pr.getFloat("mapiRuta", 1),
                     pr.getFloat("mapiGiro", 180), Math.round(pr.getFloat("mapiEstilo", 0)), Math.round(pr.getFloat("mapiAro", 0)), Math.round(pr.getFloat("mapiImu", 0)));
+            aj += "&rc=" + hex(pr.getFloat("mapiRutaC", -1)) + "&cc=" + hex(pr.getFloat("mapiCarroC", -1)) + "&ac=" + hex(pr.getFloat("mapiAroC", -1));   // colores libres (vacío = de fábrica)
             if (!aj.equals(yaAjuste)) { yaAjuste = aj; mandar(aj); }
             int alt = sv.altura != Integer.MIN_VALUE ? sv.altura : sv.climaAltura;   // la altura del GPS (o la del clima)
             String al = "/alt" + (alt == Integer.MIN_VALUE ? "" : "?m=" + alt);

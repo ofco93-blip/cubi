@@ -542,7 +542,7 @@ public class CubiCarro extends CarAppService {
         }
         private void dibujarTodo(Canvas c, Rect a, Rect firme, CubiService s, int vista, int ojos, boolean zelda, int fondo, long ahora) {
             boolean musica = s != null && !s.cancionTitulo.isEmpty(), suena = musica && s.musicaPlay;
-            String cancion = !musica ? "" : "♪ " + s.cancionTitulo + (s.cancionArtista.isEmpty() ? "" : " · " + s.cancionArtista);
+            String cancion = !musica ? "" : s.cancionTitulo + (s.cancionArtista.isEmpty() ? "" : " · " + s.cancionArtista);
             boolean nav = s != null && !s.navDir.isEmpty() && ahora - s.navCuando < 120000;
             boolean hayMapa = s != null && s.carroDatos != null && !Double.isNaN(s.posLat) && ahora - s.mapaCuando < 30000;   // calles y GPS al día: el mapa sale aunque no haya ruta
             boolean aLoAncho = a.width() >= a.height() * 1.5f;

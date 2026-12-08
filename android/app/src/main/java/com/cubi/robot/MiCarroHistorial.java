@@ -105,7 +105,8 @@ final class MiCarroHistorial {
         datos = new LinearLayout(a); datos.setOrientation(LinearLayout.VERTICAL); datos.setVisibility(View.GONE);
         resumen = new LinearLayout(a); resumen.setOrientation(LinearLayout.VERTICAL);
         datos.addView(resumen);
-        bPlay = a.pastilla("▶", 0xff0a84ff, Color.WHITE);
+        bPlay = a.pastilla("", 0x330a84ff, 0xff4fc3ff); bPlay.setCompoundDrawables(a.ico(R.drawable.carro_play, 0xff4fc3ff, 18), null, null, null);   // dibujado, sin emoji
+        { android.graphics.drawable.GradientDrawable g = a.vidrio(0x330a84ff, 999); g.setStroke(Math.max(1, Math.round(1.5f * a.dp)), 0xff4fc3ff); bPlay.setBackground(g); }
         bPlay.setOnClickListener(v -> alternar());
         bVel = a.pastilla("x1", 0x26ffffff, MiCarroActivity.TINTA);
         bVel.setOnClickListener(v -> { vel = (vel + 1) % X.length; bVel.setText("x" + X[vel]); });
@@ -345,10 +346,10 @@ final class MiCarroHistorial {
         if (rep.size() < 2) return;
         if (barra.getProgress() >= rep.size() - 1) barra.setProgress(0);
         reloj = rep.get(barra.getProgress())[2];
-        jugando = true; bPlay.setText("⏸"); ui.post(tic);
+        jugando = true; bPlay.setCompoundDrawables(a.ico(R.drawable.carro_pausa, 0xff4fc3ff, 18), null, null, null); ui.post(tic);
         a.bajar(true);                                    // la hoja baja sola para que se vea el mapa
     }
-    void parar() { jugando = false; ui.removeCallbacks(tic); bPlay.setText("▶"); }
+    void parar() { jugando = false; ui.removeCallbacks(tic); bPlay.setCompoundDrawables(a.ico(R.drawable.carro_play, 0xff4fc3ff, 18), null, null, null); }
 
     // ---------- viajes ----------
     private static String clave(double[] p) { return String.format(Locale.US, "%.3f,%.3f", p[0], p[1]); }

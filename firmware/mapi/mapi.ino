@@ -363,6 +363,12 @@ int climaG = -1000; char climaE[12] = "", climaLugar[28] = ""; bool climaNoche =
 int horaMin = -1; float horaT = 0;
 char calleAhora[40] = ""; int limV = -1; bool limX = false;
 float tamLetra = 1, anchoRuta = 1;   // anchoRuta: la línea de la ruta (y su tráfico), de 0,5 a 1, desde la app   // el tamaño de los números de la franja (la cuadrada), desde la app
+// colores que se escogen en la app (pestaña Mapi): la ruta, la flecha del carro y, si se quiere, un aro de color libre
+Col rutaCol{76, 139, 245}, carroCol{66, 133, 244}, aroLibre{0, 0, 0}; bool hayAroLibre = false;
+static bool colorHex(const String &h, Col &c) {   // "4c8bf5" -> Col; vacío o malo -> no cambia
+  if (h.length() != 6) return false;
+  const long v = strtol(h.c_str(), nullptr, 16); c = Col{(float)((v >> 16) & 255), (float)((v >> 8) & 255), (float)(v & 255)}; return true;
+}
 float zoomMapa = 1, tamFlecha = 1, giroPantalla = 180; bool estiloAbajo = false; int aroColor = 0; bool usarGiro = false;   // usarGiro: girar con su giroscopio (si no, con el rumbo que manda el celular). aro del giro: 0 verde, 1 naranja, 2 azul, 3 cian, 4 sin aro   // estilo: los datos a los lados (de fábrica) o abajo
 int altura = -10000, faltaT = -1;
 float pilaViaje = -1, pilaHoy = -1;   // km de este viaje y su consumo (kWh/100)
@@ -411,7 +417,10 @@ static void orden(const String &linea) {
   } else if (ruta == "/clima") { climaG = valor(q, "t").toInt(); strlcpy(climaE, valor(q, "e").c_str(), sizeof climaE); strlcpy(climaLugar, valor(q, "l").c_str(), sizeof climaLugar); climaNoche = valor(q, "n") == "1"; }
   else if (ruta == "/hora") { horaMin = valor(q, "m").toInt(); horaT = tAhora; }
   else if (ruta == "/ajuste") { zoomMapa = lim(valor(q, "z").toFloat(), 0.5f, 2.5f); tamFlecha = lim(valor(q, "f").toFloat(), 0.6f, 2.5f); if (tiene(q, "l")) tamLetra = lim(valor(q, "l").toFloat(), 0.7f, 1.5f); if (tiene(q, "rw")) anchoRuta = lim(valor(q, "rw").toFloat(), 0.5f, 1.f);
-    giroPantalla = lim(valor(q, "g").toFloat(), -180, 180); estiloAbajo = valor(q, "e") == "1"; if (tiene(q, "a")) aroColor = valor(q, "a").toInt(); usarGiro = valor(q, "i") == "1"; }
+    giroPantalla = lim(valor(q, "g").toFloat(), -180, 180); estiloAbajo = valor(q, "e") == "1"; if (tiene(q, "a")) aroColor = valor(q, "a").toInt(); usarGiro = valor(q, "i") == "1";
+    if (!colorHex(valor(q, "rc"), rutaCol)) rutaCol = Col{76, 139, 245};   // sin color: los de fábrica (apps viejas no los mandan)
+    if (!colorHex(valor(q, "cc"), carroCol)) carroCol = Col{66, 133, 244};
+    hayAroLibre = colorHex(valor(q, "ac"), aroLibre); }
   else if (ruta == "/alt") altura = tiene(q, "m") ? valor(q, "m").toInt() : -10000;
   else if (ruta == "/musica") {
     strlcpy(musTit, valor(q, "t").c_str(), sizeof musTit); strlcpy(musArt, valor(q, "a").c_str(), sizeof musArt);
@@ -529,7 +538,8 @@ static void mapa(float cyCarro) {
     x = dx * ch - dy * sh; y = dx * sh + dy * ch;
   };
   // los colores del mapa de Google de la pantalla grande (CubiGoogle.ESTILO), con la ruta azul de Google
-  static const Col AGUA{12, 42, 85}, PARQUE{18, 48, 63}, CALLE{42, 58, 102}, AVENIDA{58, 77, 128}, RIO{16, 52, 104}, RUTA_B{26, 86, 196}, RUTA{76, 139, 245};
+  static const Col AGUA{12, 42, 85}, PARQUE{18, 48, 63}, CALLE{42, 58, 102}, AVENIDA{58, 77, 128}, RIO{16, 52, 104};
+  const Col RUTA = rutaCol, RUTA_B{rutaCol.r * 0.35f, rutaCol.g * 0.62f, rutaCol.b * 0.8f};   // el borde de la ruta: el mismo color más oscuro
   for (int v = 0; v < c.nv; v++) {                 // agua y parques: lo que queda detrás de la cámara se recorta
     if (c.clase[v] != 3 && c.clase[v] != 4) continue;
     float qx[72], qy[72], kk, ax, ay; int n = 0;
@@ -581,10 +591,10 @@ static void mapa(float cyCarro) {
 }
 static void carrito(float cx, float cy) {   // la flecha azul de Google, con su borde blanco
   const float t = tamFlecha;
-  disco(cx, cy, 30 * t, Col{66, 133, 244}, 0.18f);
+  disco(cx, cy, 30 * t, carroCol, 0.18f);
   float px[4] = {cx, cx + 13 * t, cx, cx - 13 * t}, py[4] = {cy - 17 * t, cy + 14 * t, cy + 7 * t, cy + 14 * t};
   float ox[4], oy[4]; for (int i = 0; i < 4; i++) { ox[i] = cx + (px[i] - cx) * 1.3f; oy[i] = cy + (py[i] - cy) * 1.3f + 1; }
-  rellenar(ox, oy, 4, BLANCO, 1); rellenar(px, py, 4, Col{66, 133, 244}, 1);
+  rellenar(ox, oy, 4, BLANCO, 1); rellenar(px, py, 4, carroCol, 1);
 }
 // la orilla se oscurece y se funde con el mapa (nada en el centro): ahí van los letreros, sin tarjetas
 uint8_t *vela;   // cuánto se oscurece cada pixel (de 0 a 64), calculado una vez
@@ -672,8 +682,9 @@ static void aroBorde(float frac, const Col &c);
 static void aroCuadro(float frac, const Col &c);
 static void aroGiro(float frac) {
   static const Col COLS[4] = {{70, 220, 130}, {255, 140, 40}, {76, 139, 245}, {60, 210, 240}};
-  if (aroColor < 0 || aroColor > 3) return;
-  if (placa18) aroCuadro(frac, COLS[aroColor]); else aroBorde(frac, COLS[aroColor]);   // la cuadrada: el aro va por su borde cuadrado
+  if (aroColor < 0 || aroColor > 3) return;   // 4: sin aro
+  const Col &c = hayAroLibre ? aroLibre : COLS[aroColor];
+  if (placa18) aroCuadro(frac, c); else aroBorde(frac, c);   // la cuadrada: el aro va por su borde cuadrado
 }
 // El mismo aro, para la 1.8 cuadrada: por el borde de un rectángulo de puntas redondas, desde arriba al centro y con el
 // reloj. Solo se recorren las franjas del borde (no todo el cuadro). ponytail: sin puntas redondas, la que avanza es plana.

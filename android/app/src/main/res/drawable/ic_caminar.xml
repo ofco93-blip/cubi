@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ícono propio de Cubi: línea de 1,7 con un relleno suave; el color lo pone quien lo usa -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#38FFFFFF" android:pathData="M7,4C9,4 10,6.5 10,9S9,13 7.5,13 5,11.5 5,9 5.5,4 7,4Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7,4C9,4 10,6.5 10,9S9,13 7.5,13 5,11.5 5,9 5.5,4 7,4Z M6,15.5H9 M16.5,9C18,9 19,11.5 19,14S18,18 16.5,18 14,16.5 14,14 15,9 16.5,9Z M15.5,20.5H18.5"/>
+</vector>

@@ -34,8 +34,8 @@
             <TextView android:id="@+id/wEstado" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
                 android:layout_marginStart="5dp" android:text="Mi carro" android:textSize="13sp" android:textColor="#c8d0e8" android:maxLines="1" />
             <!-- el botoncito de refrescar los datos del carro (no toca firmware) -->
-            <TextView android:id="@+id/wActualizar" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:padding="4dp" android:text="🔄" android:textSize="15sp" android:contentDescription="Actualizar" />
+            <ImageView android:id="@+id/wActualizar" android:layout_width="26dp" android:layout_height="26dp"
+                android:padding="3dp" android:src="@drawable/ic_radar" android:tint="#c8d0e8" android:contentDescription="Actualizar" />
         </LinearLayout>
         <TextView android:id="@+id/wGrande" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="…" android:textSize="24sp" android:textStyle="bold" android:textColor="#f5f7ff" android:maxLines="1" android:ellipsize="end" />

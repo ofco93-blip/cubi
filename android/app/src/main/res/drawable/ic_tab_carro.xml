@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- solo de línea (estilo liquid glass outline); el color lo pone la pestaña -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5,17V13L7,8H17L19,13V17Z M5,13H19 M7,17V19.5 M17,17V19.5 M7.2,15a0.9,0.9 0 1,0 1.8,0a0.9,0.9 0 1,0 -1.8,0 M15,15a0.9,0.9 0 1,0 1.8,0a0.9,0.9 0 1,0 -1.8,0"/>
+<!-- ícono propio de Cubi: línea de 1,7 con un relleno suave; el color lo pone la pestaña -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="26" android:viewportHeight="26">
+    <path android:fillColor="#38FFFFFF" android:pathData="M4,17L6,11Q7,9 9,9H17Q19,9 20,11L22,17Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4,20V17L6,11Q7,9 9,9H17Q19,9 20,11L22,17V20 M4,17H22 M7.5,14H9.5 M16.5,14H18.5"/>
 </vector>

@@ -123,7 +123,7 @@ public class MiCarroWidget extends AppWidgetProvider {
         PendingIntent yo = PendingIntent.getBroadcast(c, 2, new Intent(c, SoyYo.class), PendingIntent.FLAG_IMMUTABLE);
         nm.notify(AVISO, new Notification.Builder(c, "micarro")
                 .setSmallIcon(R.drawable.ic_launcher)
-                .setContentTitle(p.andando() ? "🚨 Tu carro se está moviendo" : "🚨 Tu carro arrancó")
+                .setContentTitle(p.andando() ? "Tu carro se está moviendo" : "Tu carro arrancó")
                 .setContentText(p.andando() ? "Se está moviendo y tú no vas en él. Va a " + p.vel + " km/h." : "Lo prendieron y tú no estás en él.")
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setContentIntent(ver).setAutoCancel(true)

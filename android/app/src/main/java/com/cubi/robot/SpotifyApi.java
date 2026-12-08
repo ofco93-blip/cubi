@@ -230,7 +230,7 @@ class SpotifyApi {
             Object[] r = api("GET", "/me/tracks?limit=1", null);
             if ((int) r[0] == 200) cuantas = new JSONObject((String) r[1]).optInt("total") + " canciones"; else falta = (int) r[0] == 403;
         } catch (Exception ignored) { }
-        l.add(falta ? new String[]{"❤ Tus me gusta", "", "En la app del celular desconecta Spotify y vuelve a conectarlo"} : new String[]{"❤ Tus me gusta", ME_GUSTA, cuantas});
+        l.add(falta ? new String[]{"Tus me gusta", "", "En la app del celular desconecta Spotify y vuelve a conectarlo"} : new String[]{"Tus me gusta", ME_GUSTA, cuantas});
         try { verRecientes(); } catch (Exception ignored) { }
         for (String[] m : mezclas(c)) if (ya.add(m[1])) l.add(m);
         l.addAll(mias);

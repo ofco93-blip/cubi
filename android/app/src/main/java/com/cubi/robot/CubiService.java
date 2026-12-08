@@ -2936,7 +2936,7 @@ public class CubiService extends Service {
         if (!micFondo) return "Android no le dio el micrófono porque Mascota Auto arrancó con la app cerrada: abre la app una vez.";
         String sinRed = hayInternet() ? "" : " Sin internet entiende: baila, música, pausa, siguiente, volumen, la hora, chistes y kamehameha.";
         if (oido != null) {
-            String m = nivelMic < 0 ? "" : nivelMic == 0 ? " ⚠️ El micrófono llega en silencio: otra app lo está usando o Android lo bloqueó (cierra y abre la app)."
+            String m = nivelMic < 0 ? "" : nivelMic == 0 ? " Aviso: el micrófono llega en silencio: otra app lo está usando o Android lo bloqueó (cierra y abre la app)."
                 : " Micrófono: " + nivelMic + "%.";
             return "Escuchando: di “Hola Cubi” u “Oye robot”." + m + (oidoOyo.isEmpty() ? "" : " Lo último que oyó: “" + oidoOyo + "”.") + sinRed;
         }
