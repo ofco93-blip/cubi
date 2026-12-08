@@ -1,0 +1,9 @@
+plugins { id 'com.android.application' }
+// Puente OBD: pasa bytes entre el adaptador ELM327 (Bluetooth clásico) y el PC (adb forward tcp:35000).
+android {
+    namespace 'com.cubi.puente'
+    compileSdk 34
+    defaultConfig { applicationId 'com.cubi.puente'; minSdk 26; targetSdk 34; versionCode 1; versionName '1' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false }
+}
