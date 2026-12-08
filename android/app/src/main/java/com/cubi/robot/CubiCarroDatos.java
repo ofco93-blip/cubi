@@ -216,11 +216,12 @@ public class CubiCarroDatos extends CubiCarro {
 
     static Float valor(CarValue<Float> c) { return c != null && c.getStatus() == CarValue.STATUS_SUCCESS ? c.getValue() : null; }
 
-    // el valor, o por qué no vino: 2 = el carro no lo tiene, 3 = no disponible ahora
+    // el valor, o por qué no vino: UNIMPLEMENTED = el carro no lo tiene, UNAVAILABLE = no disponible ahora
     static String v(CarValue<?> c) {
         if (c == null) return "(nada)";
-        if (c.getStatus() == CarValue.STATUS_SUCCESS) return String.valueOf(c.getValue());
-        return "(sin dato, estado " + c.getStatus() + ")";
+        int s = c.getStatus();
+        if (s == CarValue.STATUS_SUCCESS) return String.valueOf(c.getValue());
+        return "(sin dato: " + (s == CarValue.STATUS_UNIMPLEMENTED ? "UNIMPLEMENTED" : s == CarValue.STATUS_UNAVAILABLE ? "UNAVAILABLE" : s == CarValue.STATUS_UNKNOWN ? "UNKNOWN" : "estado " + s) + ")";
     }
 
     // Registro en el celular: Android/data/com.cubi.robot/files/datos_carro.txt (se lee después por cable).
