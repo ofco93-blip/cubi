@@ -78,6 +78,7 @@ public class CubiCarroDatos extends CubiCarro {
         CubiHistorialDisco.llenarHuecosAparte(cc);         // lo que el rastreador vio mientras el celular no estaba con el carro
         registrar(cc, "CONEXION nivel=" + cc.getCarAppApiLevel());
         if (cc.getCarAppApiLevel() < 3) { registrar(cc, "Android Auto muy viejo para dar datos del carro"); return; }
+        registrar(cc, "PERMISOS bateria=" + dado(cc, P_FUEL) + " velocidad=" + dado(cc, P_SPEED) + " kilometraje=" + dado(cc, P_MILEAGE) + " ubicacion=" + dado(cc, Manifest.permission.ACCESS_FINE_LOCATION));
         final boolean fuel = dado(cc, P_FUEL);
         if (fuel) oir(cc);
         oirTodo(cc);                                       // la caja negra: todo lo demás que el carro quiera decir
@@ -90,7 +91,7 @@ public class CubiCarroDatos extends CubiCarro {
             if (!fuel && dados.contains(P_FUEL)) oir(cc);
             if (dados.contains(P_SPEED)) oirVelocidad(cc);
             if (dados.contains(P_MILEAGE)) oirKm(cc);
-            if (!negados.isEmpty()) registrar(cc, "PERMISOS sin aceptar: " + negados);
+            registrar(cc, "PERMISOS dados: " + dados + " sin aceptar: " + negados);
         });
     }
 
@@ -121,18 +122,19 @@ public class CubiCarroDatos extends CubiCarro {
         try { registrar(cc, "ANFITRION " + cc.getHostInfo()); } catch (Throwable e) { }
         try { info.fetchModel(ex, m -> registrar(cc, "MODELO marca=" + v(m.getManufacturer()) + " modelo=" + v(m.getName()) + " año=" + v(m.getYear()))); } catch (Throwable e) { falla(cc, "Modelo", e); }
         try { info.fetchEnergyProfile(ex, q -> registrar(cc, "TIPO_ENERGIA conectores=" + v(q.getEvConnectorTypes()) + " combustibles=" + v(q.getFuelTypes()))); } catch (Throwable e) { falla(cc, "Tipo de energía", e); }
+        try { info.fetchExteriorDimensions(ex, d -> registrar(cc, "MEDIDAS " + v0(d.getExteriorDimensions()))); } catch (Throwable e) { falla(cc, "Medidas", e); }
         try { info.addTollListener(ex, t -> cada(cc, "PEAJE", 0, () -> "tarjeta=" + v(t.getCardState()))); } catch (Throwable e) { falla(cc, "Peaje", e); }
         if (dado(cc, P_SPEED)) oirVelocidad(cc);
         if (dado(cc, P_MILEAGE)) oirKm(cc);
         try {
             androidx.car.app.hardware.info.CarSensors sn = hw.getCarSensors(); int r = androidx.car.app.hardware.info.CarSensors.UPDATE_RATE_NORMAL;
-            try { sn.addCompassListener(r, ex, b -> cada(cc, "BRUJULA", 30000, () -> v(b.getOrientations()))); } catch (Throwable e) { falla(cc, "Brújula", e); }
+            try { sn.addCompassListener(r, ex, b -> cada(cc, "BRUJULA", 30000, () -> v3(b.getOrientations()))); } catch (Throwable e) { falla(cc, "Brújula", e); }
             try { sn.addAccelerometerListener(r, ex, a -> {
-                mover(a.getForces()); cada(cc, "ACELEROMETRO", 60000, () -> v(a.getForces()));
+                mover(a.getForces()); cada(cc, "ACELEROMETRO", 60000, () -> v3(a.getForces()));
                 // el modo noche lo decide el carro (luces o sensor de luz): se anota cada vez que cambia
                 cada(cc, "MODO_NOCHE", 0, () -> String.valueOf(cc.isDarkMode()));
             }); } catch (Throwable e) { falla(cc, "Acelerómetro", e); }
-            try { sn.addGyroscopeListener(r, ex, g -> cada(cc, "GIROSCOPIO", 60000, () -> v(g.getRotations()))); } catch (Throwable e) { falla(cc, "Giroscopio", e); }
+            try { sn.addGyroscopeListener(r, ex, g -> cada(cc, "GIROSCOPIO", 60000, () -> v3(g.getRotations()))); } catch (Throwable e) { falla(cc, "Giroscopio", e); }
             if (dado(cc, Manifest.permission.ACCESS_FINE_LOCATION))
                 try { sn.addCarHardwareLocationListener(r, ex, l -> cada(cc, "UBICACION_CARRO", 60000, () -> {
                     CarValue<Location> c = l.getLocation();
@@ -153,13 +155,13 @@ public class CubiCarroDatos extends CubiCarro {
     static void oirVelocidad(CarContext cc) {
         try {
             cc.getCarService(CarHardwareManager.class).getCarInfo().addSpeedListener(ContextCompat.getMainExecutor(cc),
-                    n -> cada(cc, "VELOCIDAD", 5000, () -> "real_m_s=" + v(n.getRawSpeedMetersPerSecond()) + " tablero_m_s=" + v(n.getDisplaySpeedMetersPerSecond()) + " unidad=" + v(n.getSpeedDisplayUnit())));
+                    n -> cada(cc, "VELOCIDAD", 5000, () -> "real_m_s=" + v3(n.getRawSpeedMetersPerSecond()) + " tablero_m_s=" + v3(n.getDisplaySpeedMetersPerSecond()) + " unidad=" + v(n.getSpeedDisplayUnit())));
         } catch (Throwable e) { falla(cc, "Velocidad", e); }
     }
     static void oirKm(CarContext cc) {
         try {
             cc.getCarService(CarHardwareManager.class).getCarInfo().addMileageListener(ContextCompat.getMainExecutor(cc),
-                    n -> cada(cc, "KILOMETRAJE", 30000, () -> "odometro_m=" + v(n.getOdometerMeters()) + " unidad=" + v(n.getDistanceDisplayUnit())));
+                    n -> cada(cc, "KILOMETRAJE", 30000, () -> "odometro_m=" + v0(n.getOdometerMeters()) + " unidad=" + v(n.getDistanceDisplayUnit())));
         } catch (Throwable e) { falla(cc, "Kilometraje", e); }
     }
 
@@ -214,6 +216,15 @@ public class CubiCarroDatos extends CubiCarro {
         } catch (Throwable e) { registrar(cc, "GPS: error " + e.getClass().getSimpleName()); }
     }
 
+    // los números con 3 decimales (o sin decimales): el registro borra los de 4 o más pensando que son coordenadas
+    static String v3(CarValue<?> c) { return c != null && c.getStatus() == CarValue.STATUS_SUCCESS && c.getValue() != null ? redondo(c.getValue(), "%.3f") : v(c); }
+    static String v0(CarValue<?> c) { return c != null && c.getStatus() == CarValue.STATUS_SUCCESS && c.getValue() != null ? redondo(c.getValue(), "%.0f") : v(c); }
+    static String redondo(Object o, String f) {
+        if (o instanceof Number) return String.format(java.util.Locale.US, f, ((Number) o).doubleValue());
+        if (o instanceof Object[]) o = java.util.Arrays.asList((Object[]) o);
+        if (o instanceof java.util.List) { StringBuilder b = new StringBuilder("["); for (Object x : (java.util.List<?>) o) b.append(b.length() > 1 ? ", " : "").append(redondo(x, f)); return b.append("]").toString(); }
+        return String.valueOf(o);
+    }
     static Float valor(CarValue<Float> c) { return c != null && c.getStatus() == CarValue.STATUS_SUCCESS ? c.getValue() : null; }
 
     // el valor, o por qué no vino: UNIMPLEMENTED = el carro no lo tiene, UNAVAILABLE = no disponible ahora
