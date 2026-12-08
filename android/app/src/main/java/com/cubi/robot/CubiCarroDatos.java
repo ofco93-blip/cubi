@@ -102,12 +102,14 @@ public class CubiCarroDatos extends CubiCarro {
     interface Txt { String t(); }
     static final java.util.HashMap<String, Long> cuando = new java.util.HashMap<>();
     static final java.util.HashMap<String, String> dicho = new java.util.HashMap<>();
-    static synchronized void cada(Context cc, String clave, long ms, Txt x) {
+    static void cada(Context cc, String clave, long ms, Txt x) { cada(cc, clave, ms, x, true); }
+    static void cadaCrudo(Context cc, String clave, long ms, Txt x) { cada(cc, clave, ms, x, false); }   // sin borrar decimales: no son coordenadas
+    static synchronized void cada(Context cc, String clave, long ms, Txt x, boolean limpiar) {
         long t = System.currentTimeMillis(); Long a = cuando.get(clave);
         if (a != null && t - a < ms) return;
         String linea = x.t();
         if (linea.equals(dicho.get(clave))) return;
-        cuando.put(clave, t); dicho.put(clave, linea); registrar(cc, clave + " " + linea);
+        cuando.put(clave, t); dicho.put(clave, linea); registrar(cc, clave + " " + linea, limpiar);
     }
 
     // LA CAJA NEGRA: se le pide al carro todo lo que Android Auto sabe entregar y se anota tal cual llegue (o por qué no
@@ -124,24 +126,38 @@ public class CubiCarroDatos extends CubiCarro {
         try { info.fetchEnergyProfile(ex, q -> registrar(cc, "TIPO_ENERGIA conectores=" + v(q.getEvConnectorTypes()) + " combustibles=" + v(q.getFuelTypes()))); } catch (Throwable e) { falla(cc, "Tipo de energía", e); }
         try { info.fetchExteriorDimensions(ex, d -> registrar(cc, "MEDIDAS " + v0(d.getExteriorDimensions()))); } catch (Throwable e) { falla(cc, "Medidas", e); }
         try { info.addTollListener(ex, t -> cada(cc, "PEAJE", 0, () -> "tarjeta=" + v(t.getCardState()))); } catch (Throwable e) { falla(cc, "Peaje", e); }
-        if (dado(cc, P_SPEED)) oirVelocidad(cc);
+        if (dado(cc, P_SPEED)) oirVelocidad(cc); else registrar(cc, "VELOCIDAD sin permiso CAR_SPEED (se pide al conectar)");
         if (dado(cc, P_MILEAGE)) oirKm(cc);
         try {
             androidx.car.app.hardware.info.CarSensors sn = hw.getCarSensors(); int r = androidx.car.app.hardware.info.CarSensors.UPDATE_RATE_NORMAL;
             try { sn.addCompassListener(r, ex, b -> cada(cc, "BRUJULA", 30000, () -> v3(b.getOrientations()))); } catch (Throwable e) { falla(cc, "Brújula", e); }
             try { sn.addAccelerometerListener(r, ex, a -> {
-                mover(a.getForces()); cada(cc, "ACELEROMETRO", 60000, () -> v3(a.getForces()));
+                mover(a.getForces()); cadaCrudo(cc, "ACELEROMETRO", 2000, () -> v(a.getForces()));
                 // el modo noche lo decide el carro (luces o sensor de luz): se anota cada vez que cambia
                 cada(cc, "MODO_NOCHE", 0, () -> String.valueOf(cc.isDarkMode()));
             }); } catch (Throwable e) { falla(cc, "Acelerómetro", e); }
-            try { sn.addGyroscopeListener(r, ex, g -> cada(cc, "GIROSCOPIO", 60000, () -> v3(g.getRotations()))); } catch (Throwable e) { falla(cc, "Giroscopio", e); }
+            try { sn.addGyroscopeListener(r, ex, g -> cadaCrudo(cc, "GIROSCOPIO", 2000, () -> v(g.getRotations()))); } catch (Throwable e) { falla(cc, "Giroscopio", e); }
             if (dado(cc, Manifest.permission.ACCESS_FINE_LOCATION))
                 try { sn.addCarHardwareLocationListener(r, ex, l -> cada(cc, "UBICACION_CARRO", 60000, () -> {
                     CarValue<Location> c = l.getLocation();
-                    return c != null && c.getStatus() == CarValue.STATUS_SUCCESS && c.getValue() != null ? "llega, precision_m=" + Math.round(c.getValue().getAccuracy()) + " velocidad=" + c.getValue().hasSpeed() : v(c);
+                    return c != null && c.getStatus() == CarValue.STATUS_SUCCESS && c.getValue() != null ? ubic(c.getValue()) : v(c);
                 })); } catch (Throwable e) { falla(cc, "Ubicación del carro", e); }
         } catch (Throwable e) { falla(cc, "Sensores", e); }
     }
+    // sin coordenadas: precisión, velocidad (m/s), rumbo (grados, reemplaza la brújula) y altura (m, para pendientes)
+    static String ubic(Location u) {
+        if (u.hasSpeed()) velocidad(u.getSpeed(), "ubicacion_carro");
+        return "llega, precision_m=" + Math.round(u.getAccuracy())
+                + " velocidad_m_s=" + (u.hasSpeed() ? String.format(java.util.Locale.US, "%.1f", u.getSpeed()) : "no")
+                + " rumbo=" + (u.hasBearing() ? Math.round(u.getBearing()) : "no")
+                + " altura_m=" + (u.hasAltitude() ? String.format(java.util.Locale.US, "%.1f", u.getAltitude()) : "no");
+    }
+    // la mejor velocidad que se tenga (carro, ubicación del carro o GPS del celular), para saber si está quieto
+    static volatile float velMs = -1; static volatile long velHora;
+    static void velocidad(float ms, String de) { velMs = ms; velHora = System.currentTimeMillis(); }
+    static boolean quieto() { return velMs >= 0 && velMs < 0.5f && System.currentTimeMillis() - velHora < 30000; }
+    static String estado(CarValue<?> c) { if (c == null) return "nada"; int s = c.getStatus(); return s == 1 ? "SUCCESS" : s == 2 ? "UNIMPLEMENTED" : s == 3 ? "UNAVAILABLE" : s == 0 ? "UNKNOWN" : String.valueOf(s); }
+
     // El acelerómetro del carro, para el líquido de la pila: lo de lado y lo de frente, sin la parte fija (la inclinación
     // con que quedó puesto, que se va aprendiendo despacio).
     static volatile float lado, frente; static volatile long movido; private static float baseX = Float.NaN, baseY;
@@ -155,14 +171,26 @@ public class CubiCarroDatos extends CubiCarro {
     static void oirVelocidad(CarContext cc) {
         try {
             cc.getCarService(CarHardwareManager.class).getCarInfo().addSpeedListener(ContextCompat.getMainExecutor(cc),
-                    n -> cada(cc, "VELOCIDAD", 5000, () -> "real_m_s=" + v3(n.getRawSpeedMetersPerSecond()) + " tablero_m_s=" + v3(n.getDisplaySpeedMetersPerSecond()) + " unidad=" + v(n.getSpeedDisplayUnit())));
+                    n -> { Float r = valor(n.getRawSpeedMetersPerSecond()); if (r != null) velocidad(r, "carro");
+                        cada(cc, "VELOCIDAD", 5000, () -> "estado=" + estado(n.getRawSpeedMetersPerSecond()) + " real_m_s=" + v3(n.getRawSpeedMetersPerSecond()) + " tablero_m_s=" + v3(n.getDisplaySpeedMetersPerSecond()) + " unidad=" + v(n.getSpeedDisplayUnit())); });
+            registrar(cc, "VELOCIDAD escuchando (permiso dado)");
         } catch (Throwable e) { falla(cc, "Velocidad", e); }
     }
     static void oirKm(CarContext cc) {
         try {
             cc.getCarService(CarHardwareManager.class).getCarInfo().addMileageListener(ContextCompat.getMainExecutor(cc),
-                    n -> cada(cc, "KILOMETRAJE", 30000, () -> "odometro_m=" + v0(n.getOdometerMeters()) + " unidad=" + v(n.getDistanceDisplayUnit())));
+                    n -> cada(cc, "KILOMETRAJE", 30000, () -> "unidad=" + v(n.getDistanceDisplayUnit())));   // odometro_m no: el Ora 5 manda ahí la autonomía
         } catch (Throwable e) { falla(cc, "Kilometraje", e); }
+    }
+
+    // el Ora 5 no manda el estado del cargador: si está quieto y sube la batería o la autonomía, está cargando
+    static Float batAntes, rangoAntes;
+    static void inferirCarga(Context cc, Float bat, Float rango) {
+        boolean sube = (bat != null && batAntes != null && bat > batAntes) || (rango != null && rangoAntes != null && rango > rangoAntes);
+        boolean baja = (bat != null && batAntes != null && bat < batAntes) || (rango != null && rangoAntes != null && rango < rangoAntes);
+        if (sube && quieto()) cada(cc, "CARGA_INFERIDA", 0, () -> "cargando");
+        else if (baja || !quieto()) cada(cc, "CARGA_INFERIDA", 0, () -> "no");
+        if (bat != null) batAntes = bat; if (rango != null) rangoAntes = rango;
     }
 
     static void oir(CarContext cc) {
@@ -170,11 +198,12 @@ public class CubiCarroDatos extends CubiCarro {
         CarInfo info = cc.getCarService(CarHardwareManager.class).getCarInfo();
         try {
             info.addEnergyLevelListener(ex, n -> {
-                String t = "ENERGIA bat=" + v(n.getBatteryPercent()) + " rango_m=" + v(n.getRangeRemainingMeters()) + " baja=" + v(n.getEnergyIsLow());
+                String t = "ENERGIA bat=" + v(n.getBatteryPercent()) + " rango_m=" + v(n.getRangeRemainingMeters());   // energyIsLow no: en el Ora 5 viene pegado en true
                 if (t.equals(crudo)) return;   // el carro repite el dato unas 3 veces por segundo: solo se atiende si cambió
                 crudo = t;
                 registrar(cc, t);
                 Float bat = valor(n.getBatteryPercent()), rango = valor(n.getRangeRemainingMeters());
+                inferirCarga(cc, bat, rango);
                 if (bat == null) return;
                 SharedPreferences p = cc.getSharedPreferences("cubi", 0);
                 if (Double.isNaN(cuentas.energia)) {   // primera lectura de esta conexión: ¿cambió mientras Cubi no miraba?
@@ -206,6 +235,7 @@ public class CubiCarroDatos extends CubiCarro {
             if (gps != null) lm.removeUpdates(gps);
             antes = null;
             gps = l -> {
+                if (l.hasSpeed()) velocidad(l.getSpeed(), "gps");
                 if (l.getAccuracy() > 30) return;
                 boolean anda = l.hasSpeed() && l.getSpeed() >= 1f;   // parado, el GPS baila y sumaría metros falsos
                 if (antes != null && anda) { float m = antes.distanceTo(l); cuentas.metros(m); try { CubiHistorialDisco.metros(cc, System.currentTimeMillis(), m, l.getLatitude(), l.getLongitude()); } catch (Throwable e) { } }
@@ -238,9 +268,11 @@ public class CubiCarroDatos extends CubiCarro {
     // Registro en el celular: Android/data/com.cubi.robot/files/datos_carro.txt (se lee después por cable).
     // Solo escribe cuando la línea cambia. Al llegar a 2 MB guarda ese como datos_carro_anterior.txt y sigue en uno nuevo.
     static String ultima = "";
-    static synchronized void registrar(Context cc, String linea) {
+    static void registrar(Context cc, String linea) { registrar(cc, linea, true); }
+    static synchronized void registrar(Context cc, String linea, boolean limpiar) {
         // sin lugares ni coordenadas: lo que va entre “comillas” (nombres de sitios) y los números de latitud/longitud
-        linea = linea.replaceAll("“[^”]*”", "el destino").replaceAll("-?\\d{1,3}\\.\\d{4,}", "#");
+        linea = linea.replaceAll("“[^”]*”", "el destino");
+        if (limpiar) linea = linea.replaceAll("-?\\d{1,3}\\.\\d{4,}", "#");
         Log.i(TAG, linea);
         if (linea.equals(ultima)) return;
         ultima = linea;
