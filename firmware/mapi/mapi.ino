@@ -676,14 +676,17 @@ static void aroGiro(float frac) {
 }
 // El mismo aro, para la 1.8 cuadrada: por el borde de un rectángulo de puntas redondas, desde arriba al centro y con el
 // reloj. Solo se recorren las franjas del borde (no todo el cuadro). ponytail: sin puntas redondas, la que avanza es plana.
+struct Caja { float x0, y0, x1, y1, rr; };
+Caja aroCaja{7, 7, 441, 361, 38};   // por dónde va el aro en la cuadrada: el borde de la pantalla, o el del panel de vidrio
 static void aroCuadro(float frac, const Col &c) {
-  const float m = 7, rr = 38, w = 4, g = 8, cx = FW / 2.f, cy = FH / 2.f, hx = FW / 2.f - m - rr, hy = FH / 2.f - m - rr, arc = PI / 2 * rr;
+  const Caja &k = aroCaja; const float rr = k.rr, w = 4, g = 8, cx = (k.x0 + k.x1) / 2, cy = (k.y0 + k.y1) / 2, hx = (k.x1 - k.x0) / 2 - rr, hy = (k.y1 - k.y0) / 2 - rr, arc = PI / 2 * rr;
   const float per = 4 * hx + 4 * hy + 4 * arc, lleno = per * lim(frac, 0, 1), brillo = fmodf(tAhora * 0.9f, 1) * lleno;
-  const int banda = (int)(m + rr + g + 2);                       // filas de arriba y de abajo que tocan el aro (con las esquinas)
-  for (int y = 0; y < FH; y++) {
-    const bool entera = y < banda || y >= FH - banda;
+  const int ya = max(0, (int)(k.y0 - g - 1)), yb = min(FH, (int)(k.y1 + g + 2)), xL = max(0, (int)(k.x0 - g - 1)), xR = min(FW, (int)(k.x1 + g + 2));
+  const int arriba = (int)(k.y0 + rr + g + 2), abajo = (int)(k.y1 - rr - g - 2);   // filas que tocan el aro de lado a lado (con las esquinas)
+  for (int y = ya; y < yb; y++) {
+    const bool entera = y < arriba || y >= abajo;
     for (int lado = 0; lado < (entera ? 1 : 2); lado++) {
-      const int xa = entera ? 0 : lado ? FW - (int)(m + g + 2) : 0, xb = entera ? FW : lado ? FW : (int)(m + g + 2);
+      const int xa = entera ? xL : lado ? (int)(k.x1 - g - 2) : xL, xb = entera ? xR : lado ? xR : (int)(k.x0 + g + 2);
       for (int x = xa; x < xb; x++) {
         const float ax = x + .5f - cx, ay = y + .5f - cy, ex = fabsf(ax) - hx, ey = fabsf(ay) - hy;
         float d, s;                                              // d: distancia al borde; s: cuánto se ha recorrido hasta ahí
@@ -856,6 +859,56 @@ uint32_t tFondo, tMapa, tVela;   // cuánto tarda cada parte del cuadro (se ve m
 static void textoS(const char *s, float x, float cy, float tam, const Col &c, float alfa = 1, bool izq = false, float cabe = 1e9f) {
   texto(s, x + 2, cy + 2, tam, Col{0, 0, 0}, alfa * 0.65f, izq, cabe); texto(s, x, cy, tam, c, alfa, izq, cabe);
 }
+// El panel de vidrio de la cuadrada (estilo liquid glass): el mapa de detrás desenfocado, un poco aclarado, con un brillo
+// arriba y el borde fino claro. El desenfoque es una caja de 13 x 13 en dos pasadas (de lado y de alto), en enteros sobre
+// el 5-6-5 y con sumas que corren: cuesta lo mismo con cualquier tamaño. ponytail: una sola caja (se nota algo cuadrada);
+// si sobra tiempo, repetirla se parece más a un desenfoque de verdad.
+uint16_t *vidrioTmp; uint32_t tVidrio;
+static void vidrio(const Caja &k) {
+  const int x0 = max(0, (int)k.x0), y0 = max(0, (int)k.y0), x1 = min(FW, (int)k.x1), y1 = min(FH, (int)k.y1), w = x1 - x0, h = y1 - y0, R = 6, inv = 65536 / (2 * R + 1);
+  if (w <= 0 || h <= 0 || w > 448) return;
+  if (!vidrioTmp) vidrioTmp = (uint16_t *)ps_malloc(448 * 448 * 2);
+  if (!vidrioTmp) return;
+  auto cl = [](int v, int n) { return v < 0 ? 0 : v >= n ? n - 1 : v; };
+  for (int y = 0; y < h; y++) {                                  // de lado: del cuadro a la memoria aparte
+    const uint16_t *f = fb + (y0 + y) * FW + x0; uint16_t *o = vidrioTmp + y * w; int r = 0, g = 0, b = 0;
+    for (int i = -R; i <= R; i++) { const uint16_t p = f[cl(i, w)]; r += p >> 11; g += (p >> 5) & 63; b += p & 31; }
+    for (int x = 0; x < w; x++) {
+      o[x] = (uint16_t)((((r * inv) >> 16) << 11) | (((g * inv) >> 16) << 5) | ((b * inv) >> 16));
+      const uint16_t q = f[cl(x - R, w)], p = f[cl(x + R + 1, w)];
+      r += (p >> 11) - (q >> 11); g += ((p >> 5) & 63) - ((q >> 5) & 63); b += (p & 31) - (q & 31);
+    }
+  }
+  static int sr[448], sg[448], sb[448];                          // de alto: una suma por columna, avanzando fila por fila
+  for (int x = 0; x < w; x++) { sr[x] = sg[x] = sb[x] = 0; for (int i = -R; i <= R; i++) { const uint16_t p = vidrioTmp[cl(i, h) * w + x]; sr[x] += p >> 11; sg[x] += (p >> 5) & 63; sb[x] += p & 31; } }
+  const float rr = k.rr;
+  for (int y = 0; y < h; y++) {
+    const float dy = y < rr ? rr - y - .5f : y >= h - rr ? y - (h - rr) + .5f : 0;   // las puntas redondas: allá no se desenfoca
+    const int in = dy > 0 ? (int)ceilf(rr - raiz(rr * rr - dy * dy)) : 0;
+    const int A = (int)(256 * (0.07f + 0.16f * fmaxf(0, 1 - y / 110.f) + 0.05f * fmaxf(0, 1 - (h - y) / 40.f)));   // aclarado: más arriba (el brillo) y un poco abajo
+    uint16_t *f = fb + (y0 + y) * FW + x0;
+    for (int x = in; x < w - in; x++) {
+      int r = (sr[x] * inv) >> 16, g = (sg[x] * inv) >> 16, b = (sb[x] * inv) >> 16;
+      r += ((31 - r) * A) >> 8; g += ((63 - g) * A) >> 8; b += ((31 - b) * A) >> 8;
+      f[x] = (uint16_t)((r << 11) | (g << 5) | b);
+    }
+    const uint16_t *q = vidrioTmp + cl(y - R, h) * w, *p = vidrioTmp + cl(y + R + 1, h) * w;
+    for (int x = 0; x < w; x++) { sr[x] += (p[x] >> 11) - (q[x] >> 11); sg[x] += ((p[x] >> 5) & 63) - ((q[x] >> 5) & 63); sb[x] += (p[x] & 31) - (q[x] & 31); }
+  }
+  // el borde fino (1,5 px), más claro arriba; solo se recorren las franjas del borde
+  const float cx = (k.x0 + k.x1) / 2, cy = (k.y0 + k.y1) / 2, hw = (k.x1 - k.x0) / 2, hh = (k.y1 - k.y0) / 2;
+  for (int y = max(0, y0 - 1); y < min(FH, y1 + 1); y++) {
+    const bool entera = y < y0 + rr + 2 || y >= y1 - rr - 2;
+    const float alfa = y < cy ? 0.32f + 0.36f * fmaxf(0, 1 - (y - k.y0) / hh) : 0.32f;
+    for (int lado = 0; lado < (entera ? 1 : 2); lado++) {
+      const int xa = entera ? max(0, x0 - 1) : lado ? x1 - 3 : max(0, x0 - 1), xb = entera ? min(FW, x1 + 1) : lado ? min(FW, x1 + 1) : x0 + 3;
+      for (int x = xa; x < xb; x++) {
+        const float d = dCaja(x + .5f, y + .5f, cx, cy, hw, hh, rr), cob = lim(1.25f - fabsf(d + .75f), 0, 1);
+        if (cob > 0) mezclar(x, y, BLANCO, cob * alfa);
+      }
+    }
+  }
+}
 static void pintarCuadrada() {
   const int L = 172; const Col BARRA{30, 42, 108}, TENUE{170, 185, 230};
   uint32_t t0 = millis(); fondo(); tFondo = millis() - t0;
@@ -868,7 +921,9 @@ static void pintarCuadrada() {
   mapaCx = L + (FW - L) * 0.5f; const float cyCarro = FH * 0.72f;
   t0 = millis(); mapa(cyCarro); tMapa = millis() - t0;
   carrito(mapaCx, cyCarro);
-  // sin franja de fondo (pedido): el mapa se ve entero y las letras llevan su sombrita (textoS) para leerse encima de las calles
+  // los datos van en un panel de vidrio: el mapa se sigue viendo detrás (desenfocado) y las letras llevan su sombrita (textoS)
+  const Caja panel{8, 8, L - 4.f, FH - 8.f, 22}; aroCaja = panel;   // el aro del giro va por el borde del panel
+  t0 = millis(); vidrio(panel); tVidrio = millis() - t0;
   const float cx = L / 2.f; char b[40];
   // cada dato en dos renglones: el nombre chiquito y debajo el número grande (se lee de reojo)
   const float k = tamLetra, paso = 20 + 30 * k;   // los números con el tamaño que se escoja en la app (si no caben, texto los achica)
@@ -878,10 +933,10 @@ static void pintarCuadrada() {
     const int gm = giroM >= 0 ? max(0, giroM - (int)(raiz(velX * velX + velY * velY) * (tAhora - giroT))) : -1;
     if (!strcmp(giroDir, "fin")) snprintf(b, sizeof b, giroM >= 0 && giroM > 15 ? "Llegando" : "Llegaste"); else if (gm >= 0) metros(gm, b, sizeof b); else b[0] = 0;
     if (gm >= 0 && gm <= 300 && strcmp(giroDir, "fin")) aroGiro(1 - gm / 300.f);   // el aro cuadrado: se llena desde 300 m del giro
-    flecha(cx, 72, 92, giroDir);
-    if (b[0]) textoS(b, cx, 150, 44 * k, BLANCO, 1, false, L - 20);
-    if (giroCalle[0]) textoS(giroCalle, cx, 186, 18, Col{205, 218, 255}, 1, false, L - 20);
-    fila(214, 20, L - 20, Col{80, 96, 160}, 1); fila(215, 20, L - 20, Col{80, 96, 160}, 1);
+    flecha(cx, 72, 110, giroDir);   // la flecha grande: ocupa casi todo el ancho del panel
+    if (b[0]) textoS(b, cx, 162, 44 * k, BLANCO, 1, false, L - 24);
+    if (giroCalle[0]) textoS(giroCalle, cx, 194, 18, Col{205, 218, 255}, 1, false, L - 24);
+    fila(216, 22, L - 22, BLANCO, 0.28f);
     char t[24] = ""; if (faltaT >= 0) { if (faltaT < 60) snprintf(t, sizeof t, "%d min", faltaT); else snprintf(t, sizeof t, "%d h %02d", faltaT / 60, faltaT % 60); }
     char a[16] = ""; if (altura > -1000) altTexto(a, sizeof a);
     float y = 230;
@@ -895,7 +950,7 @@ static void pintarCuadrada() {
     if (b[0]) textoS(b, cx, 66, 58 * k, BLANCO, 1, false, L - 16);
     if (climaG > -1000) { snprintf(b, sizeof b, "%d°", climaG); nube(cx - 36, 132, 24); textoS(b, cx + 22, 132, 38 * k, BLANCO, 1, false, L / 2.f); }
     if (climaLugar[0]) textoS(climaLugar, cx, 172, 21, Col{205, 218, 255}, 1, false, L - 16);
-    fila(196, 20, L - 20, Col{80, 96, 160}, 1); fila(197, 20, L - 20, Col{80, 96, 160}, 1);
+    fila(196, 22, L - 22, BLANCO, 0.28f);
     float y = 224;
     if (calleAhora[0]) { textoS(calleAhora, cx, y, 16, Col{205, 218, 255}, 1, false, L - 20); y += 40; }
     if (pilaCarga) { snprintf(b, sizeof b, pilaKw > 0.3f ? "%.1f kW" : "Sí", pilaKw); for (char *q = b; *q; q++) if (*q == '.') *q = ','; dato(y, "Cargando", b); y += paso; }
@@ -1128,7 +1183,7 @@ void loop() {
   if (placa18) { uint16_t *m = acostar(); xSemaphoreTake(envioLibre, portMAX_DELAY); xQueueSend(colaEnvio, &m, portMAX_DELAY); }   // se manda mientras se dibuja el siguiente
   else panel->draw16bitRGBBitmap(0, 0, girar(), D, D);
   if (Serial.available() && Serial.read() == 't')
-    Serial.printf("cuadro %lu ms (dibujo %lu: fondo %lu, calles %lu, velo %lu, letreros %lu; pantalla %lu, giro %d)\n", (unsigned long)(millis() - ahora), (unsigned long)(pintado - ahora),
-                  (unsigned long)tFondo, (unsigned long)tMapa, (unsigned long)tVela, (unsigned long)(pintado - ahora - tFondo - tMapa - tVela), (unsigned long)(millis() - pintado), (int)giroPantalla);
+    Serial.printf("cuadro %lu ms (dibujo %lu: fondo %lu, calles %lu, velo %lu, vidrio %lu, letreros %lu; pantalla %lu, giro %d)\n", (unsigned long)(millis() - ahora), (unsigned long)(pintado - ahora),
+                  (unsigned long)tFondo, (unsigned long)tMapa, (unsigned long)tVela, (unsigned long)tVidrio, (unsigned long)(pintado - ahora - tFondo - tMapa - tVela - tVidrio), (unsigned long)(millis() - pintado), (int)giroPantalla);
   if (Serial.available() && Serial.peek() == 'k') { Serial.read(); Serial.printf("tactil=%d int=%d\n", hayTactil, digitalRead(11)); }
 }

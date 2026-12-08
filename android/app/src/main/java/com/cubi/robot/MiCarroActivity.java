@@ -119,9 +119,9 @@ public class MiCarroActivity extends Activity {
         hoja.setOrientation(LinearLayout.VERTICAL);
         int p = Math.round(18 * dp);
         hoja.setPadding(p, p, p, p);
-        hoja.setBackground(vidrio(0xf5141a30, 28));
+        hoja.setBackground(vidrio(0xd9141a30, 28));   // vidrio: se alcanza a ver el mapa detrás de la hoja
         FrameLayout.LayoutParams lh = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        lh.setMargins(Math.round(10 * dp), 0, Math.round(10 * dp), Math.round((BARRA + 12) * dp));
+        lh.setMargins(Math.round(10 * dp), 0, Math.round(10 * dp), Math.round((BARRA + 24) * dp));
         sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(hoja);
@@ -221,7 +221,8 @@ public class MiCarroActivity extends Activity {
         // barra de pestañas fija abajo: cada pestaña muestra solo sus tarjetas (las mismas de siempre, solo se esconden o se muestran)
         LinearLayout barra = new LinearLayout(this);
         barra.setOrientation(LinearLayout.HORIZONTAL);
-        barra.setBackgroundColor(0xff141a30);
+        barra.setBackground(vidrio(0xe6141a30, 999));   // una cápsula de vidrio que flota sobre el mapa
+        barra.setPadding(Math.round(6 * dp), Math.round(5 * dp), Math.round(6 * dp), Math.round(5 * dp));
         int[] ic = {R.drawable.ic_tab_carro, R.drawable.ic_tab_viajes, R.drawable.ic_tab_consumo, R.drawable.ic_tab_cargas}; String[] nb = {"Carro", "Viajes", "Consumo", "Cargas"};
         botones = new TextView[4];
         for (int i = 0; i < 4; i++) {
@@ -234,7 +235,9 @@ public class MiCarroActivity extends Activity {
             botones[i] = t;
             barra.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
         }
-        raiz.addView(barra, new FrameLayout.LayoutParams(-1, Math.round(BARRA * dp), Gravity.BOTTOM));
+        FrameLayout.LayoutParams lb = new FrameLayout.LayoutParams(-1, Math.round(BARRA * dp), Gravity.BOTTOM);
+        lb.setMargins(Math.round(18 * dp), 0, Math.round(18 * dp), Math.round(12 * dp));
+        raiz.addView(barra, lb);
         elegirPestana(0);                 // siempre abre en Carro: antes volvía a la última pestaña y parecía que Carro abría Cargas
         if (getIntent().getBooleanExtra("vivo", false)) {   // vino del aviso "tu carro se está moviendo": pestaña Carro con el recorrido de hoy en vivo
             verRecorrido = true; dia = 0; pendienteVivo = true; elegirPestana(0); pintarDias();
@@ -248,13 +251,16 @@ public class MiCarroActivity extends Activity {
 
     // ---------- piezas de la hoja ----------
     GradientDrawable vidrio(int color, float radio) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color); g.setCornerRadius(radio * dp); g.setStroke(Math.max(1, Math.round(dp)), 0x29ffffff);
+        // estilo liquid glass outline: un brillo arriba (el color se aclara un 12 % hacia el blanco) y el borde fino claro
+        int a = color >>> 24, r = (color >> 16) & 255, gr = (color >> 8) & 255, b = color & 255;
+        int arriba = Math.min(255, a + 12) << 24 | (r + (255 - r) * 12 / 100) << 16 | (gr + (255 - gr) * 12 / 100) << 8 | (b + (255 - b) * 12 / 100);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{arriba, color});
+        g.setCornerRadius(radio * dp); g.setStroke(Math.max(1, Math.round(dp)), 0x5effffff);
         return g;
     }
     private void ajustarPadding() {
         if (mapa == null || hoja == null || !(hoja.getParent() instanceof View) || ((View) hoja.getParent()).getHeight() == 0) return;
-        mapa.setPadding(0, Math.round(40 * dp), 0, ((View) hoja.getParent()).getHeight() + Math.round((BARRA + 12) * dp));
+        mapa.setPadding(0, Math.round(40 * dp), 0, ((View) hoja.getParent()).getHeight() + Math.round((BARRA + 24) * dp));
     }
     TextView texto(String s, float sp, int color, boolean negrita) {
         TextView t = new TextView(this);
@@ -272,7 +278,9 @@ public class MiCarroActivity extends Activity {
         TextView t = texto(s, 16, principal ? Color.WHITE : TINTA, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, Math.round(13 * dp), 0, Math.round(13 * dp));
-        t.setBackground(vidrio(principal ? 0xff0a84ff : 0x24ffffff, 16));
+        GradientDrawable g = vidrio(principal ? 0x330a84ff : 0x14ffffff, 999);   // solo contorno: azul el principal
+        if (principal) { g.setStroke(Math.max(1, Math.round(1.5f * dp)), 0xff4fc3ff); t.setTextColor(0xff4fc3ff); }
+        t.setBackground(g);
         t.setOnClickListener(al);
         return t;
     }
@@ -289,7 +297,7 @@ public class MiCarroActivity extends Activity {
             botones[i].setTextColor(i == k ? 0xff4fc3ff : GRIS);
             botones[i].setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(i == k ? 0xff4fc3ff : GRIS));
             botones[i].setTypeface(i == k ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            botones[i].setBackground(i == k ? vidrio(0x1f0a84ff, 0) : null);
+            botones[i].setBackground(i == k ? activo(true) : null);   // la pestaña elegida: pastilla con borde azul
         }
     }
     // baja la hoja al tercio inferior (para ver el mapa) o la vuelve a subir
