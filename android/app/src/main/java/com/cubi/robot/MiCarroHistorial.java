@@ -106,7 +106,7 @@ final class MiCarroHistorial {
         resumen = new LinearLayout(a); resumen.setOrientation(LinearLayout.VERTICAL);
         datos.addView(resumen);
         bPlay = a.pastilla("", 0x330a84ff, 0xff4fc3ff); bPlay.setCompoundDrawables(a.ico(R.drawable.carro_play, 0xff4fc3ff, 18), null, null, null);   // dibujado, sin emoji
-        { android.graphics.drawable.GradientDrawable g = a.vidrio(0x330a84ff, 999); g.setStroke(Math.max(1, Math.round(1.5f * a.dp)), 0xff4fc3ff); bPlay.setBackground(g); }
+        { android.graphics.drawable.GradientDrawable fp = a.vidrio(0x330a84ff, 999); fp.setStroke(Math.max(1, Math.round(1.5f * a.dp)), 0xff4fc3ff); bPlay.setBackground(fp); }
         bPlay.setOnClickListener(v -> alternar());
         bVel = a.pastilla("x1", 0x26ffffff, MiCarroActivity.TINTA);
         bVel.setOnClickListener(v -> { vel = (vel + 1) % X.length; bVel.setText("x" + X[vel]); });
