@@ -51,6 +51,7 @@ float tAhora = 0;
 // ---------------------------------------------------------------- dibujo
 struct Col { float r, g, b; };
 struct V { float x, y, z; };
+struct Caja { float x0, y0, x1, y1, rr; };   // un rectángulo de puntas redondas (arriba: Arduino pone las declaraciones al principio)
 static const Col BLANCO{255, 255, 255};
 static inline float lim(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
 static inline uint16_t empacar(float r, float g, float b) {
@@ -676,7 +677,6 @@ static void aroGiro(float frac) {
 }
 // El mismo aro, para la 1.8 cuadrada: por el borde de un rectángulo de puntas redondas, desde arriba al centro y con el
 // reloj. Solo se recorren las franjas del borde (no todo el cuadro). ponytail: sin puntas redondas, la que avanza es plana.
-struct Caja { float x0, y0, x1, y1, rr; };
 Caja aroCaja{7, 7, 441, 361, 38};   // por dónde va el aro en la cuadrada: el borde de la pantalla, o el del panel de vidrio
 static void aroCuadro(float frac, const Col &c) {
   const Caja &k = aroCaja; const float rr = k.rr, w = 4, g = 8, cx = (k.x0 + k.x1) / 2, cy = (k.y0 + k.y1) / 2, hx = (k.x1 - k.x0) / 2 - rr, hy = (k.y1 - k.y0) / 2 - rr, arc = PI / 2 * rr;
