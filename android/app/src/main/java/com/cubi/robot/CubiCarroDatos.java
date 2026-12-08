@@ -136,7 +136,7 @@ public class CubiCarroDatos extends CubiCarro {
             androidx.car.app.hardware.info.CarSensors sn = hw.getCarSensors(); int r = androidx.car.app.hardware.info.CarSensors.UPDATE_RATE_NORMAL;
             try { sn.addCompassListener(r, ex, b -> cada(cc, "BRUJULA", 30000, () -> v3(b.getOrientations()))); } catch (Throwable e) { falla(cc, "Brújula", e); }
             try { sn.addAccelerometerListener(r, ex, a -> {
-                mover(a.getForces()); cadaCrudo(cc, "ACELEROMETRO", 2000, () -> v(a.getForces()));
+                mover(cc, a.getForces()); cadaCrudo(cc, "ACELEROMETRO", 2000, () -> v(a.getForces()));
                 // el modo noche lo decide el carro (luces o sensor de luz): se anota cada vez que cambia
                 cada(cc, "MODO_NOCHE", 0, () -> String.valueOf(cc.isDarkMode()));
             }); } catch (Throwable e) { falla(cc, "Acelerómetro", e); }
@@ -159,18 +159,34 @@ public class CubiCarroDatos extends CubiCarro {
     // la mejor velocidad que se tenga (carro, ubicación del carro o GPS del celular), para saber si está quieto
     static volatile float velMs = -1; static volatile long velHora;
     static void velocidad(float ms, String de) { velMs = ms; velHora = System.currentTimeMillis(); }
+    static float kmhCarro() { return velMs >= 0 && System.currentTimeMillis() - velHora < 5000 ? velMs * 3.6f : -1; }   // -1: no hay dato fresco
     static boolean quieto() { return velMs >= 0 && velMs < 0.5f && System.currentTimeMillis() - velHora < 30000; }
     static String estado(CarValue<?> c) { if (c == null) return "nada"; int s = c.getStatus(); return s == 1 ? "SUCCESS" : s == 2 ? "UNIMPLEMENTED" : s == 3 ? "UNAVAILABLE" : s == 0 ? "UNKNOWN" : String.valueOf(s); }
 
     // El acelerómetro del carro, para el líquido de la pila: lo de lado y lo de frente, sin la parte fija (la inclinación
     // con que quedó puesto, que se va aprendiendo despacio).
-    static volatile float lado, frente; static volatile long movido; private static float baseX = Float.NaN, baseY;
-    static void mover(CarValue<java.util.List<Float>> f) {
+    static volatile float lado, frente; static volatile long movido; private static float baseX = Float.NaN, baseY, baseZ;
+    static void mover(Context cc, CarValue<java.util.List<Float>> f) {
         if (f == null || f.getStatus() != CarValue.STATUS_SUCCESS || f.getValue() == null || f.getValue().size() < 2) return;
-        float x = f.getValue().get(0), y = f.getValue().get(1);
-        if (Float.isNaN(baseX)) { baseX = x; baseY = y; }
-        baseX += (x - baseX) * 0.003f; baseY += (y - baseY) * 0.003f;
+        float x = f.getValue().get(0), y = f.getValue().get(1), z = f.getValue().size() > 2 ? f.getValue().get(2) : Float.NaN;
+        if (Float.isNaN(baseX)) { baseX = x; baseY = y; baseZ = z; }
+        baseX += (x - baseX) * 0.003f; baseY += (y - baseY) * 0.003f; if (!Float.isNaN(z)) baseZ += (z - baseZ) * 0.003f;
         lado = x - baseX; frente = y - baseY; movido = System.currentTimeMillis();
+        reaccionar(cc, lado, frente, Float.isNaN(z) ? 0 : z - baseZ);
+    }
+    // Los gatitos reaccionan al manejo con el acelerómetro del CARRO (más fino que el del celular, que va suelto):
+    // frenada fuerte -> frenón; curva fuerte -> mareo; bache -> susto. Mismo interruptor que el detector de baches.
+    // ponytail: el carro lo manda unas 3 veces por segundo, así que un bache cortito se puede escapar; y los umbrales
+    // (y el signo de la frenada) son de mesa: afinar con las líneas REACCION de la caja negra.
+    static final float FRENADA = 4f, CURVA = 3.5f, GOLPE = 3.5f;   // m/s² sobre la base
+    static void reaccionar(Context cc, float lado, float frente, float arriba) {
+        long ya = System.currentTimeMillis();
+        if (ya - CubiService.bacheDesde < 20000 || velMs < 3 || ya - velHora > 5000) return;   // una a la vez, y solo andando
+        if (!cc.getSharedPreferences("cubi", 0).getBoolean("bacheDetector", false)) return;
+        String clip = frente < -FRENADA ? "frenon" : Math.abs(arriba) > GOLPE ? "susto" : Math.abs(lado) > CURVA ? "mareo" : null;
+        if (clip == null) return;
+        CubiService.bacheClip = clip; CubiService.bacheDesde = ya;
+        registrar(cc, String.format(java.util.Locale.US, "REACCION %s lado=%.1f frente=%.1f arriba=%.1f a %.0f km/h", clip, lado, frente, arriba, velMs * 3.6f), false);
     }
     static void oirVelocidad(CarContext cc) {
         try {
@@ -188,12 +204,12 @@ public class CubiCarroDatos extends CubiCarro {
     }
 
     // el Ora 5 no manda el estado del cargador: si está quieto y sube la batería o la autonomía, está cargando
-    static Float batAntes, rangoAntes;
+    static Float batAntes, rangoAntes; static volatile boolean cargaInferida;
     static void inferirCarga(Context cc, Float bat, Float rango) {
         boolean sube = (bat != null && batAntes != null && bat > batAntes) || (rango != null && rangoAntes != null && rango > rangoAntes);
         boolean baja = (bat != null && batAntes != null && bat < batAntes) || (rango != null && rangoAntes != null && rango < rangoAntes);
-        if (sube && quieto()) cada(cc, "CARGA_INFERIDA", 0, () -> "cargando");
-        else if (baja || !quieto()) cada(cc, "CARGA_INFERIDA", 0, () -> "no");
+        if (sube && quieto()) { cargaInferida = true; cada(cc, "CARGA_INFERIDA", 0, () -> "cargando"); }
+        else if (baja || !quieto()) { cargaInferida = false; cada(cc, "CARGA_INFERIDA", 0, () -> "no"); }
         if (bat != null) batAntes = bat; if (rango != null) rangoAntes = rango;
     }
 

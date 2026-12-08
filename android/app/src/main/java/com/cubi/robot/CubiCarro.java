@@ -535,6 +535,9 @@ public class CubiCarro extends CarAppService {
             c.drawColor(0xff000000);
             giroAbajo = -1;
             dibujarTodo(c, a, firme, s, vista, ojos, zelda, fondo, ahora);
+            final CubiEnergia en = CubiCarroDatos.cuentas;
+            float kv = CubiCarroDatos.kmhCarro(); if (kv < 0 && s != null) kv = s.kmh;
+            if ((en.cargando || CubiCarroDatos.cargaInferida) && !Double.isNaN(en.energia) && kv < 1) carga(c, a, ahora, (int) Math.max(0, Math.min(100, Math.round(en.bateria))));
             // la carita de perfil: siempre; si salió la tarjeta del giro (arriba a la izquierda), justo debajo de ella
             gataR.setEmpty(); menuR.setEmpty();
             if (zelda && vista != 2) botonGata(c, a, ahora);
@@ -1586,6 +1589,33 @@ public class CubiCarro extends CarAppService {
         private final RectF progR = new RectF(); private float progX0, progX1;
         float tocaProgreso(float x, float y) { return progR.contains(x, y) && progX1 > progX0 ? Math.max(0, Math.min(1, (x - progX0) / (progX1 - progX0))) : -1; }
         private float discoAng; private long discoCuando; private final android.graphics.Rect carR = new android.graphics.Rect();
+        // Cargando (y quieto): electricidad líquida verde que sube hasta el % por encima de todo, translúcida para que se vea
+        // la gata durmiendo detrás; el número grande y unas "z" que suben.
+        private final Path cargaP = new Path();
+        private void carga(Canvas c, Rect a, long ahora, int pc) {
+            float w = a.width(), h = a.height(), nivel = a.bottom - h * (0.08f + 0.84f * pc / 100f), t = (ahora % 100000) / 1000f, amp = h * 0.018f;
+            cargaP.rewind(); cargaP.moveTo(a.left, a.bottom);
+            for (float x = 0; x <= w + 8; x += 8) cargaP.lineTo(a.left + x, nivel + (float) (Math.sin(x / w * 9 + t * 2.4) * amp + Math.sin(x / w * 4 - t * 1.3) * amp * 0.6));
+            cargaP.lineTo(a.right, a.bottom); cargaP.close();
+            pq.setStyle(Paint.Style.FILL); pq.setShader(new android.graphics.LinearGradient(0, nivel, 0, a.bottom, 0x6639ff9a, 0x8812a45a, android.graphics.Shader.TileMode.CLAMP));
+            c.drawPath(cargaP, pq); pq.setShader(null);
+            pq.setStyle(Paint.Style.STROKE); pq.setStrokeWidth(Math.max(2, h * 0.006f)); pq.setColor(0xccb8ffd8); c.drawPath(cargaP, pq);   // el borde brillante de la superficie
+            pq.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 18; i++) {                            // burbujitas de electricidad que suben dentro del líquido
+                float u1 = (i * 0.618034f) % 1, sube = ((t * (0.25f + u1 * 0.3f) + i * 0.37f) % 1), by = a.bottom - (a.bottom - nivel) * sube;
+                pq.setColor(0xb0d6ffe8); pq.setAlpha((int) (180 * (1 - sube))); c.drawCircle(a.left + w * ((i * 0.7548777f) % 1), by, h * (0.004f + u1 * 0.006f), pq);
+            }
+            pq.setAlpha(255);
+            ptq.setTypeface(Typeface.DEFAULT_BOLD); ptq.setTextAlign(Paint.Align.RIGHT); ptq.setColor(0xffffffff); ptq.setShadowLayer(h * 0.02f, 0, 0, 0xaa0a6b3a);
+            ptq.setTextSize(h * 0.22f); c.drawText(pc + "%", a.right - w * 0.05f, a.top + h * 0.3f, ptq);
+            ptq.setTextSize(h * 0.05f); ptq.setTypeface(Typeface.DEFAULT); c.drawText("cargando", a.right - w * 0.05f, a.top + h * 0.38f, ptq); ptq.clearShadowLayer();
+            ptq.setTextAlign(Paint.Align.LEFT);
+            for (int i = 0; i < 3; i++) {                              // Gigi duerme: z que suben y se apagan
+                float f = ((t * 0.35f) + i / 3f) % 1; ptq.setTextSize(h * (0.04f + 0.025f * i)); ptq.setColor(0xffffffff); ptq.setAlpha((int) (220 * (1 - f)));
+                c.drawText("z", a.left + w * (0.3f + 0.04f * i + 0.03f * f), a.top + h * (0.32f - 0.08f * i - 0.1f * f), ptq);
+            }
+            ptq.setAlpha(255);
+        }
         // ---------- la pila con forma de gato ----------
         // Tres estilos (se escogen en la app): 0 cabeza de vidrio con la carga como líquido, 1 oscura con el borde que se
         // enciende hasta el nivel, 2 pastilla de vidrio con orejas que se llena de lado; 3 = no mostrar.
@@ -1704,7 +1734,8 @@ public class CubiCarro extends CarAppService {
             float ih = tam * 0.86f, iw = ih * (pila == 2 ? 160 / 96f : 100 / 96f), ix = x - tam * 0.12f - iw;   // la pila junto a la hora, casi tan alta como los números
             if (ix < 0) return;
             pilaIcono(c, ix, cy - ih * 0.58f, ih, pc, en.cargando, sv);
-            String km = "";                                        // los km van en la burbuja de abajo
+            float kv = CubiCarroDatos.kmhCarro(); if (kv < 0 && sv != null) kv = sv.kmh;   // la velocidad del carro (o la del GPS): chiquita, debajo de la pila
+            String km = kv >= 3 ? Math.round(kv) + " km/h" : "";
             if (!km.isEmpty()) texto(c, km, ix + iw / 2, cy + ih * 0.38f + tam * 0.16f, tam * 0.13f, 0xf0ffffff, true, Paint.Align.CENTER, iw * 2.2f);
         }
         // Cuando el carro sacude el líquido (curva, frenada, acelerón) rebosa un poquito: saltan gotitas del lado que sube y

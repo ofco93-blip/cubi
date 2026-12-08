@@ -324,6 +324,7 @@ final class CubiMapi {
             // Maps/Waze en el celular. Antes bastaba un destino guardado y la flecha se quedaba al quitar la navegación.
             boolean nav = !sv.navDir.isEmpty() && ((CubiGoogle.guiando() && sv.destinoPunto() != null) || (Oyente.rutaViva() && ahora - sv.navCuando < 120000));
             String d = !nav ? "" : sv.navDir.equals("maps_izq") ? "izq" : sv.navDir.equals("maps_der") ? "der" : sv.navDir.equals("llegamos") ? "fin" : "recto";
+            if (sv.navForma == 3 && (d.equals("izq") || d.equals("der"))) d = "u_" + d;   // vuelta en U: Mapi la dibuja aparte
             // "Dirígete al nordeste hacia la Calle 5" (el primer aviso de Maps, sin metros): en Mapi va como "Sigue por Calle 5"
             String calle = sv.navCalle; boolean sigue = false;
             if (nav && sv.metrosGiro() < 15) {                     // Google lo manda con 0 m: salía "ya · Dirígete al nordeste."

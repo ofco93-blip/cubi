@@ -406,7 +406,7 @@ static void orden(const String &linea) {
     if (tiene(q, "g")) mapaVias(valor(q, "g").c_str(), false, false);
     if (tiene(q, "x")) mapaPos(valor(q, "x").toFloat(), valor(q, "y").toFloat(), valor(q, "r").toFloat());
     else if (tiene(q, "r")) { fijoR = valor(q, "r").toFloat(); velR = 0; }   // solo el rumbo (4 por segundo), el mismo del mapa del carro
-  } else if (ruta == "/giro") {   // d: izq, der, recto, fin o vacío (sin ruta); m: metros; c: la calle
+  } else if (ruta == "/giro") {   // d: izq, der, u_izq, u_der (vuelta en U), recto, fin o vacío (sin ruta); m: metros; c: la calle
     strlcpy(giroDir, valor(q, "d").c_str(), sizeof giroDir); giroM = tiene(q, "m") ? valor(q, "m").toInt() : -1;
     strlcpy(giroCalle, valor(q, "c").c_str(), sizeof giroCalle); giroT = tAhora;
   } else if (ruta == "/llega") { strlcpy(llegaTxt, valor(q, "h").c_str(), sizeof llegaTxt); faltaM = tiene(q, "d") ? valor(q, "d").toInt() : -1; faltaT = tiene(q, "t") ? valor(q, "t").toInt() : -1; }
@@ -650,6 +650,13 @@ static void flecha(float cx, float cy, float k, const char *dir) {
   if (!strcmp(dir, "recto")) {
     figura(cx - k, cy - k, cx + k, cy + k, BLANCO, 1, [=](float x, float y) { return dSegmento(x, y, cx, cy + k * 0.55f, cx, cy - k * 0.15f, w / 2); });
     float px[3] = {cx, cx - k * 0.36f, cx + k * 0.36f}, py[3] = {cy - k * 0.62f, cy - k * 0.12f, cy - k * 0.12f}; rellenar(px, py, 3, BLANCO, 1); return;
+  }
+  if (!strncmp(dir, "u_", 2)) {                            // vuelta en U: sube por un lado, da la vuelta arriba y baja por el otro
+    const float s = !strcmp(dir + 2, "izq") ? -1 : 1, r = k * 0.28f, ay = cy - k * 0.12f, xi = cx - s * r, xf = cx + s * r;
+    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, 1, [=](float x, float y) {
+      float arco = y <= ay ? fabsf(dCirculo(x, y, cx, ay, r)) - w / 2 : 1e9f;
+      return fminf(fminf(dSegmento(x, y, xi, cy + k * 0.55f, xi, ay, w / 2), arco), dSegmento(x, y, xf, ay, xf, cy + k * 0.08f, w / 2)); });
+    float px[3] = {xf, xf - k * 0.22f, xf + k * 0.22f}, py[3] = {cy + k * 0.46f, cy + k * 0.04f, cy + k * 0.04f}; rellenar(px, py, 3, BLANCO, 1); return;
   }
   const float s = !strcmp(dir, "izq") ? -1 : 1;
   figura(cx - k, cy - k, cx + k, cy + k, BLANCO, 1, [=](float x, float y) {
