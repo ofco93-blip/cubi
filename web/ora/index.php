@@ -29,6 +29,26 @@ button,.boton{font:inherit;font-weight:600;color:#4fc3ff;background:rgba(79,195,
 .redondo svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
 .botones{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .carro{width:28px;height:28px;border-radius:50%;background:#4fc3ff;border:3px solid #fff;box-shadow:0 0 0 8px rgba(79,195,255,.25),0 0 16px #4fc3ff}
+.oscuro{filter:invert(1) hue-rotate(200deg) brightness(.9) contrast(.9) saturate(.6)}
+.hoja{max-height:62vh;overflow:auto;scrollbar-width:none}
+.estilos{position:fixed;top:12px;right:12px;z-index:1000;display:flex;gap:4px;padding:5px;border-radius:999px}
+.estilos button{padding:7px 12px;font-size:13px;color:#c8d0e8;border:1px solid transparent;background:none}
+.estilos button.si{color:#4fc3ff;border-color:#4fc3ff;background:rgba(79,195,255,.12)}
+.tarjetas{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+.tarjetas .t{border-radius:16px;padding:8px 10px;border:1px solid rgba(255,255,255,.24);background:linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,.02))}
+.tarjetas small{display:block;color:#9aa3bf;font-size:11.5px}.tarjetas b{font-size:17px}.tarjetas b.gris{font-size:14px;font-weight:500}
+@media(max-width:480px){.tarjetas{grid-template-columns:repeat(2,1fr)}}
+.dias{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.dias button,.fecha{padding:7px 14px;font-size:14px;color:#c8d0e8;border:1px solid rgba(255,255,255,.28);background:none;border-radius:999px}
+.dias button.si{color:#4fc3ff;border-color:#4fc3ff;background:rgba(79,195,255,.12)}
+.fecha{position:relative;cursor:pointer}.fecha input{position:absolute;inset:0;opacity:0;cursor:pointer;padding:0}
+#viajes{display:grid;gap:6px;margin:6px 0 8px}
+.viaje{display:flex;justify-content:space-between;gap:8px;text-align:left;padding:10px 12px;border-radius:14px;color:#f5f7ff;font-weight:400;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.04)}
+.viaje span{color:#9aa3bf;font-size:13.5px}.viaje.si{border-color:#4fc3ff;background:rgba(79,195,255,.1)}
+.leyenda{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:#9aa3bf;font-size:12px;margin-bottom:10px}
+.leyenda i{width:16px;height:4px;border-radius:2px;background:var(--c);display:inline-block;margin-left:6px}
+.hoja .boton{display:block}
+
 .leaflet-control-attribution{background:rgba(0,0,0,.4)!important;color:#889!important}.leaflet-control-attribution a{color:#aab!important}
 C;
 
@@ -45,7 +65,7 @@ header('X-LiteSpeed-Cache-Control: no-cache');
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
-header('Referrer-Policy: no-referrer');
+header('Referrer-Policy: strict-origin-when-cross-origin');   // OpenStreetMap exige saber de qué sitio se piden los mapas
 session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
 session_name('ora');
 session_start();
@@ -142,9 +162,23 @@ function recorrido(string $equipo, int $desde, int $hasta): array {
     $r = sinoPedir('Proc_GetTrack', $d); if (!$r) return [];
     for ($v = 0; $pag[1] > $pag[0] && $v < 100; $v++) { $m = sinoPedir('Proc_GetTrack', $d); if (!$m) break; $r = array_merge($r, $m); }
     $l = [];
-    foreach ($r as $f) { $la = grados(num($f['dbLat'] ?? null) ?? 0, 90); $lo = grados(num($f['dbLon'] ?? null) ?? 0, 180); if ($la || $lo) $l[] = [$la, $lo, (int)(num($f['nTime'] ?? null) ?? 0)]; }
+    foreach ($r as $f) { $la = grados(num($f['dbLat'] ?? null) ?? 0, 90); $lo = grados(num($f['dbLon'] ?? null) ?? 0, 180); if ($la || $lo) $l[] = [$la, $lo, (int)(num($f['nTime'] ?? null) ?? 0), (int)round(num($f['nSpeed'] ?? null) ?? 0), voltaje($f['strOther'] ?? '')]; }
     usort($l, fn($a, $b) => $a[2] <=> $b[2]);
     return $l;
+}
+function viajes(array $l): array {
+    $vs = []; $cur = null; $quieto = 0;
+    foreach ($l as $i => $q) {
+        $anda = $q[3] > 3;
+        if ($cur !== null && ($q[2] - $l[$i - 1][2] > 300 || (!$anda && $q[2] - $quieto > 300))) { if ($cur['fin'] > $cur['ini']) $vs[] = $cur; $cur = null; }
+        if ($anda) $quieto = $q[2];
+        if ($cur === null) { if (!$anda) continue; $cur = ['ini' => $q[2], 'fin' => $q[2], 'km' => 0.0, 'vmax' => 0, 'desde' => $i, 'hasta' => $i]; $quieto = $q[2]; }
+        if ($i > $cur['desde']) { $d = metros($l[$i - 1], $q); if ($d < 5000) $cur['km'] += $d / 1000; }
+        if ($anda) { $cur['fin'] = $q[2]; $cur['hasta'] = $i; }
+        $cur['vmax'] = max($cur['vmax'], $q[3]);
+    }
+    if ($cur !== null && $cur['fin'] > $cur['ini']) $vs[] = $cur;
+    return array_map(fn($v) => ['ini' => $v['ini'], 'fin' => $v['fin'], 'km' => round($v['km'], 1), 'vmax' => $v['vmax'], 'desde' => $v['desde'], 'hasta' => $v['hasta']], $vs);
 }
 function km(array $l): float { $m = 0; for ($i = 1; $i < count($l); $i++) { $d = metros($l[$i - 1], $l[$i]); if ($d < 5000) $m += $d; } return $m / 1000; }
 function metros(array $a, array $b): float { $r = 6371000; $p = deg2rad($b[0] - $a[0]); $q = deg2rad($b[1] - $a[1]); $h = sin($p / 2) ** 2 + cos(deg2rad($a[0])) * cos(deg2rad($b[0])) * sin($q / 2) ** 2; return 2 * $r * asin(min(1, sqrt($h))); }
@@ -183,13 +217,21 @@ if (empty($_SESSION['ok'])) {
     pagina('Entrar', formEntrar($mensaje));
     exit;
 }
-if ($a === 'pos' || $a === 'hoy') {   // los datos (JSON) para el mapa
-    header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
-    $p = ultima();
-    if (!$p) { echo json_encode(['error' => 'El rastreador no respondió. Intenta otra vez en un momento.']); exit; }
-    $out = $p; unset($out['equipo']);
-    if ($a === 'hoy') { $l = recorrido($p['equipo'], strtotime('today'), time()); $out['puntos'] = array_map(fn($x) => [$x[0], $x[1]], $l); $out['km'] = round(km($l), 1); }
-    echo json_encode($out); exit;
+if ($a === 'pos' || $a === 'dia') {   // los datos (JSON) para el mapa
+    header('Content-Type: application/json; charset=utf-8');
+    if ($a === 'pos' || empty($_SESSION['equipo'])) {
+        $p = ultima();
+        if (!$p) { echo json_encode(['error' => 'El rastreador no respondió. Intenta otra vez en un momento.']); exit; }
+        $_SESSION['equipo'] = $p['equipo'];
+        if ($a === 'pos') { unset($p['equipo']); echo json_encode($p); exit; }
+    }
+    // un día (por defecto hoy): los puntos con su velocidad, los km, los viajes y la velocidad máxima
+    $d = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['d'] ?? '')) ? strtotime($_GET['d']) : strtotime('today');
+    $l = recorrido($_SESSION['equipo'], $d, min(time(), $d + 86399));
+    $vs = viajes($l); $andando = array_sum(array_map(fn($v) => $v['fin'] - $v['ini'], $vs));
+    echo json_encode(['puntos' => array_map(fn($x) => [round($x[0], 6), round($x[1], 6), $x[2], $x[3]], $l), 'km' => round(km($l), 1), 'viajes' => $vs,
+        'vmax' => $l ? max(array_column($l, 3)) : 0, 'andando' => $andando]);
+    exit;
 }
 pagina('Mi carro', mapa());
 
@@ -211,48 +253,115 @@ function formConfig(string $m): string {
 function mapa(): string {
     return <<<'H'
 <div id="mapa"></div>
+<div class="estilos caja" role="group" aria-label="Apariencia del mapa">
+  <button data-e="oscuro">Oscuro</button><button data-e="claro">Claro</button><button data-e="satelite">Satélite</button><button data-e="calles">Calles</button>
+</div>
 <div class="hoja caja">
-  <div class="fila"><b id="titulo">Mi carro</b><a class="enlace" href="?a=salir">Salir</a></div>
+  <div class="fila"><b>Mi carro</b><a class="enlace" href="?a=salir">Salir</a></div>
   <div class="fila"><span id="estado" class="chip">Buscando el carro…</span><button id="act" class="redondo" title="Actualizar" aria-label="Actualizar">
     <svg viewBox="0 0 24 24"><path d="M9,12a3,3 0 1,0 6,0a3,3 0 1,0 -6,0 M5.5,6.5A9,9 0 0,1 18.5,6.5 M18.5,17.5A9,9 0 0,1 5.5,17.5"/></svg></button></div>
-  <p id="detalle" class="gris"></p>
-  <div class="botones"><button id="hoy">Recorrido de hoy</button><a id="gmaps" class="boton" target="_blank" rel="noopener">Abrir en Google Maps</a></div>
+  <div class="tarjetas">
+    <div class="t"><small>Velocidad</small><b id="vVel">—</b></div>
+    <div class="t"><small>Batería 12 V</small><b id="vVolt">—</b></div>
+    <div class="t"><small>Último reporte</small><b id="vRep">—</b></div>
+    <div class="t" title="La batería del carro, la autonomía y la carga llegan desde la app del celular (próximo paso)"><small>Batería del carro</small><b class="gris">sin dato</b></div>
+  </div>
+  <div class="dias"><button data-d="0" class="si">Hoy</button><button data-d="1">Ayer</button><label class="fecha">Otro día<input type="date" id="fecha"></label></div>
+  <p id="resumen" class="gris">Cargando el recorrido…</p>
+  <div id="viajes"></div>
+  <div class="leyenda"><i style="--c:#46dc82"></i>&lt;20 <i style="--c:#4fc3ff"></i>&lt;50 <i style="--c:#ff9f43"></i>&lt;80 <i style="--c:#ff453a"></i>80+ km/h</div>
+  <a id="gmaps" class="boton" target="_blank" rel="noopener">Abrir en Google Maps</a>
 </div>
 <script>
+const $ = id => document.getElementById(id);
 const m = L.map('mapa', { zoomControl: false }).setView([4.6, -74.1], 12);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap © CARTO' }).addTo(m);
-let pin = null, linea = null;
+// apariencias del mapa: todas sin clave (OpenStreetMap y Esri)
+const ESTILOS = {
+  oscuro: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'oscuro', attribution: '© OpenStreetMap' }),
+  claro: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
+  satelite: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' }),
+  calles: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' }),
+};
+let capa = null;
+function estilo(e) {
+  if (!ESTILOS[e]) e = 'oscuro';
+  if (capa) capa.remove(); capa = ESTILOS[e]().addTo(m);
+  document.querySelectorAll('.estilos button').forEach(b => b.classList.toggle('si', b.dataset.e === e));
+  localStorage.setItem('estilo', e);
+}
+document.querySelectorAll('.estilos button').forEach(b => b.onclick = () => estilo(b.dataset.e));
+estilo(localStorage.getItem('estilo'));
+
+let pin = null, ruta = L.layerGroup().addTo(m), puntos = [], centrado = false;
 const hora = t => new Date(t * 1000).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
-const hace = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 90 ? 'hace un momento' : s < 3600 ? 'hace ' + Math.round(s / 60) + ' min' : s < 86400 ? 'hace ' + Math.round(s / 3600) + ' h' : 'hace ' + Math.round(s / 86400) + ' días'; };
-async function cargar(conHoy) {
-  $('estado').textContent = 'Preguntando al rastreador…';
+const hace = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 90 ? 'ahora' : s < 3600 ? Math.round(s / 60) + ' min' : s < 86400 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' días'; };
+const dur = s => s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + String(Math.round(s % 3600 / 60)).padStart(2, '0');
+const coma = x => String(x).replace('.', ',');
+const color = v => v < 20 ? '#46dc82' : v < 50 ? '#4fc3ff' : v < 80 ? '#ff9f43' : '#ff453a';
+async function pedir(q) { const r = await fetch('?a=' + q, { cache: 'no-store' }); if (!r.ok) throw new Error('red'); return r.json(); }
+
+async function cargarPos() {
   try {
-    const r = await (await fetch('?a=' + (conHoy ? 'hoy' : 'pos'), { cache: 'no-store' })).json();
+    const r = await pedir('pos');
     if (r.error) { $('estado').textContent = r.error; $('estado').className = 'chip'; return; }
     const ll = [r.la, r.lo];
-    if (!pin) pin = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="carro"></div>', iconSize: [28, 28] }) }).addTo(m); else pin.setLatLng(ll);
+    if (!pin) pin = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="carro"></div>', iconSize: [28, 28] }), zIndexOffset: 1000 }).addTo(m); else pin.setLatLng(ll);
     const anda = r.vel > 3;
-    $('estado').textContent = anda ? 'En movimiento ' + r.vel + ' km/h' : (r.prendido ? 'Encendido · quieto' : r.prendido === false ? 'Apagado · parqueado' : 'Parqueado') + (r.desde ? ' desde las ' + hora(r.desde) : '');
+    $('estado').textContent = anda ? 'En movimiento' : (r.prendido ? 'Encendido · quieto' : r.prendido === false ? 'Apagado · parqueado' : 'Parqueado') + (r.desde ? ' desde las ' + hora(r.desde) : '');
     $('estado').className = 'chip ' + (anda || r.prendido ? 'verde' : 'naranja');
-    $('detalle').textContent = 'Último reporte del rastreador ' + hace(r.t) + ' (' + hora(r.t) + ')' + (r.volt ? ' · batería de 12 V: ' + r.volt.toFixed(1) + ' V' : '') + (r.km !== undefined ? ' · hoy ' + String(r.km).replace('.', ',') + ' km' : '');
+    $('vVel').textContent = r.vel + ' km/h';
+    $('vVolt').textContent = r.volt ? coma(r.volt.toFixed(1)) + ' V' : '—';
+    $('vRep').textContent = hace(r.t); $('vRep').title = hora(r.t);
     $('gmaps').href = 'https://www.google.com/maps/search/?api=1&query=' + r.la + ',' + r.lo;
-    if (conHoy && r.puntos) {
-      if (linea) linea.remove();
-      if (r.puntos.length > 1) { linea = L.polyline(r.puntos, { color: '#4fc3ff', weight: 5 }).addTo(m); m.fitBounds(linea.getBounds(), { padding: [40, 40] }); }
-      else $('detalle').textContent += ' · hoy no se ha movido';
-    } else m.setView(ll, 16);
-  } catch (e) { $('estado').textContent = 'Sin conexión con el servidor.'; }
+    if (!centrado) { m.setView(ll, 16); centrado = true; }
+  } catch (e) { $('estado').textContent = 'Sin conexión. Recarga la página.'; $('estado').className = 'chip'; }
 }
-const $ = id => document.getElementById(id);
-$('act').onclick = () => cargar(false);
-$('hoy').onclick = () => cargar(true);
-cargar(false);
-setInterval(() => { if (!document.hidden) cargar(false); }, 60000);
+
+// la ruta del día, cada tramo con el color de su velocidad
+function pintar(desde, hasta, encuadrar) {
+  ruta.clearLayers();
+  for (let i = Math.max(1, desde); i <= hasta && i < puntos.length; i++) {
+    const a = puntos[i - 1], b = puntos[i];
+    if (b[2] - a[2] > 300) continue;   // el rastreador estuvo callado: no se une
+    L.polyline([[a[0], a[1]], [b[0], b[1]]], { color: color(b[3]), weight: 5, opacity: .9 }).addTo(ruta);
+  }
+  const sel = puntos.slice(Math.max(0, desde), hasta + 1).map(p => [p[0], p[1]]);
+  if (encuadrar && sel.length > 1) m.fitBounds(L.latLngBounds(sel), { padding: [40, 40] });
+}
+async function cargarDia(d) {
+  $('resumen').textContent = 'Cargando el recorrido…'; $('viajes').innerHTML = ''; ruta.clearLayers();
+  try {
+    const r = await pedir('dia' + (d ? '&d=' + d : ''));
+    if (r.error) { $('resumen').textContent = r.error; return; }
+    puntos = r.puntos || [];
+    if (puntos.length < 2) { $('resumen').textContent = 'Ese día el carro no se movió.'; return; }
+    $('resumen').textContent = coma(r.km) + ' km · ' + r.viajes.length + (r.viajes.length === 1 ? ' viaje' : ' viajes') + ' · máx ' + r.vmax + ' km/h · andando ' + dur(r.andando);
+    r.viajes.forEach((v, i) => {
+      const b = document.createElement('button'); b.className = 'viaje';
+      b.innerHTML = '<b></b><span></span>';
+      b.querySelector('b').textContent = hora(v.ini) + ' – ' + hora(v.fin);
+      b.querySelector('span').textContent = coma(v.km) + ' km · ' + dur(v.fin - v.ini) + ' · máx ' + v.vmax + ' km/h';
+      b.onclick = () => { document.querySelectorAll('.viaje').forEach(x => x.classList.toggle('si', x === b)); pintar(v.desde, v.hasta, true); };
+      $('viajes').appendChild(b);
+    });
+    pintar(0, puntos.length - 1, true);
+  } catch (e) { $('resumen').textContent = 'No pude traer el recorrido. Intenta otra vez.'; }
+}
+const iso = dt => dt.toLocaleDateString('en-CA');   // AAAA-MM-DD en la hora de aquí
+document.querySelectorAll('.dias button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.dias button').forEach(x => x.classList.toggle('si', x === b)); $('fecha').value = '';
+  const dt = new Date(); dt.setDate(dt.getDate() - +b.dataset.d); cargarDia(b.dataset.d === '0' ? '' : iso(dt));
+});
+$('fecha').max = iso(new Date());
+$('fecha').onchange = e => { if (!e.target.value) return; document.querySelectorAll('.dias button').forEach(x => x.classList.remove('si')); cargarDia(e.target.value); };
+$('act').onclick = () => { centrado = false; cargarPos(); };
+cargarPos().then(() => cargarDia(''));
+setInterval(() => { if (!document.hidden) cargarPos(); }, 60000);
 </script>
 H;
 }
 function pagina(string $titulo, string $cuerpo): void {
-    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://*.basemaps.cartocdn.com; connect-src 'self'; form-action 'self'; frame-ancestors 'none'");
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com; connect-src 'self'; form-action 'self'; frame-ancestors 'none'");
     echo '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
         . '<title>' . e($titulo) . '</title><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">'
         . '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script><style>' . ESTILO . '</style></head><body>' . $cuerpo . '</body></html>';
