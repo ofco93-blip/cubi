@@ -53,6 +53,10 @@ public class CubiCarroDatos extends CubiCarro {
                 final CarContext cc = s.getCarContext();
                 new Handler(Looper.getMainLooper()).postDelayed(() -> avisar(cc), 6000);   // da tiempo a que el carro conteste
             }
+            // ¿la cámara de reversa le quita la pantalla a Android Auto? si esto se dispara al meter R, Gigi puede ponerse en modo reversa
+            @Override public void onResume(@NonNull LifecycleOwner o) { registrar(s.getCarContext(), "PANTALLA vuelve"); }
+            @Override public void onPause(@NonNull LifecycleOwner o) { registrar(s.getCarContext(), "PANTALLA se va"); }
+            @Override public void onStop(@NonNull LifecycleOwner o) { registrar(s.getCarContext(), "PANTALLA oculta"); }
             @Override public void onDestroy(@NonNull LifecycleOwner o) {
                 CubiGoogle.fin(s.getCarContext(), "terminó la sesión de Android Auto");
                 try { if (gps != null) ((LocationManager) s.getCarContext().getSystemService(Context.LOCATION_SERVICE)).removeUpdates(gps); } catch (Throwable e) { }
