@@ -15,7 +15,7 @@ ALTO_MAX = 1240                                # el cuadro entero: con 960 se le
 # para el brazo. Los tramos (sube / señala / baja) están en CubiCarro.GIRO.
 CENTRO_GIRO = 520
 GIRO = {"charlotte": list(range(15, 115)), "zelda": list(range(8, 120)) + list(range(120, 144, 3))}
-N, CALIDAD = 144, 80                           # 144 cuadros a 24 por segundo (6 s, como el bache); el primero y el último son la pose de reposo
+N, CALIDAD = int(os.environ.get("N", 144)), 80   # N=150 para los bucles de música nuevos;                           # 144 cuadros a 24 por segundo (6 s, como el bache); el primero y el último son la pose de reposo
 
 
 def rellenar(rgb, a):

@@ -906,7 +906,10 @@ public class CubiCarro extends CarAppService {
         // Los clips de Zelda en 3D: cuadros sueltos en assets/zelda/<clip>/NN.jpg (76 por clip, 24 por segundo).
         android.content.res.AssetManager assets;
         private final android.graphics.Matrix mz = new android.graphics.Matrix(), mm = new android.graphics.Matrix();
-        static final String[] QUIETA = {"quieta"}, BAILES = {"cabeceo", "pata", "audifonos", "baile", "cabeceo", "audifonos"}, RAP = {"rapcabeza", "rapmano", "rapcabeza"};
+        static final String[] QUIETA = {"quieta"}, BAILES = {"cabeceo", "pata", "audifonos", "baile", "balanceo", "canta", "palmas", "hombros", "tambor"}, RAP = {"rapcabeza", "rapmano", "rapcabeza"};
+        // los clips de música nuevos (Flow, dic 2026) son bucles de 150 cuadros que empiezan y terminan en la pose de reposo:
+        // van hacia adelante (cantar o aplaudir al revés se ve raro), no de ida y vuelta como los de 76
+        static final java.util.Set<String> ADELANTE = new java.util.HashSet<>(java.util.Arrays.asList("balanceo", "canta", "palmas", "hombros", "tambor"));
         float zLibre;                                                 // hasta dónde llega Zelda en su clip: de ahí a la derecha queda fondo libre
         boolean fundido;                                              // el mapa y los datos van translúcidos sobre el fondo de Zelda
         String falla;                                               // el último error al dibujar, si hubo
@@ -1029,6 +1032,7 @@ public class CubiCarro extends CarAppService {
             int idx = n - 1 - (j < n ? j : vuelta - j);
             // el baile de Charlotte se corta en la pata antes del cuadro 50: va y vuelve solo entre el 50 y el 75 (tres veces por vuelta)
             if (clip.equals("baile") && gata.equals("charlotte")) idx = n - 1 - (j % 50 < 25 ? j % 50 : 50 - j % 50);
+            if (ADELANTE.contains(clip)) idx = j;                       // 0..149: el bucle entero hacia adelante
             if (giroF >= 0) idx = giroF;
             long enBache = ahora - CubiService.bacheDesde;              // un bache (o el botón de prueba): sale volando y vuelve
             boolean salta = enBache >= 0 && enBache < BACHE_N * 1000L / 24;
