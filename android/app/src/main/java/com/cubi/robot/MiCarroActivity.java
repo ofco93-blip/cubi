@@ -150,6 +150,16 @@ public class MiCarroActivity extends Activity {
         pctTitulo = texto("", 16, TINTA, true); pctTitulo.setPadding(Math.round(6 * dp), 0, 0, 0);
         titulo.addView(pctTitulo);
         hoja.addView(titulo);
+        // el carro en 3D como en la página ora (mismo render), con su sombra: solo en la pestaña Carro
+        FrameLayout foto = new FrameLayout(this);
+        View sombra = new View(this); GradientDrawable gs = new GradientDrawable(); gs.setShape(GradientDrawable.OVAL);
+        gs.setGradientType(GradientDrawable.RADIAL_GRADIENT); gs.setGradientRadius(140 * dp); gs.setColors(new int[]{0x99000000, 0x00000000}); sombra.setBackground(gs);
+        foto.addView(sombra, new FrameLayout.LayoutParams(Math.round(280 * dp), Math.round(26 * dp), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        ImageView carro3d = new ImageView(this); carro3d.setImageResource(R.drawable.ora5); carro3d.setAdjustViewBounds(true); carro3d.setContentDescription("Mi carro");
+        FrameLayout.LayoutParams lc = new FrameLayout.LayoutParams(-2, Math.round(150 * dp), Gravity.CENTER_HORIZONTAL); lc.bottomMargin = Math.round(8 * dp);
+        foto.addView(carro3d, lc);
+        LinearLayout.LayoutParams lf = new LinearLayout.LayoutParams(-1, -2); lf.topMargin = Math.round(6 * dp);
+        hoja.addView(foto, lf);
         aviso = texto(vista == null ? (CubiGoogle.llave(this).isEmpty() ? "Sin llave de Google no hay mapa: pon la tuya en Conexiones." : "Falta aceptar los términos de Google en Conexiones para ver el mapa.") : "", 13, GRIS, false);
         aviso.setVisibility(vista == null ? View.VISIBLE : View.GONE);
         hoja.addView(aviso);
