@@ -12,44 +12,48 @@ const TIPOS = ['Proc_Login', 'Proc_LoginIMEI', 'Proc_LoginAnother'];
 const VOLT_PRENDIDO = 13.3;   // batería de 12 V: andando 13,4–14 V; apagado 12,9–13,2 V (medido en este carro)
 
 const ESTILO = <<<'C'
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:#070b18;color:#f5f7ff;font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-#mapa{position:fixed;inset:0}
-.caja{border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 30px rgba(0,0,0,.45);background:linear-gradient(rgba(44,50,72,.86),rgba(16,21,40,.9));-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:24px}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;color:#1d2124;font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#eef3f2 0%,#e4ecea 45%,#f3f5f5 100%) fixed}
+.app{max-width:460px;margin:0 auto;padding:18px 18px 40px}
+.card,form.caja{background:rgba(255,255,255,.85);border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 form.caja{max-width:380px;margin:12vh auto 0;padding:22px;display:grid;gap:14px}
-h1{margin:0;font-size:24px}label{display:grid;gap:6px;font-size:14px;color:#c8d0e8}
-input{font:inherit;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.28);border-radius:14px;padding:12px}
-button,.boton{font:inherit;font-weight:600;color:#4fc3ff;background:rgba(79,195,255,.12);border:1.5px solid #4fc3ff;border-radius:999px;padding:12px 16px;cursor:pointer;text-align:center;text-decoration:none}
-.aviso{color:#ff7b72;margin:0}.gris{color:#9aa3bf;font-size:14px;margin:6px 0 0}
-.hoja{position:fixed;left:10px;right:10px;bottom:12px;max-width:520px;margin:0 auto;padding:14px 16px;z-index:1000}
-.fila{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:8px}.fila b{font-size:22px}
-.enlace{color:#9aa3bf;font-size:14px}
-.chip{padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.3);font-weight:600;font-size:14px}
-.chip.verde{color:#30d158;border-color:rgba(48,209,88,.6);background:rgba(48,209,88,.1)}.chip.naranja{color:#ff9f43;border-color:rgba(255,159,67,.6);background:rgba(255,159,67,.1)}
-.redondo{width:40px;height:40px;padding:0;display:grid;place-items:center;color:#f5f7ff;border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.05)}
-.redondo svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
-.botones{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-.carro{width:28px;height:28px;border-radius:50%;background:#4fc3ff;border:3px solid #fff;box-shadow:0 0 0 8px rgba(79,195,255,.25),0 0 16px #4fc3ff}
+h1{margin:0;font-size:22px}label{display:grid;gap:6px;font-size:14px;color:#4a5256}
+input{font:inherit;color:#1d2124;background:#f3f6f5;border:1px solid #d6dddc;border-radius:14px;padding:12px}
+button,.boton{font:inherit;font-weight:600;color:#fff;background:#1d2124;border:0;border-radius:999px;padding:12px 16px;cursor:pointer;text-align:center;text-decoration:none}
+.aviso{color:#d6413a;margin:0}.gris{color:#8a9296;font-size:14px;margin:6px 0 0}
+.top{display:flex;align-items:center;justify-content:space-between}.top a{color:#6c7478;font-size:14px;text-decoration:none}
+.lugar{display:flex;align-items:center;gap:8px;color:#4a5256;font-size:14.5px;margin:8px 0 18px}
+.lugar i{width:20px;height:20px;border-radius:50%;background:#1d2124;color:#fff;font:700 12px/20px system-ui;text-align:center;font-style:normal;flex:none}
+.cifras{display:flex;align-items:flex-end;gap:22px}
+.cifra b{font-size:50px;font-weight:600;letter-spacing:-1px;line-height:1}
+.cifra small{display:inline-block;margin-left:4px;font-size:15px;color:#4a5256;line-height:1.1}.cifra small em{display:block;font-style:normal;font-size:12px;color:#8a9296}
+.barra{height:4px;border-radius:2px;background:#d6dddc;margin-top:10px;position:relative;overflow:hidden}
+.barra i{position:absolute;inset:0 auto 0 0;width:0;border-radius:2px;background:#2fbf71;transition:width .6s}
+.chip{margin-left:auto;align-self:flex-start;background:rgba(255,255,255,.75);border-radius:999px;padding:7px 12px;font-size:13.5px;color:#3a4246;white-space:nowrap}
+.chip::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#b3babd;margin-right:6px;vertical-align:1px}
+.chip.verde::before{background:#2fbf71}.chip.naranja::before{background:#ef9b3b}
+.foto{position:relative;margin:26px -6px 8px}.foto img{display:block;width:100%;position:relative;z-index:1}
+.foto::after{content:"";position:absolute;left:6%;right:6%;bottom:-6px;height:22px;border-radius:50%;background:radial-gradient(rgba(0,0,0,.3),transparent 70%)}
+.reporte{text-align:center;color:#8a9296;font-size:13.5px;margin-bottom:18px}
+.acciones{display:grid;grid-template-columns:repeat(4,1fr);text-align:center}
+.acciones button,.acciones a{all:unset;cursor:pointer;display:grid;justify-items:center;gap:6px;font-size:13px;color:#4a5256}
+.acciones svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;color:#1d2124}
+.acciones .si,.acciones .si svg{color:#ef6b3b}
+.datos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.datos small{display:block;color:#8a9296;font-size:12px}.datos b{font-size:17px;font-weight:600}.datos .no b{color:#b3babd;font-weight:500;font-size:15px}
+#mapa{height:300px;border-radius:14px;margin:-4px -4px 10px;z-index:0;background:#eef1f0}
+.carro{width:26px;height:26px;border-radius:50%;background:#1d2124;border:3px solid #fff;box-shadow:0 0 0 7px rgba(29,33,36,.18),0 2px 8px rgba(0,0,0,.4)}
 .oscuro{filter:invert(1) hue-rotate(200deg) brightness(.9) contrast(.9) saturate(.6)}
-.hoja{max-height:62vh;overflow:auto;scrollbar-width:none}
-.estilos{position:fixed;top:12px;right:12px;z-index:1000;display:flex;gap:4px;padding:5px;border-radius:999px}
-.estilos button{padding:7px 12px;font-size:13px;color:#c8d0e8;border:1px solid transparent;background:none}
-.estilos button.si{color:#4fc3ff;border-color:#4fc3ff;background:rgba(79,195,255,.12)}
-.tarjetas{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
-.tarjetas .t{border-radius:16px;padding:8px 10px;border:1px solid rgba(255,255,255,.24);background:linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,.02))}
-.tarjetas small{display:block;color:#9aa3bf;font-size:11.5px}.tarjetas b{font-size:17px}.tarjetas b.gris{font-size:14px;font-weight:500}
-@media(max-width:480px){.tarjetas{grid-template-columns:repeat(2,1fr)}}
-.dias{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
-.dias button,.fecha{padding:7px 14px;font-size:14px;color:#c8d0e8;border:1px solid rgba(255,255,255,.28);background:none;border-radius:999px}
-.dias button.si{color:#4fc3ff;border-color:#4fc3ff;background:rgba(79,195,255,.12)}
-.fecha{position:relative;cursor:pointer}.fecha input{position:absolute;inset:0;opacity:0;cursor:pointer;padding:0}
-#viajes{display:grid;gap:6px;margin:6px 0 8px}
-.viaje{display:flex;justify-content:space-between;gap:8px;text-align:left;padding:10px 12px;border-radius:14px;color:#f5f7ff;font-weight:400;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.04)}
-.viaje span{color:#9aa3bf;font-size:13.5px}.viaje.si{border-color:#4fc3ff;background:rgba(79,195,255,.1)}
-.leyenda{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:#9aa3bf;font-size:12px;margin-bottom:10px}
-.leyenda i{width:16px;height:4px;border-radius:2px;background:var(--c);display:inline-block;margin-left:6px}
-.hoja .boton{display:block}
-
-.leaflet-control-attribution{background:rgba(0,0,0,.4)!important;color:#889!important}.leaflet-control-attribution a{color:#aab!important}
+.estilos,.dias{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.estilos button,.dias button,.fecha{all:unset;cursor:pointer;position:relative;padding:6px 14px;border-radius:999px;font-size:13.5px;background:#eef1f0;color:#4a5256}
+.estilos button.si,.dias button.si{background:#1d2124;color:#fff}
+.fecha input{position:absolute;inset:0;opacity:0;cursor:pointer;padding:0}
+.fila{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}.fila h2{font-size:16px;margin:0}.fila span{color:#8a9296;font-size:13px;text-align:right}
+#viajes{display:grid}
+.viaje{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:8px;padding:10px 6px;border-top:1px solid #edf0ef;font-size:14.5px;border-radius:10px}
+.viaje span{color:#8a9296;font-size:13px}.viaje.si{background:#eef1f0}
+.leyenda{display:flex;gap:4px;align-items:center;flex-wrap:wrap;color:#8a9296;font-size:11.5px;margin-top:8px}
+.leyenda i{width:14px;height:4px;border-radius:2px;background:var(--c);margin-left:6px}
+.leaflet-control-attribution{font-size:10px}
 C;
 
 // prueba por consola (php index.php): los mismos valores que la autoprueba de SinoTrack.java
@@ -252,69 +256,91 @@ function formConfig(string $m): string {
 }
 function mapa(): string {
     return <<<'H'
-<div id="mapa"></div>
-<div class="estilos caja" role="group" aria-label="Apariencia del mapa">
-  <button data-e="oscuro">Oscuro</button><button data-e="claro">Claro</button><button data-e="satelite">Satélite</button><button data-e="calles">Calles</button>
-</div>
-<div class="hoja caja">
-  <div class="fila"><b>Mi carro</b><a class="enlace" href="?a=salir">Salir</a></div>
-  <div class="fila"><span id="estado" class="chip">Buscando el carro…</span><button id="act" class="redondo" title="Actualizar" aria-label="Actualizar">
-    <svg viewBox="0 0 24 24"><path d="M9,12a3,3 0 1,0 6,0a3,3 0 1,0 -6,0 M5.5,6.5A9,9 0 0,1 18.5,6.5 M18.5,17.5A9,9 0 0,1 5.5,17.5"/></svg></button></div>
-  <div class="tarjetas">
-    <div class="t"><small>Velocidad</small><b id="vVel">—</b></div>
-    <div class="t"><small>Batería 12 V</small><b id="vVolt">—</b></div>
-    <div class="t"><small>Último reporte</small><b id="vRep">—</b></div>
-    <div class="t" title="La batería del carro, la autonomía y la carga llegan desde la app del celular (próximo paso)"><small>Batería del carro</small><b class="gris">sin dato</b></div>
+<div class="app">
+  <div class="top"><h1>Mi Ora</h1><a href="?a=salir">Salir</a></div>
+  <div class="lugar"><i id="letra">P</i><span id="estado">Buscando el carro…</span></div>
+  <div class="cifras">
+    <div class="cifra"><b id="vVolt">—</b><small>V<em>batería 12 V</em></small><div class="barra"><i id="bVolt"></i></div></div>
+    <div class="cifra"><b id="vVel">—</b><small>km/h</small><div class="barra"><i id="bVel"></i></div></div>
+    <span id="chip" class="chip">…</span>
   </div>
-  <div class="dias"><button data-d="0" class="si">Hoy</button><button data-d="1">Ayer</button><label class="fecha">Otro día<input type="date" id="fecha"></label></div>
-  <p id="resumen" class="gris">Cargando el recorrido…</p>
-  <div id="viajes"></div>
-  <div class="leyenda"><i style="--c:#46dc82"></i>&lt;20 <i style="--c:#4fc3ff"></i>&lt;50 <i style="--c:#ff9f43"></i>&lt;80 <i style="--c:#ff453a"></i>80+ km/h</div>
-  <a id="gmaps" class="boton" target="_blank" rel="noopener">Abrir en Google Maps</a>
+  <div class="foto"><img src="ora5.png" alt="Mi Ora 5"></div>
+  <div class="reporte">Último reporte: <span id="vRep">—</span></div>
+
+  <div class="card acciones">
+    <button id="act"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg>Actualizar</button>
+    <button id="ubic" class="si"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Ubicación</button>
+    <a id="gmaps" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14"/></svg>Google Maps</a>
+    <button id="sat"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>Satélite</button>
+  </div>
+
+  <div class="card datos">
+    <div><small id="dDia">Hoy</small><b id="dKm">—</b></div>
+    <div><small>Máxima</small><b id="dMax">—</b></div>
+    <div class="no" title="La batería del carro llega cuando la app del celular la mande"><small>Batería del carro</small><b>— %</b></div>
+  </div>
+
+  <div class="card">
+    <div id="mapa"></div>
+    <div class="estilos" role="group" aria-label="Apariencia del mapa">
+      <button data-e="claro">Claro</button><button data-e="oscuro">Oscuro</button><button data-e="satelite">Satélite</button><button data-e="calles">Calles</button>
+    </div>
+    <div class="fila"><h2>Recorridos</h2><span id="resumen">Cargando…</span></div>
+    <div class="dias"><button data-d="0" class="si">Hoy</button><button data-d="1">Ayer</button><label class="fecha">Otro día<input type="date" id="fecha"></label></div>
+    <div id="viajes"></div>
+    <div class="leyenda">velocidad <i style="--c:#2fbf71"></i>&lt;20 <i style="--c:#4fa8e0"></i>&lt;50 <i style="--c:#ef9b3b"></i>&lt;80 <i style="--c:#e5483f"></i>80+ km/h</div>
+  </div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
 const m = L.map('mapa', { zoomControl: false }).setView([4.6, -74.1], 12);
 // apariencias del mapa: todas sin clave (OpenStreetMap y Esri)
 const ESTILOS = {
-  oscuro: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'oscuro', attribution: '© OpenStreetMap' }),
   claro: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
+  oscuro: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'oscuro', attribution: '© OpenStreetMap' }),
   satelite: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 17, attribution: '© Esri' }),
   calles: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 17, attribution: '© Esri' }),
 };
-let capa = null;
+let capa = null, actual = 'claro', antes = 'claro';
 function estilo(e) {
-  if (!ESTILOS[e]) e = 'oscuro';
-  if (capa) capa.remove(); capa = ESTILOS[e]().addTo(m);
+  if (!ESTILOS[e]) e = 'claro';
+  if (e !== 'satelite') antes = e;
+  actual = e; if (capa) capa.remove(); capa = ESTILOS[e]().addTo(m);
   document.querySelectorAll('.estilos button').forEach(b => b.classList.toggle('si', b.dataset.e === e));
+  $('sat').classList.toggle('si', e === 'satelite');
   localStorage.setItem('estilo', e);
 }
 document.querySelectorAll('.estilos button').forEach(b => b.onclick = () => estilo(b.dataset.e));
+$('sat').onclick = () => estilo(actual === 'satelite' ? antes : 'satelite');
 estilo(localStorage.getItem('estilo'));
 
 let pin = null, ruta = L.layerGroup().addTo(m), puntos = [], centrado = false;
 const hora = t => new Date(t * 1000).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
-const hace = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 90 ? 'ahora' : s < 3600 ? Math.round(s / 60) + ' min' : s < 86400 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' días'; };
+const hace = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 90 ? 'ahora' : s < 3600 ? 'hace ' + Math.round(s / 60) + ' min' : s < 86400 ? 'hace ' + Math.round(s / 3600) + ' h' : 'hace ' + Math.round(s / 86400) + ' días'; };
 const dur = s => s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + String(Math.round(s % 3600 / 60)).padStart(2, '0');
 const coma = x => String(x).replace('.', ',');
-const color = v => v < 20 ? '#46dc82' : v < 50 ? '#4fc3ff' : v < 80 ? '#ff9f43' : '#ff453a';
+const color = v => v < 20 ? '#2fbf71' : v < 50 ? '#4fa8e0' : v < 80 ? '#ef9b3b' : '#e5483f';
+const barra = (id, p, c) => { $(id).style.width = Math.max(0, Math.min(100, p)) + '%'; $(id).style.background = c; };
 async function pedir(q) { const r = await fetch('?a=' + q, { cache: 'no-store' }); if (!r.ok) throw new Error('red'); return r.json(); }
 
 async function cargarPos() {
   try {
     const r = await pedir('pos');
-    if (r.error) { $('estado').textContent = r.error; $('estado').className = 'chip'; return; }
+    if (r.error) { $('estado').textContent = r.error; return; }
     const ll = [r.la, r.lo];
-    if (!pin) pin = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="carro"></div>', iconSize: [28, 28] }), zIndexOffset: 1000 }).addTo(m); else pin.setLatLng(ll);
+    if (!pin) pin = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="carro"></div>', iconSize: [26, 26] }), zIndexOffset: 1000 }).addTo(m); else pin.setLatLng(ll);
     const anda = r.vel > 3;
-    $('estado').textContent = anda ? 'En movimiento' : (r.prendido ? 'Encendido · quieto' : r.prendido === false ? 'Apagado · parqueado' : 'Parqueado') + (r.desde ? ' desde las ' + hora(r.desde) : '');
-    $('estado').className = 'chip ' + (anda || r.prendido ? 'verde' : 'naranja');
-    $('vVel').textContent = r.vel + ' km/h';
-    $('vVolt').textContent = r.volt ? coma(r.volt.toFixed(1)) + ' V' : '—';
-    $('vRep').textContent = hace(r.t); $('vRep').title = hora(r.t);
+    $('letra').textContent = anda ? 'D' : 'P';
+    $('estado').textContent = anda ? 'En movimiento' : 'Parqueado' + (r.desde ? ' desde las ' + hora(r.desde) : '');
+    $('chip').textContent = anda ? 'Andando' : r.prendido ? 'Encendido' : r.prendido === false ? 'Apagado' : 'Sin dato';
+    $('chip').className = 'chip ' + (anda || r.prendido ? 'verde' : r.prendido === false ? 'naranja' : '');
+    $('vVel').textContent = r.vel; barra('bVel', r.vel / 1.2, color(r.vel));
+    $('vVolt').textContent = r.volt ? coma(r.volt.toFixed(1)) : '—';
+    if (r.volt) barra('bVolt', (r.volt - 11.5) / 3 * 100, r.volt < 12.2 ? '#e5483f' : r.volt < 12.5 ? '#ef9b3b' : '#2fbf71');   // 11,5 V vacía … 14,5 V cargando
+    $('vRep').textContent = hace(r.t) + ' · ' + hora(r.t);
     $('gmaps').href = 'https://www.google.com/maps/search/?api=1&query=' + r.la + ',' + r.lo;
     if (!centrado) { m.setView(ll, 16); centrado = true; }
-  } catch (e) { $('estado').textContent = 'Sin conexión. Recarga la página.'; $('estado').className = 'chip'; }
+  } catch (e) { $('estado').textContent = 'Sin conexión. Recarga la página.'; }
 }
 
 // la ruta del día, cada tramo con el color de su velocidad
@@ -326,36 +352,39 @@ function pintar(desde, hasta, encuadrar) {
     L.polyline([[a[0], a[1]], [b[0], b[1]]], { color: color(b[3]), weight: 5, opacity: .9 }).addTo(ruta);
   }
   const sel = puntos.slice(Math.max(0, desde), hasta + 1).map(p => [p[0], p[1]]);
-  if (encuadrar && sel.length > 1) m.fitBounds(L.latLngBounds(sel), { padding: [40, 40] });
+  if (encuadrar && sel.length > 1) m.fitBounds(L.latLngBounds(sel), { padding: [30, 30] });
 }
-async function cargarDia(d) {
-  $('resumen').textContent = 'Cargando el recorrido…'; $('viajes').innerHTML = ''; ruta.clearLayers();
+async function cargarDia(d, nombre) {
+  $('resumen').textContent = 'Cargando…'; $('viajes').innerHTML = ''; ruta.clearLayers();
+  $('dDia').textContent = nombre; $('dKm').textContent = '—'; $('dMax').textContent = '—';
   try {
     const r = await pedir('dia' + (d ? '&d=' + d : ''));
     if (r.error) { $('resumen').textContent = r.error; return; }
     puntos = r.puntos || [];
-    if (puntos.length < 2) { $('resumen').textContent = 'Ese día el carro no se movió.'; return; }
-    $('resumen').textContent = coma(r.km) + ' km · ' + r.viajes.length + (r.viajes.length === 1 ? ' viaje' : ' viajes') + ' · máx ' + r.vmax + ' km/h · andando ' + dur(r.andando);
-    r.viajes.forEach((v, i) => {
+    if (puntos.length < 2) { $('resumen').textContent = 'Ese día no se movió.'; $('dKm').textContent = '0 km'; return; }
+    $('dKm').textContent = coma(r.km) + ' km'; $('dMax').textContent = r.vmax + ' km/h';
+    $('resumen').textContent = r.viajes.length + (r.viajes.length === 1 ? ' viaje' : ' viajes') + ' · andando ' + dur(r.andando);
+    r.viajes.forEach(v => {
       const b = document.createElement('button'); b.className = 'viaje';
       b.innerHTML = '<b></b><span></span>';
       b.querySelector('b').textContent = hora(v.ini) + ' – ' + hora(v.fin);
-      b.querySelector('span').textContent = coma(v.km) + ' km · ' + dur(v.fin - v.ini) + ' · máx ' + v.vmax + ' km/h';
+      b.querySelector('span').textContent = coma(v.km) + ' km · ' + dur(v.fin - v.ini) + ' · máx ' + v.vmax;
       b.onclick = () => { document.querySelectorAll('.viaje').forEach(x => x.classList.toggle('si', x === b)); pintar(v.desde, v.hasta, true); };
       $('viajes').appendChild(b);
     });
     pintar(0, puntos.length - 1, true);
-  } catch (e) { $('resumen').textContent = 'No pude traer el recorrido. Intenta otra vez.'; }
+  } catch (e) { $('resumen').textContent = 'No pude traer el recorrido.'; }
 }
 const iso = dt => dt.toLocaleDateString('en-CA');   // AAAA-MM-DD en la hora de aquí
 document.querySelectorAll('.dias button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.dias button').forEach(x => x.classList.toggle('si', x === b)); $('fecha').value = '';
-  const dt = new Date(); dt.setDate(dt.getDate() - +b.dataset.d); cargarDia(b.dataset.d === '0' ? '' : iso(dt));
+  const dt = new Date(); dt.setDate(dt.getDate() - +b.dataset.d); cargarDia(b.dataset.d === '0' ? '' : iso(dt), b.textContent);
 });
 $('fecha').max = iso(new Date());
-$('fecha').onchange = e => { if (!e.target.value) return; document.querySelectorAll('.dias button').forEach(x => x.classList.remove('si')); cargarDia(e.target.value); };
+$('fecha').onchange = e => { if (!e.target.value) return; document.querySelectorAll('.dias button').forEach(x => x.classList.remove('si')); cargarDia(e.target.value, e.target.value.slice(5).split('-').reverse().join('/')); };
 $('act').onclick = () => { centrado = false; cargarPos(); };
-cargarPos().then(() => cargarDia(''));
+$('ubic').onclick = () => { if (pin) m.setView(pin.getLatLng(), 17); $('mapa').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+cargarPos().then(() => cargarDia('', 'Hoy'));
 setInterval(() => { if (!document.hidden) cargarPos(); }, 60000);
 </script>
 H;
