@@ -953,21 +953,22 @@ static void pintarCuadrada() {
     if (gm >= 0 && gm <= 300 && strcmp(giroDir, "fin")) aroGiro(1 - gm / 300.f);   // el aro cuadrado: se llena desde 300 m del giro
     flecha(cx, 72, 110, giroDir);   // la flecha grande: ocupa casi todo el ancho del panel
     if (b[0]) textoS(b, cx, 162, 44 * k, BLANCO, 1, false, L - 24);
-    if (giroCalle[0]) textoS(giroCalle, cx, 194, 18, Col{205, 218, 255}, 1, false, L - 24);
-    fila(216, 22, L - 22, BLANCO, 0.28f);
+    // la calle o la instrucción ("Dirígete al nordeste…") no se alcanzaba a leer en el carro: la flecha basta
+    fila(190, 22, L - 22, BLANCO, 0.28f);
     char t[24] = ""; if (faltaT >= 0) { if (faltaT < 60) snprintf(t, sizeof t, "%d min", faltaT); else snprintf(t, sizeof t, "%d h %02d", faltaT / 60, faltaT % 60); }
-    char a[16] = ""; if (altura > -1000) altTexto(a, sizeof a);
-    float y = 230;
-    char km[16] = "", et[32] = "Llegas en"; if (faltaM >= 15) { metros(faltaM, km, sizeof km); snprintf(et, sizeof et, "Faltan %s", km); }   // los km van en el renglón chiquito: un cuarto dato no cabía y nunca salía
-    // abajo el marco de la caja tapa unos píxeles: cada renglón entra solo si cabe entero (la altura es lo primero que sobra)
-    // si van los tres (falta, llegada, altura) se juntan un poco para que la altura no quede debajo del marco
-    const float fondoUtil = FH - 24; const int n = (t[0] ? 1 : 0) + (llegaTxt[0] ? 1 : 0);
-    float p2 = a[0] && n ? min(paso, (fondoUtil - 15 * k - 12 - y) / n) : paso;
-    if (p2 < paso - 8) p2 = paso;   // apretar más se montan los renglones: mejor no mostrar la altura
-    if (t[0]) { dato(y, et, t); y += p2; }
-    if (llegaTxt[0] && y + 9 + 30 * k <= fondoUtil) { dato(y, "Llegada", llegaTxt); y += p2; }
-    if (a[0] && y + 12 + 15 * k <= fondoUtil) { alto(y + 12, a); y += paso - 6; }
-    if (!t[0] && km[0]) dato(y, "Destino", km);
+    char km[16] = ""; if (faltaM >= 15) metros(faltaM, km, sizeof km);
+    // los km que faltan con número grande, luego los minutos y la hora de llegada; abajo el marco tapa unos píxeles:
+    // cada renglón entra solo si cabe entero
+    const float fondoUtil = FH - 24; float y = 204;
+    auto cabe = [&](float y) { return y + 9 + 30 * k <= fondoUtil; };
+    if (km[0]) { dato(y, "Faltan", km); y += paso; }
+    if (t[0] && cabe(y)) { dato(y, "Llegas en", t); y += paso; }
+    if (llegaTxt[0] && cabe(y)) dato(y, "Llegada", llegaTxt);
+    if (altura > -1000) {   // la altura abajo a la derecha del mapa, lejos del carrito y del panel
+      char a[16]; altTexto(a, sizeof a);
+      const float s = 26, x = FW - 16 - anchoTexto(a, s), ya = FH - (conectado ? 26 : 50);
+      icoMonte(x - 20, ya, 12); textoS(a, x, ya, s, BLANCO, 1, true);
+    }
   } else {                                                   // sin ruta: la hora grande, el clima, la calle, la pila y la altura
     horaTexto(b, sizeof b);
     if (b[0]) textoS(b, cx, 66, 58 * k, BLANCO, 1, false, L - 16);
