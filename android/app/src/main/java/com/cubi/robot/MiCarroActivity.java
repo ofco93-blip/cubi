@@ -173,6 +173,21 @@ public class MiCarroActivity extends Activity {
         });
         LinearLayout.LayoutParams lf = new LinearLayout.LayoutParams(-1, -2); lf.topMargin = Math.round(6 * dp);
         hoja.addView(foto, lf);
+        // los colores del carro: bolitas debajo; la escogida lleva el aro claro
+        pintura = getSharedPreferences("cubi", 0).getInt("carroPintura", PINTURAS[0]);
+        LinearLayout bolas = new LinearLayout(this); bolas.setGravity(Gravity.CENTER);
+        for (int c : PINTURAS) {
+            View bola = new View(this); bola.setTag(c); bola.setContentDescription("Color del carro");
+            LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(Math.round(26 * dp), Math.round(26 * dp)); lb.setMargins(Math.round(6 * dp), 0, Math.round(6 * dp), 0);
+            bola.setOnClickListener(v -> {
+                pintura = (int) v.getTag(); getSharedPreferences("cubi", 0).edit().putInt("carroPintura", pintura).apply();
+                marcarBolas(bolas); giro.setTag(null); girar(vistaGiro);
+            });
+            bolas.addView(bola, lb);
+        }
+        marcarBolas(bolas);
+        hoja.addView(bolas, new LinearLayout.LayoutParams(-1, -2));
+        giro.setTag(null); girar(vistaGiro);
         aviso = texto(vista == null ? (CubiGoogle.llave(this).isEmpty() ? "Sin llave de Google no hay mapa: pon la tuya en Conexiones." : "Falta aceptar los términos de Google en Conexiones para ver el mapa.") : "", 13, GRIS, false);
         aviso.setVisibility(vista == null ? View.VISIBLE : View.GONE);
         hoja.addView(aviso);
@@ -279,7 +294,23 @@ public class MiCarroActivity extends Activity {
     private void girar(float p) {
         vistaGiro = Math.max(0, Math.min(VISTAS - 1, p)); int k = Math.round(vistaGiro);
         if (!Integer.valueOf(k).equals(giro.getTag())) {
-            giro.setImageResource(getResources().getIdentifier(String.format(Locale.US, "ora_giro_%02d", k), "drawable", getPackageName())); giro.setTag(k);
+            // cada cuadro va en dos capas: el carro (con la pintura en gris) y encima la carrocería sola, multiplicada por el color
+            android.graphics.drawable.Drawable cuerpo = getDrawable(getResources().getIdentifier(String.format(Locale.US, "ora_cuerpo_%02d", k), "drawable", getPackageName())).mutate();
+            cuerpo.setColorFilter(new android.graphics.PorterDuffColorFilter(pintura, android.graphics.PorterDuff.Mode.MULTIPLY));
+            giro.setImageDrawable(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                getDrawable(getResources().getIdentifier(String.format(Locale.US, "ora_giro_%02d", k), "drawable", getPackageName())), cuerpo}));
+            giro.setTag(k);
+        }
+    }
+    // gris mate (el del carro), blanco, negro, verde, azul y rojo; se multiplican sobre la carrocería en gris
+    static final int[] PINTURAS = {0xffeceada, 0xffffffff, 0xff46484c, 0xff3c8c46, 0xff5078c8, 0xffc83232};
+    private int pintura = PINTURAS[0];
+    private void marcarBolas(LinearLayout bolas) {
+        for (int i = 0; i < bolas.getChildCount(); i++) {
+            View b = bolas.getChildAt(i); int c = (int) b.getTag();
+            GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(c);
+            g.setStroke(Math.round((c == pintura ? 3 : 1) * dp), c == pintura ? 0xffffffff : 0x55ffffff);
+            b.setBackground(g);
         }
     }
 
