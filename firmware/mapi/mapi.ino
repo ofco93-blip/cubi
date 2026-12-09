@@ -959,9 +959,14 @@ static void pintarCuadrada() {
     char a[16] = ""; if (altura > -1000) altTexto(a, sizeof a);
     float y = 230;
     char km[16] = "", et[32] = "Llegas en"; if (faltaM >= 15) { metros(faltaM, km, sizeof km); snprintf(et, sizeof et, "Faltan %s", km); }   // los km van en el renglón chiquito: un cuarto dato no cabía y nunca salía
-    if (t[0]) { dato(y, et, t); y += paso; }
-    if (llegaTxt[0]) { dato(y, "Llegada", llegaTxt); y += paso; }
-    if (a[0]) { alto(y + 12, a); y += paso - 6; }
+    // abajo el marco de la caja tapa unos píxeles: cada renglón entra solo si cabe entero (la altura es lo primero que sobra)
+    // si van los tres (falta, llegada, altura) se juntan un poco para que la altura no quede debajo del marco
+    const float fondoUtil = FH - 24; const int n = (t[0] ? 1 : 0) + (llegaTxt[0] ? 1 : 0);
+    float p2 = a[0] && n ? min(paso, (fondoUtil - 15 * k - 12 - y) / n) : paso;
+    if (p2 < paso - 8) p2 = paso;   // apretar más se montan los renglones: mejor no mostrar la altura
+    if (t[0]) { dato(y, et, t); y += p2; }
+    if (llegaTxt[0] && y + 9 + 30 * k <= fondoUtil) { dato(y, "Llegada", llegaTxt); y += p2; }
+    if (a[0] && y + 12 + 15 * k <= fondoUtil) { alto(y + 12, a); y += paso - 6; }
     if (!t[0] && km[0]) dato(y, "Destino", km);
   } else {                                                   // sin ruta: la hora grande, el clima, la calle, la pila y la altura
     horaTexto(b, sizeof b);
