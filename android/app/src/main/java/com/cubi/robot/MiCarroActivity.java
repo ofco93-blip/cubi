@@ -150,14 +150,34 @@ public class MiCarroActivity extends Activity {
         pctTitulo = texto("", 16, TINTA, true); pctTitulo.setPadding(Math.round(6 * dp), 0, 0, 0);
         titulo.addView(pctTitulo);
         hoja.addView(titulo);
-        // el carro en 3D como en la página ora (mismo render), con su sombra: solo en la pestaña Carro
+        // el carro en 3D (8 vistas alrededor, la de 3/4 es la misma de la página ora): se gira deslizando el dedo
         FrameLayout foto = new FrameLayout(this);
         View sombra = new View(this); GradientDrawable gs = new GradientDrawable(); gs.setShape(GradientDrawable.OVAL);
         gs.setGradientType(GradientDrawable.RADIAL_GRADIENT); gs.setGradientRadius(140 * dp); gs.setColors(new int[]{0x99000000, 0x00000000}); sombra.setBackground(gs);
         foto.addView(sombra, new FrameLayout.LayoutParams(Math.round(280 * dp), Math.round(26 * dp), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-        ImageView carro3d = new ImageView(this); carro3d.setImageResource(R.drawable.ora5); carro3d.setAdjustViewBounds(true); carro3d.setContentDescription("Mi carro");
-        FrameLayout.LayoutParams lc = new FrameLayout.LayoutParams(-2, Math.round(150 * dp), Gravity.CENTER_HORIZONTAL); lc.bottomMargin = Math.round(8 * dp);
-        foto.addView(carro3d, lc);
+        giro = new ImageView[]{new ImageView(this), new ImageView(this)};
+        for (ImageView v : giro) {
+            v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            FrameLayout.LayoutParams lc = new FrameLayout.LayoutParams(-1, Math.round(160 * dp)); lc.bottomMargin = Math.round(4 * dp);
+            foto.addView(v, lc);
+        }
+        giro[0].setContentDescription("Mi carro en 3D: desliza para girarlo");
+        girar(1);
+        foto.setOnTouchListener(new View.OnTouchListener() {
+            float x0, p0;
+            @Override public boolean onTouch(View v, android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN: x0 = e.getX(); p0 = vistaGiro; if (animGiro != null) animGiro.cancel(); return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                        girar(p0 - (e.getX() - x0) / (45 * dp)); return true;   // 45 dp de dedo = una vista (45°)
+                    case android.view.MotionEvent.ACTION_UP: case android.view.MotionEvent.ACTION_CANCEL:
+                        animGiro = android.animation.ValueAnimator.ofFloat(vistaGiro, Math.round(vistaGiro)).setDuration(220);
+                        animGiro.addUpdateListener(an -> girar((Float) an.getAnimatedValue())); animGiro.start(); return true;
+                }
+                return false;
+            }
+        });
         LinearLayout.LayoutParams lf = new LinearLayout.LayoutParams(-1, -2); lf.topMargin = Math.round(6 * dp);
         hoja.addView(foto, lf);
         aviso = texto(vista == null ? (CubiGoogle.llave(this).isEmpty() ? "Sin llave de Google no hay mapa: pon la tuya en Conexiones." : "Falta aceptar los términos de Google en Conexiones para ver el mapa.") : "", 13, GRIS, false);
@@ -258,6 +278,18 @@ public class MiCarroActivity extends Activity {
         pos = MiCarroWidget.guardada(this);      // lo último que se supo, mientras llega lo nuevo
         pintar();
         if (!SinoTrack.configurado(this)) chip.setText("Conecta el rastreador en Mascota Auto");
+    }
+
+    private static final int[] VISTAS = {R.drawable.ora_giro_0, R.drawable.ora_giro_1, R.drawable.ora_giro_2, R.drawable.ora_giro_3,
+            R.drawable.ora_giro_4, R.drawable.ora_giro_5, R.drawable.ora_giro_6, R.drawable.ora_giro_7};
+    private ImageView[] giro; private float vistaGiro; private android.animation.ValueAnimator animGiro;
+    // muestra el carro en la posición p (en vistas, puede tener decimales): la vista de abajo entera y la siguiente encima, fundida
+    private void girar(float p) {
+        vistaGiro = p; int a = (int) Math.floor(p); float t = p - a;
+        int i = Math.floorMod(a, 8), j = Math.floorMod(a + 1, 8);
+        if (!Integer.valueOf(i).equals(giro[0].getTag())) { giro[0].setImageResource(VISTAS[i]); giro[0].setTag(i); }
+        if (!Integer.valueOf(j).equals(giro[1].getTag())) { giro[1].setImageResource(VISTAS[j]); giro[1].setTag(j); }
+        giro[1].setAlpha(t);
     }
 
     // ---------- piezas de la hoja ----------
