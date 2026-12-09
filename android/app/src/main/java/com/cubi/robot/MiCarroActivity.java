@@ -150,7 +150,7 @@ public class MiCarroActivity extends Activity {
         pctTitulo = texto("", 16, TINTA, true); pctTitulo.setPadding(Math.round(6 * dp), 0, 0, 0);
         titulo.addView(pctTitulo);
         hoja.addView(titulo);
-        // el carro en 3D: 70 cuadros de un video de Flow dando la vuelta (del 3/4 de frente hasta atrás); se gira deslizando el dedo
+        // el carro en 3D: 68 cuadros del video de 360° del ORA 5 (de un lado, por el frente, hasta el 3/4 de atrás; sin la parte con las puertas abiertas); se gira deslizando el dedo
         FrameLayout foto = new FrameLayout(this);
         View sombra = new View(this); GradientDrawable gs = new GradientDrawable(); gs.setShape(GradientDrawable.OVAL);
         gs.setGradientType(GradientDrawable.RADIAL_GRADIENT); gs.setGradientRadius(140 * dp); gs.setColors(new int[]{0x99000000, 0x00000000}); sombra.setBackground(gs);
@@ -159,7 +159,7 @@ public class MiCarroActivity extends Activity {
         FrameLayout.LayoutParams lc = new FrameLayout.LayoutParams(-1, Math.round(170 * dp)); lc.bottomMargin = Math.round(4 * dp);
         foto.addView(giro, lc);
         giro.setContentDescription("Mi carro en 3D: desliza para girarlo");
-        girar(0);
+        girar(35);   // empieza en el 3/4 de frente
         foto.setOnTouchListener(new View.OnTouchListener() {
             float x0, p0;
             @Override public boolean onTouch(View v, android.view.MotionEvent e) {
@@ -273,7 +273,7 @@ public class MiCarroActivity extends Activity {
         if (!SinoTrack.configurado(this)) chip.setText("Conecta el rastreador en Mascota Auto");
     }
 
-    static final int VISTAS = 70;           // cuadros de la vuelta (res/drawable-nodpi/ora_giro_NN): del 3/4 de frente hasta atrás
+    static final int VISTAS = 68;           // cuadros de la vuelta (res/drawable-nodpi/ora_giro_NN): del lado derecho, por el frente, hasta el 3/4 de atrás
     private ImageView giro; private float vistaGiro;
     // muestra el carro en la posición p (en cuadros; se queda entre el primero y el último)
     private void girar(float p) {
