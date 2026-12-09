@@ -18,6 +18,7 @@
 #include "TouchDrvCSTXXX.hpp"           // el táctil (CST9217), de SensorLib
 
 #if __has_include("version.h")
+#include "st7701_316.h"                 // el arranque de la pantalla de la barra 3.16
 #include "version.h"                       // lo escribe el taller de GitHub: el número de la versión publicada
 #else
 #define VERSION_MAPI "sin número"
@@ -31,12 +32,16 @@ static const int P_CS = 12, P_SCK = 38, P_D0 = 4, P_D1 = 5, P_D2 = 6, P_D3 = 7, 
 
 constexpr int D = 466;                     // la pantalla
 constexpr float C = D / 2.f;
-Arduino_DataBus *bus; Arduino_OLED *panel;
+Arduino_DataBus *bus; Arduino_GFX *panel; Arduino_OLED *oled;   // oled: las AMOLED (redonda y 1.8), que tienen brillo propio
 // Mapi también corre en la 1.8 cuadrada (368 x 448): al prender mira si faltan el ES7210 (0x40) y el CST9217 (0x5A), que solo tiene la redonda
 // esa placa. Allá cambian el reloj de la pantalla (GPIO11), el reset (por el expansor) y el táctil (FT3168 0x38 o CST816 0x15).
 // La imagen redonda de 466 se achica a 368 x 368 y va centrada; para dejarla acostada se gira desde la app (como siempre).
 // Allá se dibuja acostada (448 x 368): flecha y datos a la izquierda, mapa a la derecha (pintarCuadrada).
 bool placa18 = false; uint8_t tp18 = 0; uint16_t *chico, *chicos[2];
+// Y en la barra de 3.16 (Waveshare ESP32-S3-LCD-3.16, 820 x 320 acostada, ST7701 por RGB, sin táctil): el I2C va en 15/7
+// (QMI8658 y el reloj PCF85063); se dibuja acostada como la 1.8 (pintarBarra) y se pasa al panel, que es vertical.
+bool placa316 = false;
+constexpr int MAXP = 820 * 320;            // el cuadro más grande (la barra); la redonda usa 466 x 466 = 217156
 // En la cuadrada el cuadro se manda en otra tarea (núcleo 0) mientras se dibuja el siguiente, como en Gigi: mandar los
 // 368 x 448 tarda ~55 ms y dibujar ~50, así que uno tras otro iba a ~8 cuadros/s. Dos memorias: mientras una se
 // manda, la otra se llena. ponytail: en la redonda sigue uno tras otro (ahí en la 2.0.415 se dañaba la imagen).
@@ -501,7 +506,7 @@ static void bleInit() {
 uint16_t *fondoFijo;
 static void fondo() {   // el azul de la pantalla grande, más oscuro abajo: se pinta una vez y luego solo se copia
   if (!fondoFijo) {
-    fondoFijo = (uint16_t *)ps_malloc(D * D * 2);
+    fondoFijo = (uint16_t *)ps_malloc(MAXP * 2);
     // con tramado: la pantalla tiene pocos tonos por color y sin esto el degradado se ve en rayas
     static const float T[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     for (int y = 0; y < FH; y++) for (int x = 0; x < FW; x++) {
@@ -691,7 +696,7 @@ static void aroGiro(float frac) {
   static const Col COLS[4] = {{70, 220, 130}, {255, 140, 40}, {76, 139, 245}, {60, 210, 240}};
   if (aroColor < 0 || aroColor > 3) return;   // 4: sin aro
   const Col &c = hayAroLibre ? aroLibre : COLS[aroColor];
-  if (placa18) aroCuadro(frac, c); else aroBorde(frac, c);   // la cuadrada: el aro va por su borde cuadrado
+  if (placa18 || placa316) aroCuadro(frac, c); else aroBorde(frac, c);   // la cuadrada: el aro va por su borde cuadrado
 }
 // El mismo aro, para la 1.8 cuadrada: por el borde de un rectángulo de puntas redondas, desde arriba al centro y con el
 // reloj. Solo se recorren las franjas del borde (no todo el cuadro). ponytail: sin puntas redondas, la que avanza es plana.
@@ -989,7 +994,65 @@ static void pintarCuadrada() {
   }
   if (!conectado) textoFilo("buscando el celular…", mapaCx, FH - 18, 15, Col{200, 210, 235});
 }
+// La barra de 3.16 (820 x 320 acostada), con el diseño aprobado el 30 nov (Drive: Mapi 3.16 (diseño)): el mapa en todo el
+// ancho con el carro abajo; a la izquierda el giro directo sobre el mapa (sin recuadro, letras con sombrita) y a la
+// derecha un panel de vidrio solo con íconos y números (lo que falta, la llegada, los km al destino y los que alcanza).
+static void icoPin(float cx, float cy, float r) {   // los km que faltan al destino
+  const Col c{150, 190, 255}; disco(cx, cy - r * .25f, r * .62f, c, 1);
+  float px[3] = {cx - r * .55f, cx + r * .55f, cx}, py[3] = {cy, cy, cy + r}; rellenar(px, py, 3, c, 1);
+  disco(cx, cy - r * .25f, r * .25f, Col{10, 14, 32}, 1);
+}
+static void pintarBarra() {
+  uint32_t t0 = millis(); fondo(); tFondo = millis() - t0;
+  if (otaTotal) {
+    char p[24]; snprintf(p, sizeof p, "%d %%", (int)(100.f * otaHecho / otaTotal));
+    textoFilo("Actualizando", FW / 2, 120, 40, BLANCO); textoFilo(p, FW / 2, 190, 56, BLANCO); return;
+  }
+  const bool nav = giroDir[0] && tAhora - ultimoMsg < 180;
+  rutaVisible = nav;
+  mapaCx = 430; const float cyCarro = FH * 0.84f;
+  t0 = millis(); mapa(cyCarro); tMapa = millis() - t0;
+  carrito(mapaCx, cyCarro);
+  const Caja panel{600, 14, FW - 14.f, FH - 14.f, 20}; aroCaja = panel;
+  t0 = millis(); vidrio(panel); tVidrio = millis() - t0;
+  const float k = tamLetra, xi = 632, xt = 656, cabe = FW - 24 - xt; char b[40];
+  // los cuatro renglones del panel: el ícono y al lado el número grande
+  int fila = 0;
+  auto renglon = [&](void (*ico)(float, float, float), const char *v) {
+    if (!v[0] || fila > 3) return; const float y = 50 + fila++ * 68;
+    ico(xi, y, 14); textoS(v, xt, y, 34 * k, BLANCO, 1, true, cabe);
+  };
+  if (nav) {
+    const int gm = giroM >= 0 ? max(0, giroM - (int)(raiz(velX * velX + velY * velY) * (tAhora - giroT))) : -1;
+    if (!strcmp(giroDir, "fin")) snprintf(b, sizeof b, giroM >= 0 && giroM > 15 ? "Llegando" : "Llegaste"); else if (gm >= 0) metros(gm, b, sizeof b); else b[0] = 0;
+    if (gm >= 0 && gm <= 300 && strcmp(giroDir, "fin")) aroGiro(1 - gm / 300.f);   // el borde del panel se llena en los últimos 300 m
+    flecha(140, 96, 130, giroDir);
+    if (b[0]) textoS(b, 140, 212, 56 * k, BLANCO, 1, false, 270);
+    if (giroCalle[0]) textoS(giroCalle, 140, 262, 22, Col{205, 218, 255}, 1, false, 270);
+    char t[24] = ""; if (faltaT >= 0) { if (faltaT < 60) snprintf(t, sizeof t, "%d min", faltaT); else snprintf(t, sizeof t, "%d h %02d", faltaT / 60, faltaT % 60); }
+    char km[16] = ""; if (faltaM >= 15) metros(faltaM, km, sizeof km);
+    char pk[16] = ""; if (pilaReal >= 0) snprintf(pk, sizeof pk, "%d km", pilaReal);
+    renglon(icoArena, t); renglon(icoLlegada, llegaTxt); renglon(icoPin, km); renglon(icoRayo, pk);
+  } else {                                                   // sin ruta: la hora grande y la calle a la izquierda; a la derecha clima, pila y altura
+    horaTexto(b, sizeof b);
+    if (b[0]) textoS(b, 140, 130, 72 * k, BLANCO, 1, false, 270);
+    if (calleAhora[0]) textoS(calleAhora, 140, 200, 20, Col{205, 218, 255}, 1, false, 270);
+    char c[16] = ""; if (climaG > -1000) snprintf(c, sizeof c, "%d°", climaG);
+    char pk[16] = ""; if (pilaCarga) { snprintf(pk, sizeof pk, pilaKw > 0.3f ? "%.1f kW" : "Carga", pilaKw); for (char *q = pk; *q; q++) if (*q == '.') *q = ','; }
+    else if (pilaReal >= 0) snprintf(pk, sizeof pk, "%d km", pilaReal);
+    char a[16] = ""; if (altura > -1000) altTexto(a, sizeof a);
+    renglon([](float x, float y, float r) { nube(x, y, r); }, c); renglon(icoRayo, pk); renglon(icoMonte, a);
+  }
+  if (limV > 0) {   // el límite de velocidad, pequeño, arriba a la izquierda del panel
+    const float sx = 560, sy = 44, r = 26, late = limX ? 0.5f + 0.5f * sinf(tAhora * 9) : 0;
+    if (limX) disco(sx, sy, r + 8, Col{232, 69, 60}, 0.25f + 0.35f * late);
+    disco(sx, sy, r, Col{232, 40, 40}, 1); disco(sx, sy, r - 5.5f, BLANCO, 1);
+    char v[6]; snprintf(v, sizeof v, "%d", limV); texto(v, sx, sy, limV >= 100 ? 19 : 23, Col{20, 20, 24});
+  }
+  if (!conectado) textoFilo("buscando el celular…", mapaCx, FH - 16, 15, Col{200, 210, 235});
+}
 static void pintar() {
+  if (placa316) { pintarBarra(); return; }
   if (placa18) { pintarCuadrada(); return; }
   uint32_t t0 = millis();
   fondo();
@@ -1128,18 +1191,33 @@ static void tareaEnvio(void *) {
   uint16_t *m;
   for (;;) {
     if (xQueueReceive(colaEnvio, &m, portMAX_DELAY) != pdTRUE) continue;
-    panel->draw16bitRGBBitmap(0, 0, m, 368, 448);
+    panel->draw16bitRGBBitmap(0, 0, m, FH, FW);   // el panel es vertical: el cuadro acostado ya va girado
     xSemaphoreGive(envioLibre);
   }
 }
 void setup() {
   Serial.begin(115200);
   Wire.begin(P_SDA, P_SCL, 400000);
-  fb = (uint16_t *)ps_malloc(D * D * 2);
+  fb = (uint16_t *)ps_malloc(MAXP * 2);
   callesHay = (Calles *)ps_calloc(1, sizeof(Calles)); callesCarga = (Calles *)ps_calloc(1, sizeof(Calles));
   auto hay = [](uint8_t a) { Wire.beginTransmission(a); return Wire.endTransmission() == 0; };
   placa18 = !hay(0x40) && !hay(0x5A);   // la redonda tiene el ES7210 (0x40) y el CST9217 (0x5A); también responde en 0x20, así que eso no sirve
-  if (placa18) {   // reset de pantalla y táctil por el expansor, la misma secuencia que usa Gigi en esta placa
+  if (placa18 && !hay(0x20) && !hay(0x34)) {   // ni el expansor ni la pila de la 1.8: ¿es la barra? Su I2C va en 15/7
+    Wire.end(); Wire.begin(15, 7, 400000);
+    placa316 = hay(0x51) || hay(0x6B) || hay(0x6A);   // el reloj PCF85063 o el QMI8658
+    if (placa316) placa18 = false; else { Wire.end(); Wire.begin(P_SDA, P_SCL, 400000); }
+  }
+  if (placa316) {
+    FW = 820; FH = 320;
+    chicos[0] = (uint16_t *)ps_malloc(MAXP * 2); chicos[1] = (uint16_t *)ps_malloc(MAXP * 2);
+    colaEnvio = xQueueCreate(1, sizeof(uint16_t *)); envioLibre = xSemaphoreCreateBinary(); xSemaphoreGive(envioLibre);
+    // los tiempos y pines del ejemplo de Waveshare (lvgl_port.c y user_config.h): 18 MHz, porches 30/6/30 y 20/40/20
+    Arduino_ESP32RGBPanel *rgb = new Arduino_ESP32RGBPanel(40, 39, 38, 41, 17, 46, 3, 8, 18, 14, 13, 12, 11, 10, 9, 21, 5, 45, 48, 47,
+                                                           1, 30, 6, 30, 1, 20, 40, 20, 0, 18000000, false, 0, 0, 320 * 10);
+    bus = new Arduino_SWSPI(GFX_NOT_DEFINED, 0, 2, 1);   // el ST7701 se arranca por SPI de 3 hilos (CS 0, SCK 2, SDA 1)
+    panel = new Arduino_RGB_Display(320, 820, rgb, 0, true, bus, 16, st7701_316, sizeof st7701_316);
+    ledcAttach(6, 50000, 8); ledcWrite(6, 255);   // la luz de fondo (GPIO6, como el ejemplo). ponytail: si sale al revés, 0
+  } else if (placa18) {   // reset de pantalla y táctil por el expansor, la misma secuencia que usa Gigi en esta placa
     i2cW(0x20, 0x01, 0x07); i2cW(0x20, 0x03, 0xF8); delay(100);
     i2cW(0x20, 0x01, 0x00); delay(300);
     i2cW(0x20, 0x01, 0x07); delay(100);
@@ -1156,13 +1234,14 @@ void setup() {
     panel = new Arduino_CO5300(bus, P_RST, 0, D, D, 6, 0, 0, 0);   // el 6: así lo trae el ejemplo de Waveshare para esta placa
   }
   if (!panel->begin()) Serial.println("Mapi: la pantalla no arrancó");
-  panel->fillScreen(0); panel->setBrightness(200);
-  if (placa18) { panel->startWrite(); panel->writeAddrWindow(0, 0, 480, 480); bus->writeRepeat(0, 480UL * 480UL); panel->endWrite(); }   // la franja fuera de los 368 x 448 (en Gigi salía una línea verde)
-  if (placa18) xTaskCreatePinnedToCore(tareaEnvio, "envio", 4096, nullptr, 3, nullptr, 0);
-  Serial.printf("Mapi: placa %s (táctil 0x%02X)\n", placa18 ? "1.8 cuadrada" : "1.75 redonda", tp18);
+  panel->fillScreen(0); if (!placa316) { oled = (Arduino_OLED *)panel; oled->setBrightness(200); }
+  if (placa18) { oled->startWrite(); oled->writeAddrWindow(0, 0, 480, 480); bus->writeRepeat(0, 480UL * 480UL); oled->endWrite(); }   // la franja fuera de los 368 x 448 (en Gigi salía una línea verde)
+  if (placa18 || placa316) xTaskCreatePinnedToCore(tareaEnvio, "envio", 4096, nullptr, 3, nullptr, 0);
+  Serial.printf("Mapi: placa %s (táctil 0x%02X)\n", placa316 ? "barra 3.16" : placa18 ? "1.8 cuadrada" : "1.75 redonda", tp18);
   imuInit();
   portada = (uint16_t *)ps_malloc(POR * POR * 2);
   if (placa18) hayTactil = tp18 != 0;
+  else if (placa316) hayTactil = false;
   else { tactil.setPins(40, 11); hayTactil = tactil.begin(Wire, 0x5A); }
   i2cLlave = xSemaphoreCreateMutex();
   xTaskCreatePinnedToCore(tactilTarea, "tactil", 4096, nullptr, 1, nullptr, 0);   // siempre: también lee el giro y la pila
@@ -1184,7 +1263,7 @@ void loop() {
   }
   Orden o; int n = 0;
   while (n++ < 12 && xQueueReceive(colaBle, &o, 0) == pdTRUE) orden(String(o.t));
-  if (placa18) pagina = 1;                     // la cuadrada solo tiene el mapa
+  if (placa18 || placa316) pagina = 1;                     // la cuadrada solo tiene el mapa
   static int paginaVista = 1; static float transT = -100; static int transDir = 1; static uint16_t *fbAntes;
   if (pagina != paginaVista) {                  // cambió de pantalla: se guarda la de antes para deslizarla
     if (!fbAntes) fbAntes = (uint16_t *)ps_malloc(D * D * 2);
@@ -1204,7 +1283,7 @@ void loop() {
   const uint32_t pintado = millis();
   // ponytail: dibujar y mandar en paralelo (dos memorias, otro núcleo) dañó la pantalla en la 2.0.415 (sin calles, fondo
   // en rayas): se volvió a uno tras otro. Reintentarlo solo con Mapi en el cable para ver qué dice.
-  if (placa18) { uint16_t *m = acostar(); xSemaphoreTake(envioLibre, portMAX_DELAY); xQueueSend(colaEnvio, &m, portMAX_DELAY); }   // se manda mientras se dibuja el siguiente
+  if (placa18 || placa316) { uint16_t *m = acostar(); xSemaphoreTake(envioLibre, portMAX_DELAY); xQueueSend(colaEnvio, &m, portMAX_DELAY); }   // se manda mientras se dibuja el siguiente
   else panel->draw16bitRGBBitmap(0, 0, girar(), D, D);
   if (Serial.available() && Serial.read() == 't')
     Serial.printf("cuadro %lu ms (dibujo %lu: fondo %lu, calles %lu, velo %lu, vidrio %lu, letreros %lu; pantalla %lu, giro %d)\n", (unsigned long)(millis() - ahora), (unsigned long)(pintado - ahora),
