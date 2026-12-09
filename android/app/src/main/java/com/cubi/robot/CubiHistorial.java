@@ -218,8 +218,9 @@ final class CubiHistorial {
         for (Tramo x : l) { km += x.km; if (x.conPorcentaje() && !x.aprox) { pct += x.pct(); kmP += x.km; } }
         return new double[]{km, pct, kwh(pct), kmP};
     }
-    // kWh/100 km del tramo o del resumen; NaN si no hay base (los primeros km saltan mucho)
-    static double consumo(double kwh, double km) { return km >= 2 ? kwh / km * 100 : Double.NaN; }
+    // kWh/100 km del tramo o del resumen; NaN si no hay base. La batería llega en % enteros (1 % ≈ 0,6 kWh): con 2 km
+    // un solo punto daba ~30 kWh/100 km y dos ~58 (salía 53,8). Con 15 km el error de un punto queda en ~4.
+    static double consumo(double kwh, double km) { return km >= 15 ? kwh / km * 100 : Double.NaN; }
     // el promedio de todo el historial
     double consumoGeneral() { double[] r = resumen(0); return consumo(r[2], r[3]); }
 
