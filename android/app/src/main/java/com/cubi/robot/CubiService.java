@@ -1454,7 +1454,7 @@ public class CubiService extends Service {
     static double[] precio(String m) { return m.equals(OPUS) ? new double[]{4, 20} : m.equals(SONNET) ? new double[]{2, 10} : new double[]{0.10, 0.50}; }
     static String mesClave() { Calendar c = Calendar.getInstance(); return "gasto_" + c.get(Calendar.YEAR) + "_" + (c.get(Calendar.MONTH) + 1); }
     static double gastoMes(Context c) { return c.getSharedPreferences("cubi", 0).getFloat(mesClave(), 0); }
-    static float topeClaude(Context c) { return c.getSharedPreferences("cubi", 0).getFloat("topeClaude", 5f); }
+    static float topeClaude(Context c) { return c.getSharedPreferences("cubi", 0).getFloat("topeClaude", 20f); }
     private synchronized void sumarGasto(String m, long entra, long sale) {
         double[] p = precio(m);
         getSharedPreferences("cubi", 0).edit().putFloat(mesClave(), (float) (gastoMes(this) + (entra * p[0] + sale * p[1]) / 1e6)).apply();
