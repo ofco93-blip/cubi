@@ -1291,5 +1291,7 @@ void loop() {
   // la barra: 'b' cambia la luz de fondo (por si sale al revés), 'i' dice cómo arrancó la pantalla
   static int luz = 0;
   if (placa316 && Serial.available() && Serial.peek() == 'b') { Serial.read(); luz = luz == 255 ? 0 : luz == 0 ? 128 : 255; ledcWrite(6, luz); Serial.printf("luz %d\n", luz); }
+  // 'f': manda por el cable el cuadro tal cual se dibujó (FW x FH, 5-6-5), para ver si una falla viene del dibujo o del panel
+  if (Serial.available() && Serial.peek() == 'f') { Serial.read(); Serial.printf("CUADRO %d %d\n", FW, FH); Serial.write((const uint8_t *)fb, FW * FH * 2); Serial.flush(); }
   if (Serial.available() && Serial.peek() == 'i') { Serial.read(); Serial.printf("placa316=%d placa18=%d pantalla=%d FW=%d FH=%d fb=%p\n", placa316, placa18, pantallaOk, FW, FH, fb); }
 }

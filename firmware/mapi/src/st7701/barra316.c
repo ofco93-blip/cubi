@@ -124,4 +124,7 @@ void barra316_mandar(void *p, const uint16_t *px) {
   // (con uno solo se veía doble, corrido de lado: se escribía en la que aún se mostraba)
   xSemaphoreTake(cuadroListo, pdMS_TO_TICKS(100));
   xSemaphoreTake(cuadroListo, pdMS_TO_TICKS(100));
+  // si el dibujo le quitó PSRAM al panel, la imagen se corre unas filas y se queda así (arrancaba bien y luego quedaba
+  // como una pantalla encima de otra): reiniciar la transmisión la vuelve a alinear desde el siguiente vsync
+  esp_lcd_rgb_panel_restart((esp_lcd_panel_handle_t)p);
 }
