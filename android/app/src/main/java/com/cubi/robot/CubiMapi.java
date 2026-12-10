@@ -395,6 +395,7 @@ final class CubiMapi {
             if (!pr.getBoolean("mapiGiroMig", false)) pr.edit().putFloat("mapiGiro", 180).putBoolean("mapiGiroMig", true).apply();   // una vez: la 1.8 va montada al otro lado (USB-C a la izquierda)
             String aj = String.format(Locale.US, "/ajuste?z=%.2f&f=%.2f&l=%.2f&rw=%.2f&g=%.0f&e=%d&a=%d&i=%d", pr.getFloat("mapiZoom", 1), pr.getFloat("mapiFlecha", 1), pr.getFloat("mapiLetra", 1), pr.getFloat("mapiRuta", 1),
                     pr.getFloat("mapiGiro", 180), Math.round(pr.getFloat("mapiEstilo", 0)), Math.round(pr.getFloat("mapiAro", 0)), Math.round(pr.getFloat("mapiImu", 0)));
+            aj += String.format(Locale.US, "&b=%.2f", pr.getFloat("mapiBrillo", 1));   // el brillo de la pantalla (pestaña Mapi)
             aj += "&rc=" + hex(pr.getFloat("mapiRutaC", -1)) + "&cc=" + hex(pr.getFloat("mapiCarroC", -1)) + "&ac=" + hex(pr.getFloat("mapiAroC", -1));   // colores libres (vacío = de fábrica)
             if (!aj.equals(yaAjuste)) { yaAjuste = aj; mandar(aj); }
             int alt = sv.altura != Integer.MIN_VALUE ? sv.altura : sv.climaAltura;   // la altura del GPS (o la del clima)

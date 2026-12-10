@@ -367,7 +367,17 @@ int pilaB = -1, pilaReal = -1, pilaWltp = -1; bool pilaCarga = false; float pila
 int climaG = -1000; char climaE[12] = "", climaLugar[28] = ""; bool climaNoche = false;
 int horaMin = -1; float horaT = 0;
 char calleAhora[40] = ""; int limV = -1; bool limX = false;
-float tamLetra = 1, anchoRuta = 1;   // anchoRuta: la línea de la ruta (y su tráfico), de 0,5 a 1, desde la app   // el tamaño de los números de la franja (la cuadrada), desde la app
+float tamLetra = 1, anchoRuta = 1, brillo = 1;   // anchoRuta: la línea de la ruta (y su tráfico), de 0,5 a 1; tamLetra: los números; brillo: de 0,1 a 1 (todo desde la app)
+// el brillo: las AMOLED (redonda y 1.8) lo tienen propio; la barra no (su luz de fondo no responde al pin del ejemplo), así que
+// allá se oscurecen los colores al pasar el cuadro al panel (acostar). ponytail: si aparece el pin de la luz, usarlo ahí
+static void ponerBrillo(float v) {
+  if (fabsf(v - brillo) < 0.01f) return; brillo = v;
+  if (!oled) return;
+  // en la 1.8 el cuadro se manda desde otra tarea por el mismo bus: se espera a que termine para no cruzar los comandos
+  if (placa18) xSemaphoreTake(envioLibre, portMAX_DELAY);
+  oled->setBrightness((uint8_t)(255 * v));
+  if (placa18) xSemaphoreGive(envioLibre);
+}
 // colores que se escogen en la app (pestaña Mapi): la ruta, la flecha del carro y, si se quiere, un aro de color libre
 Col rutaCol{76, 139, 245}, carroCol{66, 133, 244}, aroLibre{0, 0, 0}; bool hayAroLibre = false;
 static bool colorHex(const String &h, Col &c) {   // "4c8bf5" -> Col; vacío o malo -> no cambia
@@ -421,7 +431,7 @@ static void orden(const String &linea) {
     pilaCarga = valor(q, "c") == "1"; pilaKw = valor(q, "k").toFloat(); pilaHoras = tiene(q, "h") ? valor(q, "h").toFloat() : -1; pilaProm = valor(q, "p").toFloat();
   } else if (ruta == "/clima") { climaG = valor(q, "t").toInt(); strlcpy(climaE, valor(q, "e").c_str(), sizeof climaE); strlcpy(climaLugar, valor(q, "l").c_str(), sizeof climaLugar); climaNoche = valor(q, "n") == "1"; }
   else if (ruta == "/hora") { horaMin = valor(q, "m").toInt(); horaT = tAhora; }
-  else if (ruta == "/ajuste") { zoomMapa = lim(valor(q, "z").toFloat(), 0.5f, 2.5f); tamFlecha = lim(valor(q, "f").toFloat(), 0.6f, 2.5f); if (tiene(q, "l")) tamLetra = lim(valor(q, "l").toFloat(), 0.7f, 1.5f); if (tiene(q, "rw")) anchoRuta = lim(valor(q, "rw").toFloat(), 0.5f, 1.f);
+  else if (ruta == "/ajuste") { zoomMapa = lim(valor(q, "z").toFloat(), 0.5f, 2.5f); tamFlecha = lim(valor(q, "f").toFloat(), 0.6f, 2.5f); if (tiene(q, "l")) tamLetra = lim(valor(q, "l").toFloat(), 0.7f, 1.5f); if (tiene(q, "rw")) anchoRuta = lim(valor(q, "rw").toFloat(), 0.5f, 1.f); if (tiene(q, "b")) ponerBrillo(lim(valor(q, "b").toFloat(), 0.1f, 1.f));
     giroPantalla = lim(valor(q, "g").toFloat(), -180, 180); estiloAbajo = valor(q, "e") == "1"; if (tiene(q, "a")) aroColor = valor(q, "a").toInt(); usarGiro = valor(q, "i") == "1";
     if (!colorHex(valor(q, "rc"), rutaCol)) rutaCol = Col{76, 139, 245};   // sin color: los de fábrica (apps viejas no los mandan)
     if (!colorHex(valor(q, "cc"), carroCol)) carroCol = Col{66, 133, 244};
@@ -636,12 +646,17 @@ static uint16_t *girar() {
 static uint16_t *acostar() {
   static int cual = 0; chico = chicos[cual]; cual ^= 1;   // la memoria que no se está mandando
   const bool otro = fabsf(giroPantalla) > 90;
+  const int A = placa316 ? (int)(brillo * 256) : 256;   // la barra no tiene brillo propio: se oscurecen los colores
   // por cuadritos de 16 x 16: saltar de fila en fila por la PSRAM pixel a pixel se llevaba ~120 ms del cuadro
   constexpr int T = 16;
   for (int by = 0; by < FW; by += T) for (int bx = 0; bx < FH; bx += T)
     for (int py = by; py < by + T && py < FW; py++) {
       uint16_t *o = chico + py * FH;
-      for (int px = bx; px < bx + T && px < FH; px++) o[px] = otro ? fb[px * FW + (FW - 1 - py)] : fb[(FH - 1 - px) * FW + py];
+      for (int px = bx; px < bx + T && px < FH; px++) {
+        uint16_t v = otro ? fb[px * FW + (FW - 1 - py)] : fb[(FH - 1 - px) * FW + py];
+        if (A < 256) v = (uint16_t)(((((v >> 11) * A) >> 8) << 11) | (((((v >> 5) & 63) * A) >> 8) << 5) | (((v & 31) * A) >> 8));
+        o[px] = v;
+      }
     }
   return chico;
 }
@@ -1232,7 +1247,7 @@ void setup() {
     panel = new Arduino_CO5300(bus, P_RST, 0, D, D, 6, 0, 0, 0);   // el 6: así lo trae el ejemplo de Waveshare para esta placa
   }
   pantallaOk = placa316 ? panel316 != nullptr : panel->begin(); if (!pantallaOk) Serial.println("Mapi: la pantalla no arrancó");
-  if (!placa316) { panel->fillScreen(0); oled = (Arduino_OLED *)panel; oled->setBrightness(200); }
+  if (!placa316) { panel->fillScreen(0); oled = (Arduino_OLED *)panel; oled->setBrightness((uint8_t)(255 * brillo)); }
   if (placa18) { oled->startWrite(); oled->writeAddrWindow(0, 0, 480, 480); bus->writeRepeat(0, 480UL * 480UL); oled->endWrite(); }   // la franja fuera de los 368 x 448 (en Gigi salía una línea verde)
   if (placa18 || placa316) xTaskCreatePinnedToCore(tareaEnvio, "envio", 4096, nullptr, 3, nullptr, 0);
   Serial.printf("Mapi: placa %s (táctil 0x%02X)\n", placa316 ? "barra 3.16" : placa18 ? "1.8 cuadrada" : "1.75 redonda", tp18);

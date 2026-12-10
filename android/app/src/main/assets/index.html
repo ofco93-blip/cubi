@@ -408,6 +408,7 @@ pre.reg { margin: 0; max-height: 300px; overflow: auto; font: 14px/1.4 ui-monosp
     <div class="desliza"><div class="fila"><span>Zoom del mapa</span><span class="val" id="mapiZoomV">100 %</span></div><input type="range" id="mapiZoom" min="0.5" max="2.5" step="0.1" value="1" aria-label="Zoom del mapa"></div>
     <div class="desliza"><div class="fila"><span>Tamaño del carrito</span><span class="val" id="mapiFlechaV">100 %</span></div><input type="range" id="mapiFlecha" min="0.6" max="2.5" step="0.1" value="1" aria-label="Tamaño del carrito"></div>
     <div class="desliza"><div class="fila"><span>Tamaño de los números</span><span class="val" id="mapiLetraV">100 %</span></div><input type="range" id="mapiLetra" min="0.7" max="1.5" step="0.05" value="1" aria-label="Tamaño de los números"></div>
+    <div class="desliza"><div class="fila"><span>Brillo de la pantalla</span><span class="val" id="mapiBrilloV">100 %</span></div><input type="range" id="mapiBrillo" min="0.1" max="1" step="0.05" value="1" aria-label="Brillo de la pantalla"></div>
     <div class="fila"><span>Colores<small>La vista previa de arriba cambia al momento. El aviso del giro se llena desde 300 m antes de girar.</small></span></div>
     <div class="queColor" id="mapiQue"><button data-q="aro" class="si">Aviso del giro</button><button data-q="ruta">Ruta</button><button data-q="carro">Flecha</button></div>
     <div class="bolas" id="mapiBolas"></div>
@@ -839,7 +840,7 @@ $('mapiEstilo').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('m
 // En Mapi 1.8 el valor normal es 180° (cable a la izquierda); prendido = 0° (al revés)
 if (A() && A().mapiAjuste) $('mapiVoltear').checked = Math.abs(A().mapiAjuste('mapiGiro')) <= 90;
 $('mapiVoltear').onchange = e => { if (A() && A().mapiAjustar) A().mapiAjustar('mapiGiro', e.target.checked ? 0 : 180); };
-['mapiZoom', 'mapiFlecha', 'mapiLetra', 'mapiRuta'].forEach(k => {
+['mapiZoom', 'mapiFlecha', 'mapiLetra', 'mapiRuta', 'mapiBrillo'].forEach(k => {
   const pon = v => { $(k + 'V').textContent = Math.round(v * 100) + ' %'; };
   if (A() && A().mapiAjuste) { $(k).value = A().mapiAjuste(k); pon(A().mapiAjuste(k)); }
   $(k).oninput = e => { pon(+e.target.value); if (A() && A().mapiAjustar) A().mapiAjustar(k, +e.target.value); };
