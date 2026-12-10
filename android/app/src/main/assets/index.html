@@ -495,9 +495,13 @@ pre.reg { margin: 0; max-height: 300px; overflow: auto; font: 14px/1.4 ui-monosp
       </details>
     </div>
 
-    <div id="claudeCaja" hidden>
+    <div>
       <h2>Claude</h2>
-      <div class="card">
+      <div class="card" id="claudeNueva">
+        <div class="fila"><span>Clave de Claude<small>Pégala aquí (empieza con sk-ant-). Se guarda solo en este celular.</small></span></div>
+        <div class="fila"><input type="password" id="claudeTexto" placeholder="sk-ant-..." autocomplete="off" aria-label="Clave de Claude"><button class="enlace" id="guardarClaude">Guardar</button></div>
+      </div>
+      <div class="card" id="claudeCaja" hidden>
         <div class="fila"><span>Clave de Claude guardada<small>Mientras esté, Gigi conversa con Claude en vez de Gemini</small></span><button class="enlace peligro" id="quitarClaude">Quitar</button></div>
       </div>
     </div>
@@ -954,12 +958,18 @@ function permisos() {
   const sinMus = !A().puedeTocarMusica();
   $('permisoGemini').hidden = A().puedeAbrirSolo();
   $('permisoMusicaFila').hidden = !sinMus;
-  $('claudeCaja').hidden = !(A().claudeListo && A().claudeListo());
+  const conClaude = !!(A().claudeListo && A().claudeListo());
+  $('claudeCaja').hidden = !conClaude; $('claudeNueva').hidden = conClaude;
   hayPermFaltante = sinMus;
   spotifyEstado();
   letra();
   actualizarInsignia();
 }
+$('guardarClaude').onclick = () => {
+  const k = $('claudeTexto').value.trim();
+  if (!k.startsWith('sk-ant-')) { toast('Esa no parece una clave de Claude (empieza con sk-ant-)'); return; }
+  if (A()) { A().claudeClave(k); $('claudeTexto').value = ''; permisos(); toast('Listo: el asistente ya usa Claude'); }
+};
 $('quitarClaude').onclick = () => { if (A()) { A().claudeClave(''); permisos(); toast('Listo: Gigi conversa con Gemini'); } };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) permisos(); });
 if (A() && A().googleEstado) {
