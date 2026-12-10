@@ -89,7 +89,7 @@ void *barra316_iniciar(void) {
   rgb.disp_gpio_num = -1;
   const int pines[16] = {21, 5, 45, 48, 47, 14, 13, 12, 11, 10, 9, 17, 46, 3, 8, 18};   // B0-B4, G0-G5, R0-R4 (como el ejemplo; la ruta naranja era el tráfico)
   for (int i = 0; i < 16; i++) rgb.data_gpio_nums[i] = pines[i];
-  rgb.timings.pclk_hz = 14 * 1000 * 1000;   // el ejemplo usa 18; más lento le deja PSRAM al dibujo (~40 cuadros/s del panel)
+  rgb.timings.pclk_hz = 12 * 1000 * 1000;   // el ejemplo usa 18; más lento le deja PSRAM al dibujo (~34 cuadros/s del panel)
   rgb.timings.h_res = 320; rgb.timings.v_res = 820;
   rgb.timings.hsync_back_porch = 30; rgb.timings.hsync_front_porch = 30; rgb.timings.hsync_pulse_width = 6;
   rgb.timings.vsync_back_porch = 20; rgb.timings.vsync_front_porch = 20; rgb.timings.vsync_pulse_width = 40;
@@ -121,4 +121,7 @@ void barra316_mandar(void *p, const uint16_t *px) {
   xSemaphoreTake(cuadroListo, 0);
   esp_lcd_panel_draw_bitmap((esp_lcd_panel_handle_t)p, 0, 0, 320, 820, px);
   xSemaphoreTake(cuadroListo, pdMS_TO_TICKS(100));
+  // sin colchón, si el dibujo le quita PSRAM al panel la imagen se corre unas filas (saltaba de arriba a abajo):
+  // reiniciar la transmisión la vuelve a alinear en el siguiente vsync
+  esp_lcd_rgb_panel_restart((esp_lcd_panel_handle_t)p);
 }
