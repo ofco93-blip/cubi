@@ -403,6 +403,7 @@ public class CubiCarro extends CarAppService {
         @Override public void onVisibleAreaChanged(@NonNull Rect r) { zona.set(r); }
         // un toque en el dibujo (los carros con Android Auto reciente lo avisan): si cayó en un botón de música, lo manda
         @Override public void onClick(float x, float y) {
+            if (lienzo.tocaMuneco(x, y)) { if (CubiService.yo != null) CubiService.yo.charla(); return; }   // el muñequito: te escucha
             int gt = lienzo.tocaGata(x, y, System.currentTimeMillis());   // la carita de arriba a la izquierda y su menú
             if (gt >= 0) prefs.edit().putBoolean("charlotte", gt == 1).apply();
             if (gt != -1) return;
@@ -469,7 +470,8 @@ public class CubiCarro extends CarAppService {
                 Rect a = zona.isEmpty() ? new Rect(0, 0, ancho, alto) : zona;
                 lienzo.pila = prefs.getInt("carroPila", 0);
                 lienzo.zEsc = new float[]{1f, 0.8f, 0.62f}[prefs.getInt("carroZeldaTam", 0) % 3];
-                lienzo.gata = prefs.getBoolean("charlotte", false) ? "charlotte" : "zelda";   // cuál de las dos gatas (mismos clips, otra carpeta)
+                lienzo.gata = prefs.getBoolean("charlotte", false) ? "charlotte" : "zelda";
+                lienzo.munecoForma = prefs.getInt("muneco", 0);   // cuál de las dos gatas (mismos clips, otra carpeta)
                 lienzo.dibujar(c, a, firme, CubiService.yo, prefs.getInt("carroVista", prefs.getBoolean("carroSola", false) ? 1 : 0), prefs.getInt("ojos", 0xffffff), true, prefs.getInt("carroFondo", -1));   // siempre una gata (Gigi ya no va en esta pantalla)
                 final String f = lienzo.falla;   // lo que falló al leer los clips (sale en letra chiquita y aquí queda guardado)
                 if (f != null) CubiCarroDatos.cada(getCarContext(), "CLIP_FALLA", 60000, () -> f + " | assets=" + (lienzo.assets != null) + " gata=" + lienzo.gata);
@@ -484,6 +486,25 @@ public class CubiCarro extends CarAppService {
                 CubiCarroDatos.cada(getCarContext(), "DIBUJO_FALLA", 60000, () -> t + donde.toString());
                 if (conClips) h.postDelayed(() -> { lienzo.assets = getCarContext().getAssets(); lienzo.falla = null; }, 15000);
             }
+        }
+    }
+
+    // El muñequito del asistente y cuánto se puede gastar en Claude al mes (al llegar al tope solo hace lo que sabe sin Claude)
+    static class Asistente extends Screen {
+        static final String[] MUNECOS = {"Cuadradito naranja", "Bolita menta", "Ninguno"};
+        Asistente(CarContext c) { super(c); }
+        @NonNull @Override public Template onGetTemplate() {
+            SharedPreferences p = getCarContext().getSharedPreferences("cubi", 0);
+            float tope = CubiService.topeClaude(getCarContext());
+            ItemList lista = new ItemList.Builder()
+                    .addItem(fila("Muñequito (tócalo para hablarle)", MUNECOS[p.getInt("muneco", 0) % 3], () -> p.edit().putInt("muneco", (p.getInt("muneco", 0) + 1) % 3).apply()))
+                    .addItem(fila("Tope de Claude al mes", String.format(Locale.US, "US$%.0f · este mes van US$%.2f", tope, CubiService.gastoMes(getCarContext())),
+                            () -> p.edit().putFloat("topeClaude", tope < 2 ? 2 : tope < 5 ? 5 : tope < 10 ? 10 : tope < 20 ? 20 : 2).apply()))
+                    .build();
+            return new ListTemplate.Builder().setTitle("Asistente").setHeaderAction(Action.BACK).setSingleList(lista).build();
+        }
+        private Row fila(String titulo, String valor, Runnable alTocar) {
+            return new Row.Builder().setTitle(titulo).addText(valor).setOnClickListener(() -> { alTocar.run(); invalidate(); }).build();
         }
     }
 
@@ -509,6 +530,7 @@ public class CubiCarro extends CarAppService {
                     .addItem(fila("Fondo de Zelda", FONDOS[fondo + 1], () -> p.edit().putInt("carroFondo", fondo >= 4 ? -1 : fondo + 1).apply()))
                     .addItem(fila("Tamaño de Zelda junto al mapa", TAMANOS[p.getInt("carroZeldaTam", 0) % 3], () -> p.edit().putInt("carroZeldaTam", (p.getInt("carroZeldaTam", 0) + 1) % 3).apply()))
                     .addItem(fila("Vista", VISTAS[vista], () -> p.edit().putInt("carroVista", (vista + 1) % 3).apply()))
+                    .addItem(new Row.Builder().setTitle("Asistente").addText("El muñequito y el tope de gasto de Claude").setOnClickListener(() -> getScreenManager().push(new Asistente(getCarContext()))).build())
                     .build();
             return new ListTemplate.Builder().setTitle("Opciones de Mascota Auto").setHeaderAction(Action.BACK).setSingleList(lista).build();
         }
@@ -541,6 +563,8 @@ public class CubiCarro extends CarAppService {
             // la carita de perfil: siempre; si salió la tarjeta del giro (arriba a la izquierda), justo debajo de ella
             gataR.setEmpty(); menuR.setEmpty();
             if (zelda && vista != 2) botonGata(c, a, ahora);
+            munecoR.setEmpty();
+            if (munecoForma < 2) muneco(c, firme.isEmpty() ? a : firme, s, ahora);
             if (falla != null) texto(c, falla, a.left + 12, a.bottom - 10, 14, GRIS, false, Paint.Align.LEFT, a.width() - 24);
         }
         private void dibujarTodo(Canvas c, Rect a, Rect firme, CubiService s, int vista, int ojos, boolean zelda, int fondo, long ahora) {
@@ -1214,6 +1238,38 @@ public class CubiCarro extends CarAppService {
         static final String[] GATAS = {"zelda", "charlotte"}, NOMBRES = {"Zelda", "Charlotte"};
         static final int BACHE_N = 144;                               // cuadros del clip del bache (6 s a 24 por segundo)
         static final float[] BAJA_PATAS = {0f, 0.3f};                  // cuánto baja cada gata sobre la pastilla del clima (en altos de la pastilla): Zelda ya trae las patas hasta abajo
+        // ---- El muñequito del asistente (Claude): sentado abajo a la derecha. Respira, parpadea y cambia de cara según la charla;
+        // al tocarlo te escucha. Dibujos de fieltro en assets/muneco/<forma>_<estado>.png.
+        int munecoForma;                                              // 0 cuadradito, 1 bolita, 2 ninguno
+        final RectF munecoR = new RectF();
+        private final java.util.Map<String, android.graphics.Bitmap> munecos = new java.util.HashMap<>();
+        private long redVista; private boolean conRed = true;
+        private void muneco(Canvas c, Rect a, CubiService s, long ahora) {
+            if (assets == null) return;
+            String e = s == null ? "" : s.muneco;
+            if (e.isEmpty()) {
+                if (s != null && ahora - redVista > 5000) { redVista = ahora; conRed = s.hayInternet(); }
+                e = !conRed ? "duerme" : ahora % 4300 < 150 ? "parpadea" : "quieto";
+            }
+            String clave = (munecoForma == 1 ? "bolita_" : "cuadro_") + e;
+            android.graphics.Bitmap b = munecos.get(clave);
+            if (b == null && !munecos.containsKey(clave)) {
+                try (java.io.InputStream in = assets.open("muneco/" + clave + ".png")) { b = android.graphics.BitmapFactory.decodeStream(in); } catch (Throwable t) { b = null; }
+                munecos.put(clave, b);
+            }
+            if (b == null) return;
+            float t = ahora / 1000f, sz = Math.min(a.height() * 0.26f, a.width() * 0.17f), m = sz * 0.06f;
+            float x0 = a.right - sz - m, y1 = a.bottom - m;
+            float estira = 1 + 0.025f * (float) Math.sin(t * 2.1f);                           // respira
+            float salta = e.equals("habla") ? sz * 0.06f * Math.abs((float) Math.sin(t * 9)) : 0;   // rebota mientras habla
+            c.save();
+            if (e.equals("piensa") || e.equals("duro")) c.rotate(3 * (float) Math.sin(t * 3), x0 + sz / 2, y1);   // se mece pensando
+            munecoR.set(x0, y1 - sz * estira - salta, x0 + sz, y1 - salta);
+            p.setFilterBitmap(true); p.setAlpha(255); c.drawBitmap(b, null, munecoR, p);
+            c.restore();
+        }
+        boolean tocaMuneco(float x, float y) { float d = 20; return !munecoR.isEmpty() && x > munecoR.left - d && x < munecoR.right + d && y > munecoR.top - d && y < munecoR.bottom + d; }
+
         private final RectF gataR = new RectF(), menuR = new RectF(), caraR = new RectF();
         private final RectF[] opR = {new RectF(), new RectF()};
         private final android.graphics.Bitmap[] caras = new android.graphics.Bitmap[2];

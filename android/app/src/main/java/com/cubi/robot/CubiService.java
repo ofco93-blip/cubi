@@ -23,6 +23,7 @@ import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.Manifest;
+import android.content.Context;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -66,6 +67,10 @@ import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.errors.RateLimitException;
 import com.anthropic.errors.UnauthorizedException;
 import com.anthropic.models.messages.MessageCreateParams;
+import com.anthropic.models.messages.OutputConfig;
+import com.anthropic.models.messages.StopReason;
+import com.anthropic.models.messages.StructuredMessage;
+import com.anthropic.models.messages.StructuredMessageCreateParams;
 
 import org.json.JSONObject;
 
@@ -1442,6 +1447,32 @@ public class CubiService extends Service {
 
     // ---------- Cubi conversa: "Cubi" + lo que digas -> Claude Haiku -> lo dice en voz alta y hace un truco ----------
     static final String MODELO_CLAUDE = "claude-haiku-5-5";
+    // Por niveles, para que no salga caro: Haiku contesta casi todo; si él ve que la pregunta es difícil se la pasa a
+    // Sonnet, y Opus solo cuando uno pide "piénsalo bien". Precios en dólares por millón de tokens {entrada, salida}.
+    static final String SONNET = "claude-sonnet-5-5", OPUS = "claude-opus-5-5";
+    static final Pattern A_FONDO = Pattern.compile("pi[eé]nsalo bien|piensa bien|pi[eé]nsalo a fondo|a fondo|con calma");
+    static double[] precio(String m) { return m.equals(OPUS) ? new double[]{4, 20} : m.equals(SONNET) ? new double[]{2, 10} : new double[]{0.10, 0.50}; }
+    static String mesClave() { Calendar c = Calendar.getInstance(); return "gasto_" + c.get(Calendar.YEAR) + "_" + (c.get(Calendar.MONTH) + 1); }
+    static double gastoMes(Context c) { return c.getSharedPreferences("cubi", 0).getFloat(mesClave(), 0); }
+    static float topeClaude(Context c) { return c.getSharedPreferences("cubi", 0).getFloat("topeClaude", 5f); }
+    private synchronized void sumarGasto(String m, long entra, long sale) {
+        double[] p = precio(m);
+        getSharedPreferences("cubi", 0).edit().putFloat(mesClave(), (float) (gastoMes(this) + (entra * p[0] + sale * p[1]) / 1e6)).apply();
+    }
+    volatile String muneco = "";   // lo que hace el muñequito de Mascota Auto: escucha, piensa, duro (Sonnet u Opus), habla o "" (quieto)
+
+    // una pregunta a un modelo; null si no contestó (se negó o vino vacía)
+    private Respuesta pedir(String modelo, String pregunta) {
+        MessageCreateParams.Builder b = MessageCreateParams.builder().model(modelo).maxTokens(modelo.equals(MODELO_CLAUDE) ? 1024L : 8000L).system(sistema());
+        for (String[] h : charlaHist) b.addUserMessage(h[0]).addAssistantMessage(h[1]);
+        StructuredMessageCreateParams.Builder<Respuesta> sb = b.addUserMessage(pregunta).outputConfig(Respuesta.class);
+        if (modelo.equals(SONNET)) sb.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.MEDIUM).build());   // por defecto piensa en "high": muy lento para el carro
+        StructuredMessage<Respuesta> m = claude.messages().create(sb.build());
+        sumarGasto(modelo, m.usage().inputTokens(), m.usage().outputTokens());
+        if (m.stopReason().map(StopReason.REFUSAL::equals).orElse(false)) return null;
+        Respuesta r = m.content().stream().flatMap(c -> c.text().stream()).map(t -> t.text()).findFirst().orElse(null);
+        return r == null || r.dice == null || r.dice.isEmpty() ? null : r;
+    }
     static final List<String> REACCIONES = Arrays.asList("kamehameha", "confeti", "risa", "sorpresa", "amor", "saludo", "guino",
             "curiosa", "mareo", "llegamos", "ppt_piedra", "ppt_papel", "ppt_tijera",
             "cinturon", "sonrojo", "enojo", "papas", "bebida", "consola", "leemapa", "cono", "crispetas", "feliz", "triste", "sueno", "calor", "frio");
@@ -1520,6 +1551,8 @@ public class CubiService extends Service {
             + "- busqueda: solo con musica_buscar, qué buscar (por ejemplo 'salsa' o 'Bad Bunny'); si no, vacío.\n"
             + "- sigue: true para dejar el micrófono abierto y seguir conversando (casi siempre); false solo si la persona se "
             + "despidió, dijo que ya está o pidió algo que no necesita respuesta.\n"
+            + "- dificil: true solo si para contestar bien hay que razonar a fondo, saber mucho de un tema o hacer cuentas largas y no "
+            + "estás seguro de acertar (entonces otro modelo más listo contesta por ti); false para charla, música, el carro y preguntas sencillas.\n"
             + "Cada mensaje trae entre corchetes la hora, el clima y si suena música: úsalo solo si viene al caso.";
 
     // la respuesta de Haiku (structured output): lo que dice y el truco
@@ -1529,6 +1562,7 @@ public class CubiService extends Service {
         public String accion;
         public String busqueda;
         public Boolean sigue;
+        public Boolean dificil;
     }
 
     private TextToSpeech voz;
@@ -1633,6 +1667,7 @@ public class CubiService extends Service {
         long ahora = System.currentTimeMillis();
         asisDesde = ahora;
         charlaHasta = ahora + 15000;
+        muneco = "escucha";
         pararOido();  // el micrófono es para escuchar la pregunta
         enviar("asis|/asistente?estado=escucha");
         bajarMusica(true);
@@ -1838,18 +1873,29 @@ public class CubiService extends Service {
             else decir(r[0], r[1], r[2], "", false);
             return;
         }
+        if (gastoMes(this) >= topeClaude(this)) {   // llegó al tope del mes: solo lo que sabe hacer sin Claude
+            String[] r = sinInternet(texto);
+            if (r == null) decir("Ya usé todo el gasto de Claude de este mes. Lo puedes subir en las opciones de Mascota Auto.", "ninguno", "", "", false);
+            else decir(r[0], r[1], r[2], "", false);
+            return;
+        }
+        boolean aFondo = A_FONDO.matcher(texto.toLowerCase(Locale.ROOT)).find();
+        muneco = aFondo ? "duro" : "piensa";
         new Thread(() -> {
             String dice, truco = "ninguno", accion = "", busqueda = "";
             boolean sigue = false;
             try {
                 if (claude == null) claude = AnthropicOkHttpClient.builder().apiKey(claveClaude()).build();
                 if (System.currentTimeMillis() - charlaUltima > 180000) charlaHist.clear();  // después de 3 min empieza de cero
-                MessageCreateParams.Builder b = MessageCreateParams.builder().model(MODELO_CLAUDE).maxTokens(1024L).system(sistema());
-                for (String[] h : charlaHist) b.addUserMessage(h[0]).addAssistantMessage(h[1]);
                 String pregunta = contexto() + texto;
-                Respuesta r = claude.messages().create(b.addUserMessage(pregunta).outputConfig(Respuesta.class).build())
-                        .content().stream().flatMap(c -> c.text().stream()).map(t -> t.text()).findFirst().orElse(null);
-                if (r == null || r.dice == null || r.dice.isEmpty()) dice = "Bip. Eso no lo puedo hacer.";
+                Respuesta r = pedir(aFondo ? OPUS : MODELO_CLAUDE, pregunta);
+                if (r == null && aFondo) r = pedir(MODELO_CLAUDE, pregunta);   // si Opus no contestó, contesta Haiku
+                else if (r != null && Boolean.TRUE.equals(r.dificil) && gastoMes(this) < topeClaude(this)) {   // difícil para Haiku: Sonnet
+                    muneco = "duro";
+                    Respuesta r2 = pedir(SONNET, pregunta);
+                    if (r2 != null) r = r2;   // si Sonnet no contestó, queda lo que dijo Haiku
+                }
+                if (r == null) dice = "Bip. Eso no lo puedo hacer.";
                 else {
                     dice = r.dice;
                     if (r.truco != null) truco = r.truco;
@@ -1890,6 +1936,7 @@ public class CubiService extends Service {
             truco = "ppt_" + pptJugada; texto = texto + " ¡Saqué " + pptJugada + "!";
         }
         charlaHasta = System.currentTimeMillis() + 30000;
+        muneco = "habla";
         trucoPend = truco; accionPend = accion; busquedaPend = busqueda;
         sigueCharla = sigue; confetiPend = "confeti".equals(truco); kamePend = "kamehameha".equals(truco);
         trucoUltimo = truco; accionUltima = accion;
@@ -2591,6 +2638,7 @@ public class CubiService extends Service {
 
     private void terminarCharla() {
         charlaHasta = 0;
+        muneco = "";
         bajarMusica(false);
         revisarAsistente();
     }
