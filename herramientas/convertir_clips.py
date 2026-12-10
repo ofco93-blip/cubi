@@ -8,13 +8,13 @@ import sys, os, glob
 import numpy as np, cv2
 
 ENTRADA, ASSETS = sys.argv[1], sys.argv[2]
-PISO = {"zelda": 1247, "charlotte": 1240}      # fila donde terminan las patas en reposo
-CENTRO = {"zelda": 471, "charlotte": 542}      # x donde queda el centro de la gata en reposo (el de sus clips quieta/bache)
+PISO = {"zelda": 1247, "charlotte": 1240, "polo": 1026}   # Polo: sus clips se achican a 0,82 antes (era más grande que las gatas)      # fila donde terminan las patas en reposo
+CENTRO = {"zelda": 471, "charlotte": 542, "polo": 471}      # x donde queda el centro de la gata en reposo (el de sus clips quieta/bache)
 ALTO_MAX = 1240                                # el cuadro entero: con 960 se les cortaba la cabeza al saltar
 # señalar el giro: solo los cuadros útiles (sin la espera del principio ni la del final) y la gata centrada en 520, con espacio
 # para el brazo. Los tramos (sube / señala / baja) están en CubiCarro.GIRO.
 CENTRO_GIRO = 520
-GIRO = {"charlotte": list(range(15, 115)), "zelda": list(range(8, 120)) + list(range(120, 144, 3))}
+GIRO = {"polo": list(range(0, 108)), "charlotte": list(range(15, 115)), "zelda": list(range(8, 120)) + list(range(120, 144, 3))}
 N, CALIDAD = int(os.environ.get("N", 144)), 80   # N=150 para los bucles de música nuevos;                           # 144 cuadros a 24 por segundo (6 s, como el bache); el primero y el último son la pose de reposo
 
 
@@ -107,7 +107,7 @@ for carpeta in sorted(glob.glob(os.path.join(ENTRADA, "*_*"))):
     izq = cx - (CENTRO_GIRO if clip == "senala" else CENTRO[gata])                                      # puede ser negativo: se rellena de transparente
     ancho = x1 + 9 - izq; ancho += ancho % 2
     fondo = PISO[gata] + 1
-    arriba = max(y0 - 6, fondo - ALTO_MAX); arriba -= (fondo - arriba) % 2
+    arriba = max(y0 - 6, fondo - ALTO_MAX, 0); arriba += (fondo - arriba) % 2
     salida = os.path.join(ASSETS, gata, clip); os.makedirs(salida, exist_ok=True)
     peso = 0
     for i, im in enumerate(imgs, 1):

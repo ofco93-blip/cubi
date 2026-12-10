@@ -580,7 +580,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public int carroOpcion(String k) {
             android.content.SharedPreferences p = getSharedPreferences("cubi", 0);
-            if (k.equals("carroZelda")) return p.getBoolean("charlotte", false) ? 2 : 1;   // 1 Zelda, 2 Charlotte
+            if (k.equals("carroZelda")) return CubiCarro.mascota(p) + 1;   // 1 Zelda, 2 Charlotte, 3 Polo
             if (k.equals("carroZeldaTam")) return p.getInt(k, 0) % 3;
             if (k.equals("carroPila")) return p.getInt(k, 0) % 7;
             if (k.equals("carroAuto")) return p.getInt(k, 1) % 7;
@@ -612,7 +612,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void carroPon(String k, int v) {
             android.content.SharedPreferences.Editor e = getSharedPreferences("cubi", 0).edit();
-            if (k.equals("carroZelda")) e.putBoolean("charlotte", v == 2);
+            if (k.equals("carroZelda")) e.putInt("mascota", Math.max(0, Math.min(2, v - 1))).putBoolean("charlotte", v == 2);
             else if (k.equals("carroFondo")) e.putInt(k, Math.max(-1, Math.min(4, v)));
             else if (k.equals("carroVista")) e.putInt(k, Math.max(0, Math.min(2, v)));
             else if (k.equals("carroZeldaTam")) e.putInt(k, Math.max(0, Math.min(2, v)));

@@ -71,6 +71,8 @@ public class CubiCarro extends CarAppService {
     // Si el carro abre Mascota Auto y en el celular no se ha abierto (tras reiniciarlo, por ejemplo), el servicio no está:
     // sin él no hay baches, Mapi, destino ni mapa. Se prende desde aquí.
     private static long servicioPedido;
+    // la mascota de Mascota Auto: 0 Zelda, 1 Charlotte, 2 Polo (antes solo estaba "charlotte" sí o no)
+    static int mascota(SharedPreferences p) { return Math.min(2, Math.max(0, p.getInt("mascota", p.getBoolean("charlotte", false) ? 1 : 0))); }
     static void servicio(android.content.Context c) {
         long t = System.currentTimeMillis();
         if (CubiService.yo != null || t - servicioPedido < 15000) return;
@@ -405,7 +407,7 @@ public class CubiCarro extends CarAppService {
         @Override public void onClick(float x, float y) {
             if (lienzo.tocaMuneco(x, y)) { if (CubiService.yo != null) CubiService.yo.charla(); return; }   // el muñequito: te escucha
             int gt = lienzo.tocaGata(x, y, System.currentTimeMillis());   // la carita de arriba a la izquierda y su menú
-            if (gt >= 0) prefs.edit().putBoolean("charlotte", gt == 1).apply();
+            if (gt >= 0) prefs.edit().putInt("mascota", gt).putBoolean("charlotte", gt == 1).apply();
             if (gt != -1) return;
             float parte = lienzo.tocaProgreso(x, y);              // la barrita de avance de la canción
             if (parte >= 0) { if (CubiService.yo != null) CubiService.yo.musicaIr(parte); return; }
@@ -470,7 +472,7 @@ public class CubiCarro extends CarAppService {
                 Rect a = zona.isEmpty() ? new Rect(0, 0, ancho, alto) : zona;
                 lienzo.pila = prefs.getInt("carroPila", 0);
                 lienzo.zEsc = new float[]{1f, 0.8f, 0.62f}[prefs.getInt("carroZeldaTam", 0) % 3];
-                lienzo.gata = prefs.getBoolean("charlotte", false) ? "charlotte" : "zelda";
+                lienzo.gata = Lienzo.GATAS[mascota(prefs)];
                 lienzo.munecoForma = prefs.getInt("muneco", 0);   // cuál de las dos gatas (mismos clips, otra carpeta)
                 lienzo.dibujar(c, a, firme, CubiService.yo, prefs.getInt("carroVista", prefs.getBoolean("carroSola", false) ? 1 : 0), prefs.getInt("ojos", 0xffffff), true, prefs.getInt("carroFondo", -1));   // siempre una gata (Gigi ya no va en esta pantalla)
                 final String f = lienzo.falla;   // lo que falló al leer los clips (sale en letra chiquita y aquí queda guardado)
@@ -517,7 +519,7 @@ public class CubiCarro extends CarAppService {
 
         @NonNull @Override public Template onGetTemplate() {
             SharedPreferences p = getCarContext().getSharedPreferences("cubi", 0);
-            boolean charlotte = p.getBoolean("charlotte", false);
+            int masc = mascota(p);
             int fondo = p.getInt("carroFondo", -1), vista = p.getInt("carroVista", p.getBoolean("carroSola", false) ? 1 : 0);
             ItemList.Builder lb = new ItemList.Builder();
             if (CubiGoogle.puede(getCarContext())) {                    // con llave de Google: cuál de los dos mapas sale
@@ -526,9 +528,9 @@ public class CubiCarro extends CarAppService {
             }
             ItemList lista = lb
                     .addItem(new Row.Builder().setTitle("Buscar destino").addText("Traza la ruta y la abre en Google Maps").setOnClickListener(() -> getScreenManager().push(new Buscar(getCarContext()))).build())
-                    .addItem(fila("Gata en esta pantalla", charlotte ? "Charlotte" : "Zelda", () -> p.edit().putBoolean("charlotte", !charlotte).apply()))
-                    .addItem(fila("Fondo de Zelda", FONDOS[fondo + 1], () -> p.edit().putInt("carroFondo", fondo >= 4 ? -1 : fondo + 1).apply()))
-                    .addItem(fila("Tamaño de Zelda junto al mapa", TAMANOS[p.getInt("carroZeldaTam", 0) % 3], () -> p.edit().putInt("carroZeldaTam", (p.getInt("carroZeldaTam", 0) + 1) % 3).apply()))
+                    .addItem(fila("Mascota en esta pantalla", Lienzo.NOMBRES[masc], () -> p.edit().putInt("mascota", (masc + 1) % 3).putBoolean("charlotte", (masc + 1) % 3 == 1).apply()))
+                    .addItem(fila("Fondo de la mascota", FONDOS[fondo + 1], () -> p.edit().putInt("carroFondo", fondo >= 4 ? -1 : fondo + 1).apply()))
+                    .addItem(fila("Tamaño de la mascota junto al mapa", TAMANOS[p.getInt("carroZeldaTam", 0) % 3], () -> p.edit().putInt("carroZeldaTam", (p.getInt("carroZeldaTam", 0) + 1) % 3).apply()))
                     .addItem(fila("Vista", VISTAS[vista], () -> p.edit().putInt("carroVista", (vista + 1) % 3).apply()))
                     .addItem(new Row.Builder().setTitle("Asistente").addText("El muñequito y el tope de gasto de Claude").setOnClickListener(() -> getScreenManager().push(new Asistente(getCarContext()))).build())
                     .build();
@@ -988,8 +990,9 @@ public class CubiCarro extends CarAppService {
         // Señalar el giro (clips de herramientas/convertir_clips.py): cuántos cuadros tiene, y entre cuáles está señalando. Sube la
         // pata, se queda señalando (va y vuelve entre esos dos) mientras dure el giro y al pasarlo la baja. Señala a la derecha; en
         // espejo, a la izquierda.
-        static final int[][] GIRO = {{120, 34, 96}, {100, 27, 61}};   // Zelda, Charlotte
-        static final int[] CENTRO = {471, 542}; static final int CENTRO_GIRO = 520;   // x del centro de la gata en sus clips y en el de señalar
+        static final int[] POLO_GIRO = {108, 36, 95};                   // Polo: 108 cuadros; señala entre el 36 y el 95
+        static final int[][] GIRO = {{120, 34, 96}, {100, 27, 61}, POLO_GIRO};   // Zelda, Charlotte, Polo
+        static final int[] CENTRO = {471, 542, 471}; static final int CENTRO_GIRO = 520;   // x del centro de la gata en sus clips y en el de señalar
         private int giroF = -1, giroIda = 1; private boolean giroALaIzq; private long giroTic;
         // un cuadro más del giro; sigue: todavía hay que señalar a ese lado. -1 cuando terminó.
         static int pasoGiro(int f, int ida, boolean sigue, int[] t) {
@@ -1013,8 +1016,8 @@ public class CubiCarro extends CarAppService {
         // hasta dónde llega la gata hacia el borde de la pantalla, desde su centro, en puntos del clip (medido en sus siluetas)
         static final int BRAZO = 362;                                 // casi todos los clips
         static int brazo(String gata, String clip, boolean alReves) {
-            if (clip.equals("senala")) return gata.equals("charlotte") ? alReves ? 420 : 232 : alReves ? 498 : 310;   // desde el centro de la gata
-            return clip.equals("baile") ? gata.equals("charlotte") ? 380 : 402 : gata.equals("charlotte") ? BRAZO
+            if (clip.equals("senala")) return gata.equals("polo") ? alReves ? 470 : 280 : gata.equals("charlotte") ? alReves ? 420 : 232 : alReves ? 498 : 310;   // desde el centro de la gata
+            return gata.equals("polo") ? BRAZO : clip.equals("baile") ? gata.equals("charlotte") ? 380 : 402 : gata.equals("charlotte") ? BRAZO
                     : clip.equals("pata") ? 390 : clip.equals("cabeceo") ? 386 : clip.startsWith("rap") ? 378 : BRAZO;
         }
         private void zelda(Canvas c, float x0, float y0, float x1, float y1, float radio, long ahora, int modo, int fondo, CubiService sv, int estilo) {
@@ -1045,7 +1048,7 @@ public class CubiCarro extends CarAppService {
             boolean giro = sv != null && sv.kmh > 5 && mg > 0 && (mg <= 120 || mg / (sv.kmh / 3.6) <= 8) && ahora - sv.navCuando < 60000 && (sv.navDir.equals("maps_izq") || sv.navDir.equals("maps_der"));
             boolean giroA = giro && sv.navDir.equals("maps_izq");
             if (ahora < CubiService.giroPrueba) { giro = true; giroA = CubiService.giroPruebaIzq; }   // los botones de prueba
-            final int gi = GATAS[1].equals(gata) ? 1 : 0; final int[] gt = GIRO[gi];
+            final int gi = Math.max(0, java.util.Arrays.asList(GATAS).indexOf(gata)); final int[] gt = GIRO[gi];
             if (giro && giroF < 0) { giroF = 0; giroIda = 1; giroALaIzq = giroA; giroTic = cuadros; }
             for (long q = Math.min(24, cuadros - giroTic); q > 0 && giroF >= 0; q--) {
                 if (giroF >= gt[2]) giroIda = -1; else if (giroF <= gt[1]) giroIda = 1;
@@ -1056,7 +1059,7 @@ public class CubiCarro extends CarAppService {
             int idx = n - 1 - (j < n ? j : vuelta - j);
             // el baile de Charlotte se corta en la pata antes del cuadro 50: va y vuelve solo entre el 50 y el 75 (tres veces por vuelta)
             if (clip.equals("baile") && gata.equals("charlotte")) idx = n - 1 - (j % 50 < 25 ? j % 50 : 50 - j % 50);
-            if (ADELANTE.contains(clip)) idx = j;                       // 0..149: el bucle entero hacia adelante
+            if (ADELANTE.contains(clip) || gi == 2) idx = j;               // Polo: todos sus clips son bucles de 150 hacia adelante                       // 0..149: el bucle entero hacia adelante
             if (giroF >= 0) idx = giroF;
             long enBache = ahora - CubiService.bacheDesde;              // un bache (o el botón de prueba): sale volando y vuelve
             boolean salta = enBache >= 0 && enBache < BACHE_N * 1000L / 24;
@@ -1235,9 +1238,9 @@ public class CubiCarro extends CarAppService {
         boolean tocaVoz(float x, float y) { return vozR.contains(x, y); }
         // Arriba a la izquierda, como la foto de perfil de una app: la carita redonda de la gata que sale. Tocarla abre un
         // menucito con las dos (se cierra solo a los 6 s); tocar una la escoge.
-        static final String[] GATAS = {"zelda", "charlotte"}, NOMBRES = {"Zelda", "Charlotte"};
+        static final String[] GATAS = {"zelda", "charlotte", "polo"}, NOMBRES = {"Zelda", "Charlotte", "Polo"};
         static final int BACHE_N = 144;                               // cuadros del clip del bache (6 s a 24 por segundo)
-        static final float[] BAJA_PATAS = {0f, 0.3f};                  // cuánto baja cada gata sobre la pastilla del clima (en altos de la pastilla): Zelda ya trae las patas hasta abajo
+        static final float[] BAJA_PATAS = {0f, 0.3f, 0f};                  // cuánto baja cada gata sobre la pastilla del clima (en altos de la pastilla): Zelda ya trae las patas hasta abajo
         // ---- El muñequito del asistente (Claude): sentado abajo a la derecha. Respira, parpadea y cambia de cara según la charla;
         // al tocarlo te escucha. Dibujos de fieltro en assets/muneco/<forma>_<estado>.png.
         int munecoForma;                                              // 0 cuadradito, 1 bolita, 2 ninguno
@@ -1271,32 +1274,32 @@ public class CubiCarro extends CarAppService {
         boolean tocaMuneco(float x, float y) { float d = 20; return !munecoR.isEmpty() && x > munecoR.left - d && x < munecoR.right + d && y > munecoR.top - d && y < munecoR.bottom + d; }
 
         private final RectF gataR = new RectF(), menuR = new RectF(), caraR = new RectF();
-        private final RectF[] opR = {new RectF(), new RectF()};
-        private final android.graphics.Bitmap[] caras = new android.graphics.Bitmap[2];
+        private final RectF[] opR = {new RectF(), new RectF(), new RectF()};
+        private final android.graphics.Bitmap[] caras = new android.graphics.Bitmap[3];
         private final Path chulo = new Path();
         long menuGata;
         private float giroAbajo = -1, giroIzq;                        // dónde quedó la tarjeta del giro en este cuadro (-1: no salió)                                                // cuándo se abrió el menú (0: cerrado)
         private void dibCara(Canvas c, int k, float cx, float cy, float r) {
             if (caras[k] == null && assets != null) try (java.io.InputStream in = assets.open("caras/" + GATAS[k] + ".png")) { caras[k] = android.graphics.BitmapFactory.decodeStream(in); } catch (Throwable e) { }
             p.setStyle(Paint.Style.FILL);
-            if (caras[k] == null) { p.setColor(k == 0 ? NARANJA : 0xff8a8a9a); c.drawCircle(cx, cy, r, p); return; }
+            if (caras[k] == null) { p.setColor(k == 0 ? NARANJA : k == 2 ? 0xfff2f0ec : 0xff8a8a9a); c.drawCircle(cx, cy, r, p); return; }
             caraR.set(cx - r, cy - r, cx + r, cy + r); p.setColor(0xffffffff); p.setFilterBitmap(true); c.drawBitmap(caras[k], null, caraR, p);
         }
         private void botonGata(Canvas c, Rect a, long ahora) {
             float r = Math.max(18, a.height() * 0.04f), cx = a.left + r * 1.7f, cy = a.top + r * 1.7f;
             if (giroAbajo > 0) { cx = giroIzq + r * 1.2f; cy = giroAbajo + r * 1.6f; }
-            int sel = "charlotte".equals(gata) ? 1 : 0;
+            int sel = Math.max(0, java.util.Arrays.asList(GATAS).indexOf(gata));
             gataR.set(cx - r, cy - r, cx + r, cy + r);
             p.setStyle(Paint.Style.FILL); p.setColor(0x99ffffff); c.drawCircle(cx, cy, r + Math.max(2, r * 0.1f), p);   // su aro blanco
             dibCara(c, sel, cx, cy, r);
-            menuR.setEmpty(); opR[0].setEmpty(); opR[1].setEmpty();
+            menuR.setEmpty(); for (RectF o : opR) o.setEmpty();
             if (ahora - menuGata > 6000) return;
             float fh = r * 2.2f, mw = r * 8.5f, mx0 = cx - r, my0 = cy + r * 1.5f, rr = r * 0.6f;
-            menuR.set(mx0, my0, mx0 + mw, my0 + fh * 2 + r * 0.5f);
+            menuR.set(mx0, my0, mx0 + mw, my0 + fh * GATAS.length + r * 0.5f);
             p.setColor(0xd80a0e1e); c.drawRoundRect(menuR, rr, rr, p);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f, r * 0.06f)); p.setColor(0x5affffff); c.drawRoundRect(menuR, rr, rr, p);
             tp.setTypeface(Typeface.DEFAULT_BOLD); tp.clearShadowLayer(); tp.setTextSize(r * 0.75f); tp.setTextAlign(Paint.Align.LEFT); tp.setColor(0xf0ffffff);
-            for (int k = 0; k < 2; k++) {
+            for (int k = 0; k < GATAS.length; k++) {
                 float y = my0 + r * 0.25f + k * fh;
                 opR[k].set(mx0 + r * 0.25f, y, mx0 + mw - r * 0.25f, y + fh);
                 if (k == sel) { p.setStyle(Paint.Style.FILL); p.setColor(0x28ffffff); c.drawRoundRect(opR[k], r * 0.5f, r * 0.5f, p); }
@@ -1315,7 +1318,7 @@ public class CubiCarro extends CarAppService {
         int tocaGata(float x, float y, long ahora) {
             float d = 20;                                             // un poco más grande que lo que se ve: es un dedo en un carro
             boolean abierto = ahora - menuGata <= 6000 && !menuR.isEmpty();
-            if (abierto) for (int k = 0; k < 2; k++) if (opR[k].contains(x, y)) { menuGata = 0; return k; }
+            if (abierto) for (int k = 0; k < GATAS.length; k++) if (opR[k].contains(x, y)) { menuGata = 0; return k; }
             if (!gataR.isEmpty() && x > gataR.left - d && x < gataR.right + d && y > gataR.top - d && y < gataR.bottom + d) { menuGata = abierto ? 0 : ahora; return -2; }
             if (abierto) { menuGata = 0; return -2; }
             return -1;
