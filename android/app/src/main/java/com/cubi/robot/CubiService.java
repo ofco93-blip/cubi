@@ -2806,8 +2806,8 @@ public class CubiService extends Service {
     // el modelo no conoce "Cubi": lo oye como cuba o cubo. Solo despierta con "Hola" + eso: con "Cubi" solo,
     // cualquier video o canción (reels) lo despertaba de la nada
     // "robot" sí está en el vocabulario del modelo: "Hola robot" / "Oye robot" se oyen mucho mejor que "cubi"
-    static final String GRAMATICA = "[\"hola cubi\", \"hola cuba\", \"hola cubo\", \"oye cuba\", \"oye cubo\", \"hola robot\", \"oye robot\", \"[unk]\"]";
-    static final Pattern HOLA = Pattern.compile("\\b(h?ola|oye)\\s+((cu|ku)[bv]\\w{0,2}|robot)\\b");
+    static final String GRAMATICA = "[\"hola cubi\", \"hola cuba\", \"hola cubo\", \"oye cuba\", \"oye cubo\", \"hola robot\", \"oye robot\", \"hola gigi\", \"oye gigi\", \"hola yiyi\", \"[unk]\"]";
+    static final Pattern HOLA = Pattern.compile("\\b(h?ola|oye)\\s+((cu|ku)[bv]\\w{0,2}|robot|[gy]i[gy]i)\\b");
     // para que la app muestre qué pasa: si el micrófono trae sonido, qué oyó por última vez y si falló algo
     private volatile int nivelMic = -1;
     private volatile String oidoOyo = "", oidoError = "";
