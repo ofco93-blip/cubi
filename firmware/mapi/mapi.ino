@@ -364,6 +364,8 @@ static void mapaPos(float x, float y, float r) {
 }
 char giroDir[8] = "", giroCalle[40] = "", llegaTxt[8] = ""; int giroM = -1, faltaM = -1; float giroT = -100;
 int pilaB = -1, pilaReal = -1, pilaWltp = -1; bool pilaCarga = false; float pilaKw = 0, pilaHoras = -1, pilaProm = 0;
+// los km que se muestran: el WLTP del carro (pedido: el calculado con el consumo salía muy alterado); el otro si no hay WLTP
+static int kmPila() { return pilaWltp >= 0 ? pilaWltp : pilaReal; }
 int climaG = -1000; char climaE[12] = "", climaLugar[28] = ""; bool climaNoche = false;
 int horaMin = -1; float horaT = 0;
 char calleAhora[40] = ""; int limV = -1; bool limX = false;
@@ -868,7 +870,7 @@ static void paginaCarro() {
     rellenar(qx, qy, 6, Col{255, 247, 194}, 1);
   }
   if (pilaWltp >= 0) { snprintf(b, sizeof b, "%d km", pilaWltp); textoFilo(b, C, fondoG + 40, 34, BLANCO); }
-  else if (pilaReal >= 0) { snprintf(b, sizeof b, "%d km", pilaReal); textoFilo(b, C, fondoG + 40, 34, BLANCO); }
+  else if (kmPila() >= 0) { snprintf(b, sizeof b, "%d km", kmPila()); textoFilo(b, C, fondoG + 40, 34, BLANCO); }
   if (pilaCarga && pilaKw > 0.3f) { snprintf(b, sizeof b, "%.1f kW", pilaKw); for (char *q = b; *q; q++) if (*q == '.') *q = ','; texto(b, C, fondoG + 76, 20, Col{255, 236, 150}); }
 }
 static void altTexto(char *b, size_t n) { if (altura >= 1000) snprintf(b, n, "%d.%03d m", altura / 1000, altura % 1000); else snprintf(b, n, "%d m", altura); }
@@ -878,9 +880,9 @@ static void datosAbajo(bool conKm) {
   if (pilaCarga) {
     snprintf(b, sizeof b, pilaKw > 0.3f ? "Cargando %.1f kW" : "Cargando", pilaKw); for (char *p = b; *p; p++) if (*p == '.') *p = ',';
     const float w = anchoTexto(b, 21), x0 = C - (w + 24) / 2; icoRayo(x0 + 8, 392, 11); texto(b, x0 + 24, 392, 21, BLANCO, 1, true);
-  } else if (conKm && pilaReal >= 0) {
+  } else if (conKm && kmPila() >= 0) {
     char p[16] = ""; if (pilaProm > 0) { snprintf(p, sizeof p, "%.1f kWh", pilaProm); for (char *q = p; *q; q++) if (*q == '.') *q = ','; }
-    snprintf(b, sizeof b, "%d km", pilaReal);
+    snprintf(b, sizeof b, "%d km", kmPila());
     const float w1 = anchoTexto(b, 22), w2 = p[0] ? anchoTexto(p, 15) + 8 : 0, x0 = C - (w1 + w2 + 24) / 2;
     icoRayo(x0 + 8, 392, 11); texto(b, x0 + 24, 392, 22, BLANCO, 1, true);
     if (p[0]) texto(p, x0 + 32 + w1, 393, 15, Col{205, 218, 255}, 1, true);
@@ -998,7 +1000,7 @@ static void pintarCuadrada() {
     float y = 224;
     if (calleAhora[0]) { textoS(calleAhora, cx, y, 16, Col{205, 218, 255}, 1, false, L - 20); y += 40; }
     if (pilaCarga) { snprintf(b, sizeof b, pilaKw > 0.3f ? "%.1f kW" : "Sí", pilaKw); for (char *q = b; *q; q++) if (*q == '.') *q = ','; dato(y, "Cargando", b); y += paso; }
-    else if (pilaReal >= 0) { snprintf(b, sizeof b, "%d km", pilaReal); dato(y, "Alcanza", b); y += paso; }
+    else if (kmPila() >= 0) { snprintf(b, sizeof b, "%d km", kmPila()); dato(y, "Alcanza", b); y += paso; }
     if (altura > -1000) { altTexto(b, sizeof b); alto(y + 12, b); }
   }
   if (limV > 0) {   // el límite de velocidad, arriba a la derecha del mapa
@@ -1046,7 +1048,7 @@ static void pintarBarra() {
     if (giroCalle[0]) textoS(giroCalle, 140, 262, 22, Col{205, 218, 255}, 1, false, 270);
     char t[24] = ""; if (faltaT >= 0) { if (faltaT < 60) snprintf(t, sizeof t, "%d min", faltaT); else snprintf(t, sizeof t, "%d h %02d", faltaT / 60, faltaT % 60); }
     char km[16] = ""; if (faltaM >= 15) metros(faltaM, km, sizeof km);
-    char pk[16] = ""; if (pilaReal >= 0) snprintf(pk, sizeof pk, "%d km", pilaReal);
+    char pk[16] = ""; if (kmPila() >= 0) snprintf(pk, sizeof pk, "%d km", kmPila());
     renglon(icoArena, t); renglon(icoLlegada, llegaTxt); renglon(icoPin, km); renglon(icoRayo, pk);
   } else {                                                   // sin ruta: la hora grande y la calle a la izquierda; a la derecha clima, pila y altura
     horaTexto(b, sizeof b);
@@ -1054,7 +1056,7 @@ static void pintarBarra() {
     if (calleAhora[0]) textoS(calleAhora, 140, 200, 20, Col{205, 218, 255}, 1, false, 270);
     char c[16] = ""; if (climaG > -1000) snprintf(c, sizeof c, "%d°", climaG);
     char pk[16] = ""; if (pilaCarga) { snprintf(pk, sizeof pk, pilaKw > 0.3f ? "%.1f kW" : "Carga", pilaKw); for (char *q = pk; *q; q++) if (*q == '.') *q = ','; }
-    else if (pilaReal >= 0) snprintf(pk, sizeof pk, "%d km", pilaReal);
+    else if (kmPila() >= 0) snprintf(pk, sizeof pk, "%d km", kmPila());
     char a[16] = ""; if (altura > -1000) altTexto(a, sizeof a);
     renglon([](float x, float y, float r) { nube(x, y, r); }, c); renglon(icoRayo, pk); renglon(icoMonte, a);
   }
@@ -1119,8 +1121,8 @@ static void pintar() {
       nube(x0 + 14, 152, 15); texto(g, x0 + 36, 152, 22, BLANCO, 1, true, 200);
     }
     if (calleAhora[0]) texto(calleAhora, C, 186, 18, Col{205, 218, 255}, 1, false, 290);   // la calle por donde va
-    if (pilaReal >= 0 && !pilaCarga) {                       // a los lados: a la izquierda lo que alcanza la pila, a la derecha el consumo
-      float x, y; snprintf(b, sizeof b, "%d km", pilaReal);
+    if (kmPila() >= 0 && !pilaCarga) {                       // a los lados: a la izquierda lo que alcanza la pila, a la derecha el consumo
+      float x, y; snprintf(b, sizeof b, "%d km", kmPila());
       textoArco(b, 205, 184, 27, BLANCO, false); enAng(184 - angTexto(b, 27, 205) / 2 - 8, 203, x, y); icoRayo(x, y, 12);
       if (pilaProm > 0) {
         snprintf(b, sizeof b, "%.1f kWh/100", pilaProm); for (char *q = b; *q; q++) if (*q == '.') *q = ',';
