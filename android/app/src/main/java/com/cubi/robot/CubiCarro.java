@@ -557,7 +557,7 @@ public class CubiCarro extends CarAppService {
             long ahora = System.currentTimeMillis();
             googleR.setEmpty();
             c.drawColor(0xff000000);
-            giroAbajo = -1;
+            giroAbajo = -1; barraArriba = -1;
             dibujarTodo(c, a, firme, s, vista, ojos, zelda, fondo, ahora);
             final CubiEnergia en = CubiCarroDatos.cuentas;
             float kv = CubiCarroDatos.kmhCarro(); if (kv < 0 && s != null) kv = s.kmh;
@@ -935,7 +935,7 @@ public class CubiCarro extends CarAppService {
         static final String[] QUIETA = {"quieta"}, BAILES = {"cabeceo", "pata", "audifonos", "baile", "balanceo", "canta", "palmas", "hombros", "tambor"}, RAP = {"rapcabeza", "rapmano", "rapcabeza"};
         // los clips de música nuevos (Flow, dic 2026) son bucles de 150 cuadros que empiezan y terminan en la pose de reposo:
         // van hacia adelante (cantar o aplaudir al revés se ve raro), no de ida y vuelta como los de 76
-        static final java.util.Set<String> ADELANTE = new java.util.HashSet<>(java.util.Arrays.asList("balanceo", "canta", "palmas", "hombros", "tambor"));
+        static final java.util.Set<String> ADELANTE = new java.util.HashSet<>(java.util.Arrays.asList("balanceo", "canta", "palmas", "hombros", "tambor", "llamada"));
         float zLibre;                                                 // hasta dónde llega Zelda en su clip: de ahí a la derecha queda fondo libre
         boolean fundido;                                              // el mapa y los datos van translúcidos sobre el fondo de Zelda
         String falla;                                               // el último error al dibujar, si hubo
@@ -987,6 +987,25 @@ public class CubiCarro extends CarAppService {
         private android.graphics.Shader fondoSh; private int fondoT, fondoB; private float fondoY, fondoH;
         static final int[] CALOR = {0xff8a1a24, 0xff4a0a12, 0xffa62a34}, FRIO = {0xff1f5a86, 0xff0f3352, 0xff2c74a8}, LLUVIA = {0xff2a3644, 0xff161e28, 0xff3a4a5c};   // el fondo durante cada reacción
         private String climaDe = ""; private long climaCiclo = -9;
+        // ¿el celular está en una llamada? Android lo dice con el modo del audio (sirve para llamadas normales y de WhatsApp,
+        // Meet, etc.) sin pedir permisos. Se mira una vez por segundo.
+        private long llamadaVista; private boolean llamada;
+        private final java.util.Map<String, Boolean> hayClip = new java.util.HashMap<>();
+        private boolean tieneClip(String n) {                          // el de la llamada aún no está en todas las mascotas
+            String k = gata + "/" + n; Boolean v = hayClip.get(k);
+            if (v == null) { try { String[] l = assets == null ? null : assets.list(k); v = l != null && l.length > 0; } catch (Throwable t) { v = false; } hayClip.put(k, v); }
+            return v;
+        }
+        private boolean enLlamada(long ahora) {
+            if (ahora - llamadaVista < 1000) return llamada;
+            llamadaVista = ahora;
+            try {
+                android.media.AudioManager am = CubiService.yo == null ? null : (android.media.AudioManager) CubiService.yo.getSystemService(android.content.Context.AUDIO_SERVICE);
+                int m = am == null ? android.media.AudioManager.MODE_NORMAL : am.getMode();
+                llamada = m == android.media.AudioManager.MODE_IN_CALL || m == android.media.AudioManager.MODE_IN_COMMUNICATION || m == android.media.AudioManager.MODE_RINGTONE;
+            } catch (Throwable t) { llamada = false; }
+            return llamada;
+        }
         // Señalar el giro (clips de herramientas/convertir_clips.py): cuántos cuadros tiene, y entre cuáles está señalando. Sube la
         // pata, se queda señalando (va y vuelve entre esos dos) mientras dure el giro y al pasarlo la baja. Señala a la derecha; en
         // espejo, a la izquierda.
@@ -1041,6 +1060,7 @@ public class CubiCarro extends CarAppService {
             if (cc == null) climaDe = "";
             else if (!cc.equals(climaDe)) { climaDe = cc; climaCiclo = ciclo + 1; }
             if (cc != null && (ciclo == climaCiclo || ciclo == climaCiclo + 1 || ciclo % 6 == 5)) { clip = cc; tinte = cc.equals("calor") ? CALOR : cc.equals("frio") ? FRIO : LLUVIA; }
+            if (enLlamada(ahora) && tieneClip("llamada")) { clip = "llamada"; tinte = null; }   // en una llamada (normal, WhatsApp, Meet...): habla por su teléfono rojo, en bucle
             // Cerca de un giro (a menos de 120 m o a unos 8 s) lo señala, pero SOLO si el carro anda (más de 5 km/h): quieto
             // (semáforo, trancón) no señala. El clip señala a un lado y para el otro se pinta sin espejo. Arranca de una
             // (no espera a que acabe el bucle) y lleva su propio reloj.
@@ -1240,9 +1260,10 @@ public class CubiCarro extends CarAppService {
         // menucito con las dos (se cierra solo a los 6 s); tocar una la escoge.
         static final String[] GATAS = {"zelda", "charlotte", "polo"}, NOMBRES = {"Zelda", "Charlotte", "Polo"};
         static final int BACHE_N = 144;                               // cuadros del clip del bache (6 s a 24 por segundo)
-        static final float[] BAJA_PATAS = {0f, 0.3f, 0f};                  // cuánto baja cada gata sobre la pastilla del clima (en altos de la pastilla): Zelda ya trae las patas hasta abajo
+        static final float[] BAJA_PATAS = {0f, 0.3f, 0.25f};                  // cuánto baja cada gata sobre la pastilla del clima (en altos de la pastilla): Zelda ya trae las patas hasta abajo
         // ---- El muñequito del asistente (Claude): sentado abajo a la derecha. Respira, parpadea y cambia de cara según la charla;
         // al tocarlo te escucha. Dibujos de fieltro en assets/muneco/<forma>_<estado>.png.
+        float barraArriba = -1;                                       // dónde empieza la barra de abajo (-1 si no se pintó)
         int munecoForma;                                              // 0 cuadradito, 1 bolita, 2 ninguno
         final RectF munecoR = new RectF();
         private final java.util.Map<String, android.graphics.Bitmap> munecos = new java.util.HashMap<>();
@@ -1262,7 +1283,7 @@ public class CubiCarro extends CarAppService {
             }
             if (b == null) return;
             float t = ahora / 1000f, sz = Math.min(a.height() * 0.26f, a.width() * 0.17f), m = sz * 0.06f;
-            float x0 = a.right - sz - m, y1 = a.bottom - m;
+            float x0 = a.right - sz - m, y1 = barraArriba > a.top + sz ? Math.min(a.bottom, barraArriba) - m : a.bottom - m;   // encima de la barra, para no tapar la música
             float estira = 1 + 0.025f * (float) Math.sin(t * 2.1f);                           // respira
             float salta = e.equals("habla") ? sz * 0.06f * Math.abs((float) Math.sin(t * 9)) : 0;   // rebota mientras habla
             c.save();
@@ -1383,7 +1404,7 @@ public class CubiCarro extends CarAppService {
             boolean hayMusica = sv != null && !sv.cancionTitulo.isEmpty(), conBot = botones && hayMusica && !reprAncho && x1 - x0 > ph * 13;
             float r = ph * 0.36f, medio = reprAncho ? (x1 - x0) * 0.05f : conBot ? r * 4.6f : mg;      // lo que ocupan los botones a cada lado del centro (con el reproductor ancho, el clima puede llegar hasta el 45 %)
             float finIzq = x0 + mg;
-            botR = 0;
+            botR = 0; barraArriba = y0;
             String estado = sv == null || sv.climaGrados == Integer.MIN_VALUE ? "" : sv.climaEstado, grados = sv == null || sv.climaGrados == Integer.MIN_VALUE ? "" : sv.climaGrados + "°";
             String izq = (hora.isEmpty() ? "" : hora + (grados.isEmpty() ? "" : "   ")) + grados;
             p.setStyle(Paint.Style.FILL);
