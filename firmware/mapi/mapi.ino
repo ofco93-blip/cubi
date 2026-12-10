@@ -63,8 +63,9 @@ static inline uint16_t empacar(float r, float g, float b) {
   int R = (int)lim(r, 0, 255), G = (int)lim(g, 0, 255), B = (int)lim(b, 0, 255);
   return (uint16_t)(((R & 0xF8) << 8) | ((G & 0xFC) << 3) | (B >> 3));
 }
+int recorteY = 0;   // no se pinta arriba de esta fila (la flecha de la barra se llena de abajo arriba)
 static inline void mezclar(int x, int y, const Col &c, float a) {
-  if (a <= 0.004f || x < 0 || y < 0 || x >= FW || y >= FH) return;
+  if (a <= 0.004f || x < 0 || y < recorteY || x >= FW || y >= FH) return;
   uint16_t &p = fb[y * FW + x];
   if (a >= 0.996f) { p = empacar(c.r, c.g, c.b); return; }
   // en enteros sobre el 5-6-5 (con decimales tardaba ~770 ns por pixel en el ESP32, medido en Gigi)
@@ -114,7 +115,7 @@ template <typename F> void figura(float bx0, float by0, float bx1, float by1, co
 template <typename F> void figura(float bx0, float by0, float bx1, float by1, const Col &c, float a, F d) { figura(bx0, by0, bx1, by1, c, c, a, d); }
 // una fila de pixeles de xa a xb, con los extremos suaves
 static void fila(int y, float xa, float xb, const Col &c, float a) {
-  if (y < 0 || y >= FH || xb <= 0 || xa >= FW || xb <= xa) return;
+  if (y < recorteY || y >= FH || xb <= 0 || xa >= FW || xb <= xa) return;
   if (xa < 0) xa = 0;
   if (xb > FW) xb = FW;
   const int i0 = (int)xa, i1 = (int)xb;
@@ -663,27 +664,27 @@ static uint16_t *acostar() {
   return chico;
 }
 // la flecha del giro
-static void flecha(float cx, float cy, float k, const char *dir) {
+static void flecha(float cx, float cy, float k, const char *dir, float al = 1) {   // al: transparencia (la tenue de la barra)
   if (!strcmp(dir, "fin")) {
-    figura(cx - k, cy - k, cx + k, cy + k, Col{255, 107, 94}, 1, [=](float x, float y) { return fabsf(dCirculo(x, y, cx, cy, k * 0.36f)) - k * 0.09f; });
-    disco(cx, cy, k * 0.13f, Col{255, 107, 94}, 1); return;
+    figura(cx - k, cy - k, cx + k, cy + k, Col{255, 107, 94}, al, [=](float x, float y) { return fabsf(dCirculo(x, y, cx, cy, k * 0.36f)) - k * 0.09f; });
+    disco(cx, cy, k * 0.13f, Col{255, 107, 94}, al); return;
   }
   const float w = k * 0.2f;
   if (!strcmp(dir, "recto")) {
-    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, 1, [=](float x, float y) { return dSegmento(x, y, cx, cy + k * 0.55f, cx, cy - k * 0.15f, w / 2); });
-    float px[3] = {cx, cx - k * 0.36f, cx + k * 0.36f}, py[3] = {cy - k * 0.62f, cy - k * 0.12f, cy - k * 0.12f}; rellenar(px, py, 3, BLANCO, 1); return;
+    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) { return dSegmento(x, y, cx, cy + k * 0.55f, cx, cy - k * 0.15f, w / 2); });
+    float px[3] = {cx, cx - k * 0.36f, cx + k * 0.36f}, py[3] = {cy - k * 0.62f, cy - k * 0.12f, cy - k * 0.12f}; rellenar(px, py, 3, BLANCO, al); return;
   }
   if (!strncmp(dir, "u_", 2)) {                            // vuelta en U: sube por un lado, da la vuelta arriba y baja por el otro
     const float s = !strcmp(dir + 2, "izq") ? -1 : 1, r = k * 0.28f, ay = cy - k * 0.12f, xi = cx - s * r, xf = cx + s * r;
-    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, 1, [=](float x, float y) {
+    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) {
       float arco = y <= ay ? fabsf(dCirculo(x, y, cx, ay, r)) - w / 2 : 1e9f;
       return fminf(fminf(dSegmento(x, y, xi, cy + k * 0.55f, xi, ay, w / 2), arco), dSegmento(x, y, xf, ay, xf, cy + k * 0.08f, w / 2)); });
-    float px[3] = {xf, xf - k * 0.22f, xf + k * 0.22f}, py[3] = {cy + k * 0.46f, cy + k * 0.04f, cy + k * 0.04f}; rellenar(px, py, 3, BLANCO, 1); return;
+    float px[3] = {xf, xf - k * 0.22f, xf + k * 0.22f}, py[3] = {cy + k * 0.46f, cy + k * 0.04f, cy + k * 0.04f}; rellenar(px, py, 3, BLANCO, al); return;
   }
   const float s = !strcmp(dir, "izq") ? -1 : 1;
-  figura(cx - k, cy - k, cx + k, cy + k, BLANCO, 1, [=](float x, float y) {
+  figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) {
     return fminf(dSegmento(x, y, cx - s * k * 0.3f, cy + k * 0.55f, cx - s * k * 0.3f, cy - k * 0.1f, w / 2), dSegmento(x, y, cx - s * k * 0.3f, cy - k * 0.1f, cx + s * k * 0.2f, cy - k * 0.1f, w / 2)); });
-  float px[3] = {cx + s * k * 0.62f, cx + s * k * 0.14f, cx + s * k * 0.14f}, py[3] = {cy - k * 0.1f, cy - k * 0.48f, cy + k * 0.28f}; rellenar(px, py, 3, BLANCO, 1);
+  float px[3] = {cx + s * k * 0.62f, cx + s * k * 0.14f, cx + s * k * 0.14f}, py[3] = {cy - k * 0.1f, cy - k * 0.48f, cy + k * 0.28f}; rellenar(px, py, 3, BLANCO, al);
 }
 static void nube(float cx, float cy, float r) {
   const bool sol = !strcmp(climaE, "despejado") && !climaNoche, luna = !strcmp(climaE, "despejado") && climaNoche;
@@ -1011,9 +1012,34 @@ static void pintarCuadrada() {
   }
   if (!conectado) textoFilo("buscando el celular…", mapaCx, FH - 18, 15, Col{200, 210, 235});
 }
-// La barra de 3.16 (820 x 320 acostada), con el diseño aprobado el 30 nov (Drive: Mapi 3.16 (diseño)): el mapa en todo el
-// ancho con el carro abajo; a la izquierda el giro directo sobre el mapa (sin recuadro, letras con sombrita) y a la
-// derecha un panel de vidrio solo con íconos y números (lo que falta, la llegada, los km al destino y los que alcanza).
+// el clima como parte del paisaje (solo sobre el mapa, no en el panel): lluvia que cae, un brillo de sol arriba o estrellas
+uint8_t *solVela;   // cuánto aclara el sol cada pixel de la franja de arriba (se calcula una vez)
+static void climaBarra() {
+  const bool llueve = !strcmp(climaE, "lluvia") || !strcmp(climaE, "tormenta");
+  if (llueve) {                                              // 60 gotas finas en diagonal, cada una a su ritmo
+    for (int i = 0; i < 60; i++) {
+      const float v = 260 + (i * 37) % 120, x0 = (i * 97) % 600, y = fmodf(tAhora * v + i * 53, 340) - 20, x = x0 - (y + 20) * 0.25f;
+      for (int j = 0; j < 18; j++) mezclar((int)(x - j * 0.25f), (int)(y + j), Col{190, 210, 255}, 0.35f * (1 - j / 18.f));
+    }
+  } else if (!strcmp(climaE, "despejado") && !climaNoche) {   // el sol: un resplandor cálido arriba al centro
+    constexpr int SW = 460, SH = 110, SX = 430 - SW / 2;
+    if (!solVela) {
+      solVela = (uint8_t *)ps_malloc(SW * SH);
+      if (solVela) for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) {
+        const float dx = (x - SW / 2) / 230.f, dy = (y + 40) / 140.f, d = raiz(dx * dx + dy * dy);
+        solVela[y * SW + x] = (uint8_t)(255 * fmaxf(0, 1 - d) * fmaxf(0, 1 - d) * 0.28f);
+      }
+    }
+    if (solVela) for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) { const uint8_t a = solVela[y * SW + x]; if (a) mezclar(SX + x, y, Col{255, 196, 110}, a / 255.f); }
+  } else if (climaNoche && strcmp(climaE, "niebla")) {        // de noche: unas estrellas quietas arriba
+    for (int i = 0; i < 22; i++) { const int x = (i * 131) % 570, y = 6 + (i * 47) % 70; mezclar(x, y, BLANCO, 0.55f); mezclar(x + 1, y, BLANCO, 0.3f); }
+  }
+}
+// La barra de 3.16 (820 x 320 acostada). Diseño aprobado el 30 nov y revisado el 9 dic con Neon y las ideas del usuario
+// (Drive: Mapi 3.16 (diseño), propuesta_v3.png): el mapa en todo el ancho con el clima como paisaje; a la izquierda la
+// flecha grande, que en los últimos 300 m se llena de abajo arriba, y los metros; arriba al centro la calle; a la derecha
+// un panel de vidrio con un dato por puesto fijo (la batería no cambia de renglón). Sin ruta: la hora a la izquierda y el
+// clima grande arriba al centro con la zona.
 static void icoPin(float cx, float cy, float r) {   // los km que faltan al destino
   const Col c{150, 190, 255}; disco(cx, cy - r * .25f, r * .62f, c, 1);
   float px[3] = {cx - r * .55f, cx + r * .55f, cx}, py[3] = {cy, cy, cy + r}; rellenar(px, py, 3, c, 1);
@@ -1021,52 +1047,65 @@ static void icoPin(float cx, float cy, float r) {   // los km que faltan al dest
 }
 static void pintarBarra() {
   uint32_t t0 = millis(); fondo(); tFondo = millis() - t0;
-  if (otaTotal) {
+  if (otaTotal) {   // actualizando: solo el fondo oscuro y el número (mientras graba, la pantalla salta; así casi no se nota)
     char p[24]; snprintf(p, sizeof p, "%d %%", (int)(100.f * otaHecho / otaTotal));
     textoFilo("Actualizando", FW / 2, 120, 40, BLANCO); textoFilo(p, FW / 2, 190, 56, BLANCO); return;
   }
-  const bool nav = giroDir[0] && tAhora - ultimoMsg < 180;
+  const bool nav = conectado && giroDir[0] && tAhora - ultimoMsg < 180;   // sin el celular la ruta no se queda congelada
   rutaVisible = nav;
-  mapaCx = 430; const float cyCarro = FH * 0.84f;
+  mapaCx = 428; const float cyCarro = FH * 0.84f;
   t0 = millis(); mapa(cyCarro); tMapa = millis() - t0;
+  climaBarra();
   carrito(mapaCx, cyCarro);
-  const Caja panel{600, 14, FW - 14.f, FH - 14.f, 20}; aroCaja = panel;
+  const Caja panel{574, 14, FW - 14.f, FH - 14.f, 20};
   t0 = millis(); vidrio(panel); tVidrio = millis() - t0;
-  const float k = tamLetra, xi = 632, xt = 656, cabe = FW - 24 - xt; char b[40];
-  // los cuatro renglones del panel: el ícono y al lado el número grande
-  int fila = 0;
-  auto renglon = [&](void (*ico)(float, float, float), const char *v) {
-    if (!v[0] || fila > 3) return; const float y = 50 + fila++ * 68;
-    ico(xi, y, 14); textoS(v, xt, y, 34 * k, BLANCO, 1, true, cabe);
+  const float k = tamLetra, xi = 602, xt = 628, cabe = FW - 26 - xt; char b[40];
+  const Col TENUE{195, 210, 238}, CLARO{238, 244, 255};
+  auto renglon = [&](float y, void (*ico)(float, float, float), const char *v, float tam, const Col &c) {
+    if (!v[0]) return; ico(xi, y, 14 * k); textoS(v, xt, y, tam * k, c, 1, true, cabe);
   };
   if (nav) {
     const int gm = giroM >= 0 ? max(0, giroM - (int)(raiz(velX * velX + velY * velY) * (tAhora - giroT))) : -1;
-    if (!strcmp(giroDir, "fin")) snprintf(b, sizeof b, giroM >= 0 && giroM > 15 ? "Llegando" : "Llegaste"); else if (gm >= 0) metros(gm, b, sizeof b); else b[0] = 0;
-    if (gm >= 0 && gm <= 300 && strcmp(giroDir, "fin")) aroGiro(1 - gm / 300.f);   // el borde del panel se llena en los últimos 300 m
-    flecha(140, 96, 130, giroDir);
-    if (b[0]) textoS(b, 140, 212, 56 * k, BLANCO, 1, false, 270);
-    if (giroCalle[0]) textoS(giroCalle, 140, 262, 22, Col{205, 218, 255}, 1, false, 270);
-    char t[24] = ""; if (faltaT >= 0) { if (faltaT < 60) snprintf(t, sizeof t, "%d min", faltaT); else snprintf(t, sizeof t, "%d h %02d", faltaT / 60, faltaT % 60); }
+    const bool fin = !strcmp(giroDir, "fin");
+    if (fin) snprintf(b, sizeof b, gm > 15 ? "Llegando" : "Llegaste"); else if (gm >= 0) metros(gm, b, sizeof b); else b[0] = 0;
+    // la flecha: lejos, entera; en los últimos 300 m queda tenue y se llena de abajo arriba hasta el giro
+    const float FK = 190, FY = 126;
+    if (!fin && gm >= 0 && gm <= 300) {
+      flecha(150, FY, FK, giroDir, 0.3f); const float sube = 1 - gm / 300.f;
+      recorteY = (int)(FY + FK * 0.55f - FK * 1.17f * sube);
+      flecha(150, FY, FK, giroDir); recorteY = 0;
+    } else flecha(150, FY, FK, giroDir);
+    if (b[0]) textoS(b, 150, 280, 52 * k, BLANCO, 1, false, 268);
+    if (giroCalle[0]) textoS(giroCalle, 428, 30, 28, CLARO, 1, false, 280);
+    char t[24] = ""; if (faltaT >= 0) { if (faltaT < 1) snprintf(t, sizeof t, "1 min"); else if (faltaT < 60) snprintf(t, sizeof t, "%d min", faltaT); else snprintf(t, sizeof t, "%d h %02d", faltaT / 60, faltaT % 60); }
+    char ll[12]; strlcpy(ll, llegaTxt, sizeof ll); for (char *q = ll; *q; q++) if (*q == ' ') { *q = 0; break; }   // "4:32 p. m." → "4:32"
     char km[16] = ""; if (faltaM >= 15) metros(faltaM, km, sizeof km);
-    char pk[16] = ""; if (kmPila() >= 0) snprintf(pk, sizeof pk, "%d km", kmPila());
-    renglon(icoArena, t); renglon(icoLlegada, llegaTxt); renglon(icoPin, km); renglon(icoRayo, pk);
-  } else {                                                   // sin ruta: la hora grande y la calle a la izquierda; a la derecha clima, pila y altura
+    char pk[16] = ""; if (pilaCarga && pilaKw > 0.3f) { snprintf(pk, sizeof pk, "%.1f kW", pilaKw); for (char *q = pk; *q; q++) if (*q == '.') *q = ','; }
+    else if (kmPila() >= 0) snprintf(pk, sizeof pk, "%d km", kmPila());
+    // cada dato en su puesto: si uno falta, el renglón queda vacío y los demás no se mueven
+    renglon(58, icoArena, t, 36, BLANCO); renglon(126, icoLlegada, ll, 36, BLANCO); renglon(194, icoPin, km, 30, TENUE); renglon(262, icoRayo, pk, 34, BLANCO);
+  } else {
     horaTexto(b, sizeof b);
-    if (b[0]) textoS(b, 140, 130, 72 * k, BLANCO, 1, false, 270);
-    if (calleAhora[0]) textoS(calleAhora, 140, 200, 20, Col{205, 218, 255}, 1, false, 270);
-    char c[16] = ""; if (climaG > -1000) snprintf(c, sizeof c, "%d°", climaG);
+    if (b[0]) textoS(b, 150, 132, 76 * k, BLANCO, 1, false, 268);
+    if (calleAhora[0]) textoS(calleAhora, 150, 212, 28, CLARO, 1, false, 268);
+    if (climaG > -1000 && conectado) {   // el clima grande arriba al centro, con la zona debajo
+      char c[16]; snprintf(c, sizeof c, "%d°", climaG);
+      const float w = anchoTexto(c, 44), x0 = 428 - (w + 44) / 2;
+      nube(x0 + 18, 42, 20); textoS(c, x0 + 44, 42, 44, BLANCO, 1, true);
+      if (climaLugar[0]) textoS(climaLugar, 428, 88, 22, CLARO, 1, false, 280);
+    }
     char pk[16] = ""; if (pilaCarga) { snprintf(pk, sizeof pk, pilaKw > 0.3f ? "%.1f kW" : "Carga", pilaKw); for (char *q = pk; *q; q++) if (*q == '.') *q = ','; }
     else if (kmPila() >= 0) snprintf(pk, sizeof pk, "%d km", kmPila());
     char a[16] = ""; if (altura > -1000) altTexto(a, sizeof a);
-    renglon([](float x, float y, float r) { nube(x, y, r); }, c); renglon(icoRayo, pk); renglon(icoMonte, a);
+    renglon(110, icoRayo, pk, 40, BLANCO); renglon(210, icoMonte, a, 34, TENUE);
   }
-  if (limV > 0) {   // el límite de velocidad, pequeño, arriba a la izquierda del panel
-    const float sx = 560, sy = 44, r = 26, late = limX ? 0.5f + 0.5f * sinf(tAhora * 9) : 0;
+  if (limV > 0) {   // el límite de velocidad, al lado del carro (más grande; el latido lento para que a 5 cuadros/s no parpadee)
+    const float sx = 528, sy = 262, r = 34, late = limX ? 0.5f + 0.5f * sinf(tAhora * 3.5f) : 0;
     if (limX) disco(sx, sy, r + 8, Col{232, 69, 60}, 0.25f + 0.35f * late);
-    disco(sx, sy, r, Col{232, 40, 40}, 1); disco(sx, sy, r - 5.5f, BLANCO, 1);
-    char v[6]; snprintf(v, sizeof v, "%d", limV); texto(v, sx, sy, limV >= 100 ? 19 : 23, Col{20, 20, 24});
+    disco(sx, sy, r, Col{232, 40, 40}, 1); disco(sx, sy, r - 6.5f, BLANCO, 1);
+    char v[6]; snprintf(v, sizeof v, "%d", limV); texto(v, sx, sy, limV >= 100 ? 25 : 30, Col{20, 20, 24});
   }
-  if (!conectado) textoFilo("buscando el celular…", mapaCx, FH - 16, 15, Col{200, 210, 235});
+  if (!conectado) textoFilo("buscando el celular…", 428, 30, 22, Col{220, 230, 255});
 }
 static void pintar() {
   if (placa316) { pintarBarra(); return; }
