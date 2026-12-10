@@ -79,7 +79,8 @@ void *barra316_iniciar(void) {
   esp_lcd_rgb_panel_config_t rgb = {0};
   rgb.clk_src = LCD_CLK_SRC_DEFAULT;
   rgb.psram_trans_align = 64;
-  rgb.bounce_buffer_size_px = 20 * 320;   // (tiene que dividir las 820 filas) más colchón: dibujando, la PSRAM se ocupa y salían rayitas (líneas repetidas)
+  // sin colchón (bounce buffer): con él, el cambio de memoria caía a mitad de imagen y se veía doble, corrido de lado
+  rgb.bounce_buffer_size_px = 0;
   rgb.num_fbs = 2;   // dos memorias: se muestra una mientras se llena la otra (con una sola, la imagen saltaba)
   rgb.data_width = 16;
   rgb.bits_per_pixel = 16;
@@ -106,7 +107,7 @@ void *barra316_iniciar(void) {
   esp_lcd_panel_handle_t p = NULL;
   if (esp_lcd_new_panel_st7701(io, &dev, &p) != ESP_OK) return NULL;
   cuadroListo = xSemaphoreCreateBinary();
-  esp_lcd_rgb_panel_event_callbacks_t cbs = {0}; cbs.on_bounce_frame_finish = fin_cuadro;
+  esp_lcd_rgb_panel_event_callbacks_t cbs = {0}; cbs.on_vsync = fin_cuadro;
   esp_lcd_rgb_panel_register_event_callbacks(p, &cbs, NULL);
   if (esp_lcd_panel_reset(p) != ESP_OK || esp_lcd_panel_init(p) != ESP_OK) return NULL;
   return p;
