@@ -79,17 +79,16 @@ void *barra316_iniciar(void) {
   esp_lcd_rgb_panel_config_t rgb = {0};
   rgb.clk_src = LCD_CLK_SRC_DEFAULT;
   rgb.psram_trans_align = 64;
-  rgb.bounce_buffer_size_px = 10 * 320;
+  rgb.bounce_buffer_size_px = 40 * 320;   // más colchón: dibujando, la PSRAM se ocupa y salían rayitas (líneas repetidas)
   rgb.num_fbs = 2;   // dos memorias: se muestra una mientras se llena la otra (con una sola, la imagen saltaba)
   rgb.data_width = 16;
   rgb.bits_per_pixel = 16;
   rgb.de_gpio_num = 40; rgb.pclk_gpio_num = 41; rgb.vsync_gpio_num = 39; rgb.hsync_gpio_num = 38;
   rgb.flags.fb_in_psram = true;
   rgb.disp_gpio_num = -1;
-  // como en el ejemplo salían el rojo y el azul cambiados (la ruta azul se veía naranja): aquí van R en los bits bajos
-  const int pines[16] = {17, 46, 3, 8, 18, 14, 13, 12, 11, 10, 9, 21, 5, 45, 48, 47};   // R0-R4, G0-G5, B0-B4
+  const int pines[16] = {21, 5, 45, 48, 47, 14, 13, 12, 11, 10, 9, 17, 46, 3, 8, 18};   // B0-B4, G0-G5, R0-R4 (como el ejemplo; la ruta naranja era el tráfico)
   for (int i = 0; i < 16; i++) rgb.data_gpio_nums[i] = pines[i];
-  rgb.timings.pclk_hz = 18 * 1000 * 1000;
+  rgb.timings.pclk_hz = 14 * 1000 * 1000;   // el ejemplo usa 18; más lento le deja PSRAM al dibujo (~40 cuadros/s del panel)
   rgb.timings.h_res = 320; rgb.timings.v_res = 820;
   rgb.timings.hsync_back_porch = 30; rgb.timings.hsync_front_porch = 30; rgb.timings.hsync_pulse_width = 6;
   rgb.timings.vsync_back_porch = 20; rgb.timings.vsync_front_porch = 20; rgb.timings.vsync_pulse_width = 40;
