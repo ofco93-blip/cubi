@@ -79,8 +79,9 @@ void *barra316_iniciar(void) {
   esp_lcd_rgb_panel_config_t rgb = {0};
   rgb.clk_src = LCD_CLK_SRC_DEFAULT;
   rgb.psram_trans_align = 64;
-  // con colchón (bounce buffer) de 10 filas, como el ejemplo: sin él la imagen saltaba de arriba a abajo
-  rgb.bounce_buffer_size_px = 10 * 320;
+  // con colchón (bounce buffer): sin él la imagen saltaba de arriba a abajo; con 10 filas (el ejemplo) al rato se corría
+  // y quedaba el glitch. 41 filas: tiene que dividir las 820 (con 40 no arrancaba)
+  rgb.bounce_buffer_size_px = 41 * 320;
   rgb.num_fbs = 2;   // dos memorias: se muestra una mientras se llena la otra (con una sola, la imagen saltaba)
   rgb.data_width = 16;
   rgb.bits_per_pixel = 16;
@@ -89,7 +90,7 @@ void *barra316_iniciar(void) {
   rgb.disp_gpio_num = -1;
   const int pines[16] = {21, 5, 45, 48, 47, 14, 13, 12, 11, 10, 9, 17, 46, 3, 8, 18};   // B0-B4, G0-G5, R0-R4 (como el ejemplo; la ruta naranja era el tráfico)
   for (int i = 0; i < 16; i++) rgb.data_gpio_nums[i] = pines[i];
-  rgb.timings.pclk_hz = 18 * 1000 * 1000;   // como el ejemplo
+  rgb.timings.pclk_hz = 16 * 1000 * 1000;   // el ejemplo usa 18: un poco más lento le deja más PSRAM al dibujo
   rgb.timings.h_res = 320; rgb.timings.v_res = 820;
   rgb.timings.hsync_back_porch = 30; rgb.timings.hsync_front_porch = 30; rgb.timings.hsync_pulse_width = 6;
   rgb.timings.vsync_back_porch = 20; rgb.timings.vsync_front_porch = 20; rgb.timings.vsync_pulse_width = 40;
