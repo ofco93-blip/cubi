@@ -1012,28 +1012,51 @@ static void pintarCuadrada() {
   }
   if (!conectado) textoFilo("buscando el celular…", mapaCx, FH - 18, 15, Col{200, 210, 235});
 }
-// el clima como parte del paisaje (solo sobre el mapa, no en el panel): lluvia que cae, un brillo de sol arriba o estrellas
+// el clima como parte del paisaje (sobre el mapa, antes del panel): sol, nubes que pasan, lluvia, tormenta con relámpagos,
+// niebla, nieve y estrellas de noche. Todo suave para no tapar el mapa. ponytail: se ajusta a ojo con la barra en la mano.
 uint8_t *solVela;   // cuánto aclara el sol cada pixel de la franja de arriba (se calcula una vez)
+static void velo(int y0, int y1, const Col &c, float a0, float a1) {   // una franja que se desvanece de a0 (arriba) a a1 (abajo)
+  for (int y = y0; y < y1; y++) fila(y, 0, 574, c, a0 + (a1 - a0) * (y - y0) / (float)(y1 - y0));
+}
+static void gotas(int n, float vel, float largo, float a) {
+  for (int i = 0; i < n; i++) {
+    const float v = vel + (i * 37) % 120, x0 = (i * 97) % 640, y = fmodf(tAhora * v + i * 53, 340) - 20, x = x0 - (y + 20) * 0.25f;
+    for (int j = 0; j < largo; j++) mezclar((int)(x - j * 0.25f), (int)(y + j), Col{190, 210, 255}, a * (1 - j / largo));
+  }
+}
+static void nubes(float a) {   // tres nubes grandes y suaves que cruzan despacio por arriba
+  for (int i = 0; i < 3; i++) {
+    const float x = fmodf(tAhora * (6 + i * 3) + i * 230, 760) - 120, y = 26 + i * 22;
+    disco(x, y, 34, Col{200, 210, 230}, a); disco(x + 40, y - 12, 42, Col{200, 210, 230}, a); disco(x + 86, y, 32, Col{200, 210, 230}, a);
+  }
+}
 static void climaBarra() {
-  const bool llueve = !strcmp(climaE, "lluvia") || !strcmp(climaE, "tormenta");
-  if (llueve) {                                              // 60 gotas finas en diagonal, cada una a su ritmo
-    for (int i = 0; i < 60; i++) {
-      const float v = 260 + (i * 37) % 120, x0 = (i * 97) % 600, y = fmodf(tAhora * v + i * 53, 340) - 20, x = x0 - (y + 20) * 0.25f;
-      for (int j = 0; j < 18; j++) mezclar((int)(x - j * 0.25f), (int)(y + j), Col{190, 210, 255}, 0.35f * (1 - j / 18.f));
-    }
-  } else if (!strcmp(climaE, "despejado") && !climaNoche) {   // el sol: un resplandor cálido arriba al centro
-    constexpr int SW = 460, SH = 110, SX = 430 - SW / 2;
+  const char *e = climaE;
+  if (!strcmp(e, "despejado") && !climaNoche) {   // el sol: asomado arriba a la izquierda (lejos de la calle del centro) y su resplandor
+    constexpr int SW = 520, SH = 170, SX = 0;
     if (!solVela) {
       solVela = (uint8_t *)ps_malloc(SW * SH);
       if (solVela) for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) {
-        const float dx = (x - SW / 2) / 230.f, dy = (y + 40) / 140.f, d = raiz(dx * dx + dy * dy);
-        solVela[y * SW + x] = (uint8_t)(255 * fmaxf(0, 1 - d) * fmaxf(0, 1 - d) * 0.28f);
+        const float dx = (x - 30) / 300.f, dy = (y + 10) / 170.f, d = raiz(dx * dx + dy * dy);
+        solVela[y * SW + x] = (uint8_t)(255 * fmaxf(0, 1 - d) * fmaxf(0, 1 - d) * 0.5f);
       }
     }
-    if (solVela) for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) { const uint8_t a = solVela[y * SW + x]; if (a) mezclar(SX + x, y, Col{255, 196, 110}, a / 255.f); }
-  } else if (climaNoche && strcmp(climaE, "niebla")) {        // de noche: unas estrellas quietas arriba
-    for (int i = 0; i < 22; i++) { const int x = (i * 131) % 570, y = 6 + (i * 47) % 70; mezclar(x, y, BLANCO, 0.55f); mezclar(x + 1, y, BLANCO, 0.3f); }
+    if (solVela) for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) { const uint8_t v = solVela[y * SW + x]; if (v) mezclar(SX + x, y, Col{255, 190, 100}, v / 255.f); }
+    disco(30, -10, 48, Col{255, 214, 90}, 0.95f);
+  } else if (!strcmp(e, "nubes")) nubes(0.16f);
+  else if (!strcmp(e, "lluvia")) { nubes(0.12f); gotas(60, 260, 18, 0.5f); }
+  else if (!strcmp(e, "tormenta")) {
+    nubes(0.18f); gotas(90, 320, 22, 0.55f);
+    const float t = fmodf(tAhora, 7.f); if (t < 0.12f || (t > 0.25f && t < 0.33f)) velo(0, 200, BLANCO, 0.35f, 0);   // el relámpago: dos destellos cada 7 s
+  } else if (!strcmp(e, "niebla")) velo(0, 220, Col{170, 180, 200}, 0.45f, 0);
+  else if (!strcmp(e, "nieve")) {
+    for (int i = 0; i < 50; i++) {   // copos que caen despacio y se mecen
+      const float y = fmodf(tAhora * (28 + i % 17) + i * 41, 330) - 10, x = (i * 113) % 570 + 8 * sinf(tAhora * 1.3f + i);
+      disco(x, y, 2.2f, BLANCO, 0.7f);
+    }
   }
+  if (climaNoche && strcmp(e, "niebla") && strcmp(e, "nubes"))   // de noche: unas estrellas quietas arriba
+    for (int i = 0; i < 22; i++) { const int x = (i * 131) % 570, y = 6 + (i * 47) % 70; mezclar(x, y, BLANCO, 0.6f); mezclar(x + 1, y, BLANCO, 0.35f); }
 }
 // La barra de 3.16 (820 x 320 acostada). Diseño aprobado el 30 nov y revisado el 9 dic con Neon y las ideas del usuario
 // (Drive: Mapi 3.16 (diseño), propuesta_v3.png): el mapa en todo el ancho con el clima como paisaje; a la izquierda la
