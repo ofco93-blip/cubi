@@ -7,6 +7,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
 #include "esp_check.h"
+#include "esp_cache.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -85,7 +86,8 @@ void *barra316_iniciar(void) {
   rgb.de_gpio_num = 40; rgb.pclk_gpio_num = 41; rgb.vsync_gpio_num = 39; rgb.hsync_gpio_num = 38;
   rgb.flags.fb_in_psram = true;
   rgb.disp_gpio_num = -1;
-  const int pines[16] = {21, 5, 45, 48, 47, 14, 13, 12, 11, 10, 9, 17, 46, 3, 8, 18};   // B0-B4, G0-G5, R0-R4
+  // como en el ejemplo salían el rojo y el azul cambiados (la ruta azul se veía naranja): aquí van R en los bits bajos
+  const int pines[16] = {17, 46, 3, 8, 18, 14, 13, 12, 11, 10, 9, 21, 5, 45, 48, 47};   // R0-R4, G0-G5, B0-B4
   for (int i = 0; i < 16; i++) rgb.data_gpio_nums[i] = pines[i];
   rgb.timings.pclk_hz = 18 * 1000 * 1000;
   rgb.timings.h_res = 320; rgb.timings.v_res = 820;
@@ -114,6 +116,8 @@ void barra316_memorias(void *p, uint16_t **a, uint16_t **b) { void *x = NULL, *y
 // px es una de las dos memorias del panel: no se copia, solo se pasa a mostrar esa; se espera a que termine el cuadro
 // para que la otra (la que se va a llenar) ya no se esté mostrando
 void barra316_mandar(void *p, const uint16_t *px) {
+  // lo escrito sigue en la caché: sin pasarlo a la PSRAM salían rayitas de la imagen anterior (en la flecha y el panel)
+  esp_cache_msync((void *)px, 320 * 820 * 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
   xSemaphoreTake(cuadroListo, 0);
   esp_lcd_panel_draw_bitmap((esp_lcd_panel_handle_t)p, 0, 0, 320, 820, px);
   xSemaphoreTake(cuadroListo, pdMS_TO_TICKS(100));
