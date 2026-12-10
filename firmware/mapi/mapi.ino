@@ -369,6 +369,11 @@ int pilaB = -1, pilaReal = -1, pilaWltp = -1; bool pilaCarga = false; float pila
 static int kmPila() { return pilaWltp >= 0 ? pilaWltp : pilaReal; }
 int climaG = -1000; char climaE[12] = "", climaLugar[28] = ""; bool climaNoche = false;
 int horaMin = -1; float horaT = 0;
+// minutos del día (0-1439) o -1 si el celular aún no mandó la hora
+static int minutosDia() { return horaMin < 0 ? -1 : (horaMin + (int)((tAhora - horaT) / 60)) % 1440; }
+// la barra tiene modo día (azul más claro) y noche (el azul oscuro de siempre): de noche según el clima, o por la hora (18 a 6)
+bool modoDia = false;
+static bool esDeDia() { if (climaG > -1000) return !climaNoche; const int m = minutosDia(); return m >= 6 * 60 && m < 18 * 60; }
 char calleAhora[40] = ""; int limV = -1; bool limX = false;
 float tamLetra = 1, anchoRuta = 1, brillo = 1;   // anchoRuta: la línea de la ruta (y su tráfico), de 0,5 a 1; tamLetra: los números; brillo: de 0,1 a 1 (todo desde la app)
 // el brillo: las AMOLED (redonda y 1.8) lo tienen propio; la barra no (su luz de fondo no responde al pin del ejemplo), así que
@@ -516,16 +521,17 @@ static void bleInit() {
 }
 
 // ---------------------------------------------------------------- las piezas de la pantalla
-uint16_t *fondoFijo;
+uint16_t *fondoFijo; int fondoModo = -1;
 static void fondo() {   // el azul de la pantalla grande, más oscuro abajo: se pinta una vez y luego solo se copia
-  if (!fondoFijo) {
-    fondoFijo = (uint16_t *)ps_malloc(MAXP * 2);
+  if (!fondoFijo) fondoFijo = (uint16_t *)ps_malloc(MAXP * 2);
+  if (fondoModo != (int)modoDia) {   // se vuelve a pintar al pasar de día a noche
+    fondoModo = modoDia;
     // con tramado: la pantalla tiene pocos tonos por color y sin esto el degradado se ve en rayas
     static const float T[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     for (int y = 0; y < FH; y++) for (int x = 0; x < FW; x++) {
       const float t = (T[(x & 3) | ((y & 3) << 2)] + 0.5f) / 16.f;
       // el fondo del mapa de Google de la pantalla grande (#101b38), un poco más claro arriba
-      const float r = (20 - 8.f * y / FH) / 8.f, g = (33 - 12.f * y / FH) / 4.f, b = (66 - 20.f * y / FH) / 8.f;
+      const float r = (modoDia ? 40 - 12.f * y / FH : 20 - 8.f * y / FH) / 8.f, g = (modoDia ? 62 - 16.f * y / FH : 33 - 12.f * y / FH) / 4.f, b = (modoDia ? 112 - 22.f * y / FH : 66 - 20.f * y / FH) / 8.f;
       fondoFijo[y * FW + x] = (uint16_t)(((int)(r + t) << 11) | ((int)(g + t) << 5) | (int)(b + t));
     }
   }
@@ -556,7 +562,8 @@ static void mapa(float cyCarro) {
     x = dx * ch - dy * sh; y = dx * sh + dy * ch;
   };
   // los colores del mapa de Google de la pantalla grande (CubiGoogle.ESTILO), con la ruta azul de Google
-  static const Col AGUA{12, 42, 85}, PARQUE{18, 48, 63}, CALLE{42, 58, 102}, AVENIDA{58, 77, 128}, RIO{16, 52, 104};
+  const Col AGUA = modoDia ? Col{22, 64, 118} : Col{12, 42, 85}, PARQUE = modoDia ? Col{30, 72, 84} : Col{18, 48, 63},
+            CALLE = modoDia ? Col{66, 88, 146} : Col{42, 58, 102}, AVENIDA = modoDia ? Col{88, 112, 172} : Col{58, 77, 128}, RIO = modoDia ? Col{26, 74, 132} : Col{16, 52, 104};
   const Col RUTA = rutaCol, RUTA_B{rutaCol.r * 0.35f, rutaCol.g * 0.62f, rutaCol.b * 0.8f};   // el borde de la ruta: el mismo color más oscuro
   for (int v = 0; v < c.nv; v++) {                 // agua y parques: lo que queda detrás de la cámara se recorta
     if (c.clase[v] != 3 && c.clase[v] != 4) continue;
@@ -1033,16 +1040,21 @@ static void nubes(float a) {   // tres nubes grandes y suaves que cruzan despaci
 static void climaBarra() {
   const char *e = climaE;
   if (!strcmp(e, "despejado") && !climaNoche) {   // el sol: asomado arriba a la izquierda (lejos de la calle del centro) y su resplandor
-    constexpr int SW = 520, SH = 170, SX = 0;
-    if (!solVela) {
+    // el sol cruza de izquierda (6 a. m.) a derecha (6 p. m.) por arriba: más alto al mediodía, más abajo al amanecer y la tarde
+    const int m = minutosDia(); const float f = m < 0 ? 0.1f : lim((m - 360) / 720.f, 0, 1), sx = 20 + f * 534, sy = 34 - 46 * sinf(PI * f);
+    constexpr int SW = 600, SH = 170;
+    if (!solVela) {   // el resplandor, centrado en la columna 300 de la franja: se corre con el sol
       solVela = (uint8_t *)ps_malloc(SW * SH);
       if (solVela) for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) {
-        const float dx = (x - 30) / 300.f, dy = (y + 10) / 170.f, d = raiz(dx * dx + dy * dy);
+        const float dx = (x - 300) / 300.f, dy = y / 170.f, d = raiz(dx * dx + dy * dy);
         solVela[y * SW + x] = (uint8_t)(255 * fmaxf(0, 1 - d) * fmaxf(0, 1 - d) * 0.5f);
       }
     }
-    if (solVela) for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) { const uint8_t v = solVela[y * SW + x]; if (v) mezclar(SX + x, y, Col{255, 190, 100}, v / 255.f); }
-    disco(30, -10, 48, Col{255, 214, 90}, 0.95f);
+    const int ox = (int)sx - 300, oy = (int)sy;
+    if (solVela) for (int y = max(0, oy); y < min(FH, oy + SH); y++) for (int x = max(0, ox); x < min(574, ox + SW); x++) {
+      const uint8_t v = solVela[(y - oy) * SW + (x - ox)]; if (v) mezclar(x, y, Col{255, 190, 100}, v / 255.f);
+    }
+    disco(sx, sy, 42, Col{255, 214, 90}, 0.95f);
   } else if (!strcmp(e, "nubes")) nubes(0.16f);
   else if (!strcmp(e, "lluvia")) { nubes(0.12f); gotas(60, 260, 18, 0.5f); }
   else if (!strcmp(e, "tormenta")) {
@@ -1069,6 +1081,7 @@ static void icoPin(float cx, float cy, float r) {   // los km que faltan al dest
   disco(cx, cy - r * .25f, r * .25f, Col{10, 14, 32}, 1);
 }
 static void pintarBarra() {
+  modoDia = esDeDia();
   uint32_t t0 = millis(); fondo(); tFondo = millis() - t0;
   if (otaTotal) {   // actualizando: solo el fondo oscuro y el número (mientras graba, la pantalla salta; así casi no se nota)
     char p[24]; snprintf(p, sizeof p, "%d %%", (int)(100.f * otaHecho / otaTotal));
