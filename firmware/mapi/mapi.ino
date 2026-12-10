@@ -18,7 +18,7 @@
 #include "TouchDrvCSTXXX.hpp"           // el táctil (CST9217), de SensorLib
 
 #if __has_include("version.h")
-#include "st7701_316.h"                 // el arranque de la pantalla de la barra 3.16
+#include "src/st7701/barra316.h"        // la pantalla de la barra 3.16, con el driver del ejemplo de Waveshare
 #include "version.h"                       // lo escribe el taller de GitHub: el número de la versión publicada
 #else
 #define VERSION_MAPI "sin número"
@@ -40,7 +40,7 @@ Arduino_DataBus *bus; Arduino_GFX *panel; Arduino_OLED *oled;   // oled: las AMO
 bool placa18 = false; uint8_t tp18 = 0; uint16_t *chico, *chicos[2];
 // Y en la barra de 3.16 (Waveshare ESP32-S3-LCD-3.16, 820 x 320 acostada, ST7701 por RGB, sin táctil): el I2C va en 15/7
 // (QMI8658 y el reloj PCF85063); se dibuja acostada como la 1.8 (pintarBarra) y se pasa al panel, que es vertical.
-bool placa316 = false;
+bool placa316 = false, pantallaOk = false; void *panel316;
 constexpr int MAXP = 820 * 320;            // el cuadro más grande (la barra); la redonda usa 466 x 466 = 217156
 // En la cuadrada el cuadro se manda en otra tarea (núcleo 0) mientras se dibuja el siguiente, como en Gigi: mandar los
 // 368 x 448 tarda ~55 ms y dibujar ~50, así que uno tras otro iba a ~8 cuadros/s. Dos memorias: mientras una se
@@ -1191,7 +1191,8 @@ static void tareaEnvio(void *) {
   uint16_t *m;
   for (;;) {
     if (xQueueReceive(colaEnvio, &m, portMAX_DELAY) != pdTRUE) continue;
-    panel->draw16bitRGBBitmap(0, 0, m, FH, FW);   // el panel es vertical: el cuadro acostado ya va girado
+    if (placa316) { if (panel316) barra316_mandar(panel316, m); }
+    else panel->draw16bitRGBBitmap(0, 0, m, FH, FW);   // el panel es vertical: el cuadro acostado ya va girado
     xSemaphoreGive(envioLibre);
   }
 }
@@ -1209,14 +1210,11 @@ void setup() {
   }
   if (placa316) {
     FW = 820; FH = 320;
-    chicos[0] = (uint16_t *)ps_malloc(MAXP * 2); chicos[1] = (uint16_t *)ps_malloc(MAXP * 2);
     colaEnvio = xQueueCreate(1, sizeof(uint16_t *)); envioLibre = xSemaphoreCreateBinary(); xSemaphoreGive(envioLibre);
-    // los tiempos y pines del ejemplo de Waveshare (lvgl_port.c y user_config.h): 18 MHz, porches 30/6/30 y 20/40/20
-    Arduino_ESP32RGBPanel *rgb = new Arduino_ESP32RGBPanel(40, 39, 38, 41, 17, 46, 3, 8, 18, 14, 13, 12, 11, 10, 9, 21, 5, 45, 48, 47,
-                                                           1, 30, 6, 30, 1, 20, 40, 20, 0, 18000000, false, 0, 0, 320 * 10);
-    bus = new Arduino_SWSPI(GFX_NOT_DEFINED, 0, 2, 1);   // el ST7701 se arranca por SPI de 3 hilos (CS 0, SCK 2, SDA 1)
-    panel = new Arduino_RGB_Display(320, 820, rgb, 0, true, bus, 16, st7701_316, sizeof st7701_316);
-    ledcAttach(6, 50000, 8); ledcWrite(6, 255);   // la luz de fondo (GPIO6, como el ejemplo). ponytail: si sale al revés, 0
+    panel316 = barra316_iniciar();
+    if (panel316) barra316_memorias(panel316, &chicos[0], &chicos[1]);   // acostar() escribe directo en la memoria del panel que no se ve
+    else { chicos[0] = (uint16_t *)ps_malloc(MAXP * 2); chicos[1] = (uint16_t *)ps_malloc(MAXP * 2); }
+    ledcAttach(6, 50000, 8); ledcWrite(6, 0);   // la luz de fondo (GPIO6) va al revés: 0 = toda la luz, 255 = apagada
   } else if (placa18) {   // reset de pantalla y táctil por el expansor, la misma secuencia que usa Gigi en esta placa
     i2cW(0x20, 0x01, 0x07); i2cW(0x20, 0x03, 0xF8); delay(100);
     i2cW(0x20, 0x01, 0x00); delay(300);
@@ -1233,8 +1231,8 @@ void setup() {
     bus = new Arduino_ESP32QSPI(P_CS, P_SCK, P_D0, P_D1, P_D2, P_D3);
     panel = new Arduino_CO5300(bus, P_RST, 0, D, D, 6, 0, 0, 0);   // el 6: así lo trae el ejemplo de Waveshare para esta placa
   }
-  if (!panel->begin()) Serial.println("Mapi: la pantalla no arrancó");
-  panel->fillScreen(0); if (!placa316) { oled = (Arduino_OLED *)panel; oled->setBrightness(200); }
+  pantallaOk = placa316 ? panel316 != nullptr : panel->begin(); if (!pantallaOk) Serial.println("Mapi: la pantalla no arrancó");
+  if (!placa316) { panel->fillScreen(0); oled = (Arduino_OLED *)panel; oled->setBrightness(200); }
   if (placa18) { oled->startWrite(); oled->writeAddrWindow(0, 0, 480, 480); bus->writeRepeat(0, 480UL * 480UL); oled->endWrite(); }   // la franja fuera de los 368 x 448 (en Gigi salía una línea verde)
   if (placa18 || placa316) xTaskCreatePinnedToCore(tareaEnvio, "envio", 4096, nullptr, 3, nullptr, 0);
   Serial.printf("Mapi: placa %s (táctil 0x%02X)\n", placa316 ? "barra 3.16" : placa18 ? "1.8 cuadrada" : "1.75 redonda", tp18);
@@ -1283,10 +1281,15 @@ void loop() {
   const uint32_t pintado = millis();
   // ponytail: dibujar y mandar en paralelo (dos memorias, otro núcleo) dañó la pantalla en la 2.0.415 (sin calles, fondo
   // en rayas): se volvió a uno tras otro. Reintentarlo solo con Mapi en el cable para ver qué dice.
-  if (placa18 || placa316) { uint16_t *m = acostar(); xSemaphoreTake(envioLibre, portMAX_DELAY); xQueueSend(colaEnvio, &m, portMAX_DELAY); }   // se manda mientras se dibuja el siguiente
+  if (placa316) { xSemaphoreTake(envioLibre, portMAX_DELAY); uint16_t *m = acostar(); xQueueSend(colaEnvio, &m, portMAX_DELAY); }   // la barra: se llena la memoria del panel que ya no se ve
+  else if (placa18) { uint16_t *m = acostar(); xSemaphoreTake(envioLibre, portMAX_DELAY); xQueueSend(colaEnvio, &m, portMAX_DELAY); }   // se manda mientras se dibuja el siguiente
   else panel->draw16bitRGBBitmap(0, 0, girar(), D, D);
-  if (Serial.available() && Serial.read() == 't')
+  if (Serial.available() && Serial.peek() == 't' && Serial.read())
     Serial.printf("cuadro %lu ms (dibujo %lu: fondo %lu, calles %lu, velo %lu, vidrio %lu, letreros %lu; pantalla %lu, giro %d)\n", (unsigned long)(millis() - ahora), (unsigned long)(pintado - ahora),
                   (unsigned long)tFondo, (unsigned long)tMapa, (unsigned long)tVela, (unsigned long)tVidrio, (unsigned long)(pintado - ahora - tFondo - tMapa - tVela - tVidrio), (unsigned long)(millis() - pintado), (int)giroPantalla);
   if (Serial.available() && Serial.peek() == 'k') { Serial.read(); Serial.printf("tactil=%d int=%d\n", hayTactil, digitalRead(11)); }
+  // la barra: 'b' cambia la luz de fondo (por si sale al revés), 'i' dice cómo arrancó la pantalla
+  static int luz = 0;
+  if (placa316 && Serial.available() && Serial.peek() == 'b') { Serial.read(); luz = luz == 255 ? 0 : luz == 0 ? 128 : 255; ledcWrite(6, luz); Serial.printf("luz %d\n", luz); }
+  if (Serial.available() && Serial.peek() == 'i') { Serial.read(); Serial.printf("placa316=%d placa18=%d pantalla=%d FW=%d FH=%d fb=%p\n", placa316, placa18, pantallaOk, FW, FH, fb); }
 }
