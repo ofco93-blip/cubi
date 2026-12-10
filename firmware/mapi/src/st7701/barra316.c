@@ -79,7 +79,7 @@ void *barra316_iniciar(void) {
   esp_lcd_rgb_panel_config_t rgb = {0};
   rgb.clk_src = LCD_CLK_SRC_DEFAULT;
   rgb.psram_trans_align = 64;
-  rgb.bounce_buffer_size_px = 40 * 320;   // más colchón: dibujando, la PSRAM se ocupa y salían rayitas (líneas repetidas)
+  rgb.bounce_buffer_size_px = 20 * 320;   // (tiene que dividir las 820 filas) más colchón: dibujando, la PSRAM se ocupa y salían rayitas (líneas repetidas)
   rgb.num_fbs = 2;   // dos memorias: se muestra una mientras se llena la otra (con una sola, la imagen saltaba)
   rgb.data_width = 16;
   rgb.bits_per_pixel = 16;
