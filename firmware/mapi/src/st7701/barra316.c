@@ -79,8 +79,8 @@ void *barra316_iniciar(void) {
   esp_lcd_rgb_panel_config_t rgb = {0};
   rgb.clk_src = LCD_CLK_SRC_DEFAULT;
   rgb.psram_trans_align = 64;
-  // sin colchón (bounce buffer): con él, el cambio de memoria caía a mitad de imagen y se veía doble, corrido de lado
-  rgb.bounce_buffer_size_px = 0;
+  // con colchón (bounce buffer) de 10 filas, como el ejemplo: sin él la imagen saltaba de arriba a abajo
+  rgb.bounce_buffer_size_px = 10 * 320;
   rgb.num_fbs = 2;   // dos memorias: se muestra una mientras se llena la otra (con una sola, la imagen saltaba)
   rgb.data_width = 16;
   rgb.bits_per_pixel = 16;
@@ -89,7 +89,7 @@ void *barra316_iniciar(void) {
   rgb.disp_gpio_num = -1;
   const int pines[16] = {21, 5, 45, 48, 47, 14, 13, 12, 11, 10, 9, 17, 46, 3, 8, 18};   // B0-B4, G0-G5, R0-R4 (como el ejemplo; la ruta naranja era el tráfico)
   for (int i = 0; i < 16; i++) rgb.data_gpio_nums[i] = pines[i];
-  rgb.timings.pclk_hz = 12 * 1000 * 1000;   // el ejemplo usa 18; más lento le deja PSRAM al dibujo (~34 cuadros/s del panel)
+  rgb.timings.pclk_hz = 18 * 1000 * 1000;   // como el ejemplo
   rgb.timings.h_res = 320; rgb.timings.v_res = 820;
   rgb.timings.hsync_back_porch = 30; rgb.timings.hsync_front_porch = 30; rgb.timings.hsync_pulse_width = 6;
   rgb.timings.vsync_back_porch = 20; rgb.timings.vsync_front_porch = 20; rgb.timings.vsync_pulse_width = 40;
@@ -107,7 +107,7 @@ void *barra316_iniciar(void) {
   esp_lcd_panel_handle_t p = NULL;
   if (esp_lcd_new_panel_st7701(io, &dev, &p) != ESP_OK) return NULL;
   cuadroListo = xSemaphoreCreateBinary();
-  esp_lcd_rgb_panel_event_callbacks_t cbs = {0}; cbs.on_vsync = fin_cuadro;
+  esp_lcd_rgb_panel_event_callbacks_t cbs = {0}; cbs.on_bounce_frame_finish = fin_cuadro;
   esp_lcd_rgb_panel_register_event_callbacks(p, &cbs, NULL);
   if (esp_lcd_panel_reset(p) != ESP_OK || esp_lcd_panel_init(p) != ESP_OK) return NULL;
   return p;
@@ -120,8 +120,8 @@ void barra316_mandar(void *p, const uint16_t *px) {
   esp_cache_msync((void *)px, 320 * 820 * 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
   xSemaphoreTake(cuadroListo, 0);
   esp_lcd_panel_draw_bitmap((esp_lcd_panel_handle_t)p, 0, 0, 320, 820, px);
+  // dos cuadros completos: el primero puede ser el que ya iba con la memoria vieja; tras el segundo esa ya no se lee
+  // (con uno solo se veía doble, corrido de lado: se escribía en la que aún se mostraba)
   xSemaphoreTake(cuadroListo, pdMS_TO_TICKS(100));
-  // sin colchón, si el dibujo le quita PSRAM al panel la imagen se corre unas filas (saltaba de arriba a abajo):
-  // reiniciar la transmisión la vuelve a alinear en el siguiente vsync
-  esp_lcd_rgb_panel_restart((esp_lcd_panel_handle_t)p);
+  xSemaphoreTake(cuadroListo, pdMS_TO_TICKS(100));
 }
