@@ -1179,7 +1179,7 @@ public class CubiCarro extends CarAppService {
             // con el mapa de Google no hay repisa: va exactamente encima de la pastilla del clima (su borde de arriba)
             burbujaAlta = google && estilo == 2;
             float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * BAJA_PATAS[gi] : repisa;   // + : las patas montadas sobre la pastilla (cada gata a su altura)   // Zelda se para encima de la burbuja (la alta)
-            if (conBarra && burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande && !(estilo == 2 && sinHora) ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));   // con Google: la pastilla primero y ella encima, con las patas sobre ella
+            if (conBarra) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande && !(estilo == 2 && sinHora) ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));   // la pastilla primero y ella encima: sus patas tapan el bordecito blanco
             // En el salto y en el frenón crece o sube más de lo que cabe hasta el borde de arriba: se achica y se baja lo justo.
             float ez = scz, yb = pisoZ;                               // escala, y dónde queda el borde de abajo de su cuadro
             if (salta && lleno) {
@@ -1220,7 +1220,6 @@ public class CubiCarro extends CarAppService {
                 if (anchoZ) letra(c, sv, libre + (x1 - libre) * 0.06f, y0 + vh * 0.2f, (x1 - libre) * 0.88f, vh * 0.62f);
                 else letra(c, sv, x0 + w * 0.04f, y0, w * 0.92f, vh * 0.26f);
             }
-            if (conBarra && !burbujaAlta) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande && !(estilo == 2 && sinHora) ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));
             c.restore();
         }
         // La letra, dentro de una caja (x, y, w, h): arriba el artista, chiquito y en mayúsculas espaciadas; el renglón que se
