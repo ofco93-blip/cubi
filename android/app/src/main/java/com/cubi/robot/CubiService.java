@@ -2782,6 +2782,9 @@ public class CubiService extends Service {
         // "Hola Cubi" escucha solo cuando nadie más usa el micrófono ni hay llamada
         // ni con un video sonando (Facebook, reels): eso lo despertaba de la nada
         // con música SÍ escucha: en el carro la música sale por los parlantes del carro y uno le quiere hablar igual
+        // red de seguridad: si una charla se cortó sin cerrar (un error, Gemini se metió), se suelta el foco de audio
+        // para que la música vuelva; antes podía quedar bajada o en pausa
+        if (foco != null && ahora >= charlaHasta && (voz == null || !voz.isSpeaking())) bajarMusica(false);
         boolean libre = asisEstado.isEmpty() && am.getMode() == AudioManager.MODE_NORMAL && !otaActiva && ahora >= charlaHasta && !video;
         // solo con Cubi conectado: con el robot apagado contestaba el celular solo, sin carita
         if (oidoQuiere && modelo != null && libre && listo) arrancarOido();
