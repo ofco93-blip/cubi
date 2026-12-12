@@ -863,7 +863,8 @@ uint8_t elegirRitmo(uint32_t now) {
 // ---------- Panel que baja desde arriba: batería, Bluetooth, versión y botones ----------
 extern volatile bool bleOn;
 bool panelAbierto = false;
-int climaT = 0; String climaE;  // lo último que contó el celular del clima
+int climaT = 0; String climaE;
+char arranque[48] = "";  // por qué arrancó la última vez y cuántas veces falló (energía o se colgó), para ver en la pantalla de la pila  // lo último que contó el celular del clima
 uint32_t panelHasta = 0;
 const float PANEL_BY = 300;                       // fila de botones (en lo que se ve, 448 x 368)
 float panelBx(int i) { return dib::W / 2 + (i - 1) * 146; }
@@ -887,6 +888,7 @@ void dibujarPanel(uint32_t now) {
   texto(usb ? (carga ? "Cargando" : "Conectado al USB") : "Con batería", W / 2, by + 62, 24, gris);
   texto(bleOn ? "Celular conectado" : "Sin celular", W / 2, 172, 24, bleOn ? celeste : gris);
   texto("Cubi v" VERSION, W / 2, 206, 18, Col{110, 120, 140});
+  texto(arranque, W / 2, 262, 18, Col{110, 120, 140});
   if (climaE.length()) {
     char c[40]; snprintf(c, sizeof(c), "%s, %d grados", climaE.c_str(), climaT); c[0] = toupper(c[0]);
     texto(c, W / 2, 238, 22, celeste);
@@ -1570,6 +1572,14 @@ void setup() {
   Wire.setTimeOut(25);   // si un chip no contesta, que el bus no espere más (todo lo de este bus responde en <2 ms)
   energiaInit();
   prefs.begin("robot");
+  {
+    esp_reset_reason_t r = esp_reset_reason();
+    bool energia = r == ESP_RST_BROWNOUT, colgo = r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT;
+    uint16_t fallas = prefs.getUShort("fallas", 0) + (energia || colgo);
+    if (energia || colgo) prefs.putUShort("fallas", fallas);
+    snprintf(arranque, sizeof(arranque), "%s - fallas %u", energia ? "le faltó energía" : colgo ? "se colgó" : r == ESP_RST_POWERON ? "se prendió" : r == ESP_RST_SW ? "se reinició" : "otro", fallas);
+    Serial.printf("Arranque: %s (razón %d)\n", arranque, (int)r);
+  }
   rotacion = prefs.getUChar("rot", ROTACION_INICIAL); volumen = prefs.getUChar("vol", VOLUMEN_INICIAL);
   sonidoOn = prefs.getBool("son", true); musicaOn = prefs.getBool("mus", true); musicaCel = prefs.getBool("mc", true);
   tamCara = prefs.getUChar("tam", 120); caras::tamano(tamCara / 100.f);

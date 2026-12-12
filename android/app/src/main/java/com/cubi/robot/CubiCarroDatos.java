@@ -203,13 +203,14 @@ public class CubiCarroDatos extends CubiCarro {
         } catch (Throwable e) { falla(cc, "Kilometraje", e); }
     }
 
-    // el Ora 5 no manda el estado del cargador: si está quieto y sube la batería o la autonomía, está cargando
-    static Float batAntes, rangoAntes; static volatile boolean cargaInferida;
+    // el Ora 5 no manda el estado del cargador: si está quieto y la batería sube dos veces seguidas, está cargando.
+    // La autonomía no cuenta (en un semáforo sube sola) y una sola subida tampoco (el frenado regenerativo la sube un punto).
+    static Float batAntes, rangoAntes; static volatile boolean cargaInferida; static int subidas;
     static void inferirCarga(Context cc, Float bat, Float rango) {
-        boolean sube = (bat != null && batAntes != null && bat > batAntes) || (rango != null && rangoAntes != null && rango > rangoAntes);
+        boolean sube = bat != null && batAntes != null && bat > batAntes;
         boolean baja = (bat != null && batAntes != null && bat < batAntes) || (rango != null && rangoAntes != null && rango < rangoAntes);
-        if (sube && quieto()) { cargaInferida = true; cada(cc, "CARGA_INFERIDA", 0, () -> "cargando"); }
-        else if (baja || !quieto()) { cargaInferida = false; cada(cc, "CARGA_INFERIDA", 0, () -> "no"); }
+        if (sube && quieto() && ++subidas >= 2) { cargaInferida = true; cada(cc, "CARGA_INFERIDA", 0, () -> "cargando"); }
+        else if (baja || !quieto()) { subidas = 0; cargaInferida = false; cada(cc, "CARGA_INFERIDA", 0, () -> "no"); }
         if (bat != null) batAntes = bat; if (rango != null) rangoAntes = rango;
     }
 
