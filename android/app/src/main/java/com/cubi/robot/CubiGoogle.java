@@ -123,11 +123,15 @@ final class CubiGoogle {
 
     // El giro que viene, según Google (llega a CubiGiros cada vez que cambia): se deja donde Cubi ya guarda el giro de
     // Maps, así la pantalla del carro lo pinta igual: flecha, metros y calle, en el cuadrito que ocupa el puesto de la hora.
-    private static java.util.HashMap<Integer, String> maniobras; private static boolean conGiro;
+    private static java.util.HashMap<Integer, String> maniobras; private static boolean conGiro; private static int estAntes = -99;
     static void giro(com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo i) {
         CubiService s = CubiService.yo;
         if (s == null || i == null) return;
         com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo p = i.getCurrentStep();
+        int est = i.getNavState();                                    // caja negra: cuándo Google deja de guiar (recalcula, para) y si había internet
+        if (est != estAntes) { estAntes = est; CubiCarroDatos.registrar(s, "NAV_ESTADO " + (est == com.google.android.libraries.mapsplatform.turnbyturn.model.NavState.ENROUTE ? "guiando"
+                : est == com.google.android.libraries.mapsplatform.turnbyturn.model.NavState.REROUTING ? "recalculando" : est == com.google.android.libraries.mapsplatform.turnbyturn.model.NavState.STOPPED ? "parado" : "desconocido " + est)
+                + " | internet=" + (s.hayInternet() ? "sí" : "no")); }
         if (p == null || i.getNavState() != com.google.android.libraries.mapsplatform.turnbyturn.model.NavState.ENROUTE) { sinGiro(); return; }
         if (maniobras == null) {                                      // los nombres de las maniobras (TURN_LEFT, ROUNDABOUT_…), leídos de Google
             maniobras = new java.util.HashMap<>();
