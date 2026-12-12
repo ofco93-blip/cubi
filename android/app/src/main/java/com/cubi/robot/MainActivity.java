@@ -593,11 +593,24 @@ public class MainActivity extends Activity {
             try {
                 java.io.File f = new java.io.File(getExternalFilesDir(null), "datos_carro.txt");
                 if (!f.exists()) return "Todavía no hay nada: conecta el celular al carro y abre Cubi en la pantalla.";
+                // para copiar y pegar en un chat: sin el ruido de los sensores y sin nada que diga dónde está el carro
+                // (ubicación, mapa, ruta, rastreador, peajes, modelo)
+                java.util.regex.Pattern fuera = java.util.regex.Pattern.compile(
+                        "^\\S+ \\S+ (ACELEROMETRO|GIROSCOPIO|VELOCIDAD|UBICACION|MAPA|RUTA|CARRITO|SINO|PEAJE|TRAMO|BRUJULA|MODELO|KILOMETRAJE|MAPI_LLEGA)");
                 try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r")) {
-                    long n = r.length(); byte[] b = new byte[(int) Math.min(n, 24000)];
+                    long n = r.length(); byte[] b = new byte[(int) Math.min(n, 1500000)];
                     r.seek(n - b.length); r.readFully(b);
-                    String t = new String(b, "UTF-8"); int i = t.indexOf('\n');
-                    return n > b.length && i >= 0 ? t.substring(i + 1) : t;   // si se cortó, desde el primer renglón completo
+                    java.util.ArrayDeque<String> quedan = new java.util.ArrayDeque<>();
+                    int largo = 0;
+                    for (String l : new String(b, "UTF-8").split("\n")) {
+                        if (l.isEmpty() || fuera.matcher(l).find()) continue;
+                        int g = l.indexOf(" | giro=");   // de ahí en adelante van las indicaciones de Maps (calles)
+                        if (g > 0) l = l.substring(0, g);
+                        quedan.add(l); largo += l.length() + 1;
+                        while (largo > 30000) largo -= quedan.poll().length() + 1;   // lo último, que quepa en un mensaje
+                    }
+                    if (n > b.length && !quedan.isEmpty()) quedan.poll();   // el primero pudo quedar cortado
+                    return String.join("\n", quedan);
                 }
             } catch (Exception e) { return "No pude leer el registro: " + e; }
         }
