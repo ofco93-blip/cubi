@@ -364,6 +364,9 @@ static void mapaPos(float x, float y, float r) {
   fijoX = x; fijoY = y; fijoR = r; fijoT = tAhora; mapaT = tAhora;
 }
 char giroDir[8] = "", giroCalle[40] = "", llegaTxt[8] = ""; int giroM = -1, faltaM = -1; float giroT = -100;
+// la forma del giro (como la pantalla del carro): 0 giro, 1 suave, 2 cerrado, 3 en U, 4 glorieta, 5 salida, 6 bifurcación,
+// 7 incorporarse; -1 si la app no la manda. giroA: hacia dónde sale en grados (0 derecho, 90 derecha, -90 izquierda)
+int giroF = -1, giroA = 0;
 int pilaB = -1, pilaReal = -1, pilaWltp = -1; bool pilaCarga = false; float pilaKw = 0, pilaHoras = -1, pilaProm = 0;
 // los km que se muestran: el WLTP del carro (pedido: el calculado con el consumo salía muy alterado); el otro si no hay WLTP
 static int kmPila() { return pilaWltp >= 0 ? pilaWltp : pilaReal; }
@@ -432,6 +435,7 @@ static void orden(const String &linea) {
   } else if (ruta == "/giro") {   // d: izq, der, u_izq, u_der (vuelta en U), recto, fin o vacío (sin ruta); m: metros; c: la calle
     strlcpy(giroDir, valor(q, "d").c_str(), sizeof giroDir); giroM = tiene(q, "m") ? valor(q, "m").toInt() : -1;
     strlcpy(giroCalle, valor(q, "c").c_str(), sizeof giroCalle); giroT = tAhora;
+    giroF = tiene(q, "f") ? valor(q, "f").toInt() : -1; giroA = valor(q, "a").toInt();
   } else if (ruta == "/llega") { strlcpy(llegaTxt, valor(q, "h").c_str(), sizeof llegaTxt); faltaM = tiene(q, "d") ? valor(q, "d").toInt() : -1; faltaT = tiene(q, "t") ? valor(q, "t").toInt() : -1; }
   else if (ruta == "/pila") {
     pilaViaje = tiene(q, "v") ? valor(q, "v").toFloat() : -1; pilaHoy = tiene(q, "q") ? valor(q, "q").toFloat() : -1;
@@ -677,7 +681,25 @@ static void flecha(float cx, float cy, float k, const char *dir, float al = 1) {
     disco(cx, cy, k * 0.13f, Col{255, 107, 94}, al); return;
   }
   const float w = k * 0.2f;
-  if (!strcmp(dir, "recto")) {
+  // Igual que la pantalla del carro (CubiCarro.flecha), en unidades de rr: el tallo sube y sale en el ángulo del giro;
+  // glorieta con el recorrido contra el reloj; salida, bifurcación e incorporación con la vía que no se toma en tenue.
+  const Col TEN{150, 160, 180};
+  const float rr = k * 0.55f, wt = w * 0.32f;
+  // la punta en V: dos trazos que salen de la punta hacia atrás
+  auto v = [&](float x, float y, float ex, float ey, float dx, float dy, float b) {
+    return fminf(dSegmento(x, y, ex, ey, ex - dx * b - dy * b, ey - dy * b + dx * b, w / 2), dSegmento(x, y, ex, ey, ex - dx * b + dy * b, ey - dy * b - dx * b, w / 2));
+  };
+  if (giroF == 4) {   // glorieta: se entra por abajo y se da la vuelta contra el reloj (por la derecha) hasta la salida
+    const float R = rr * 0.5f, oy = cy - rr * 0.1f, a = giroA >= 180 ? -125 : giroA, dx = sinf(a * PI / 180), dy = -cosf(a * PI / 180);
+    const float qx = cx + dx * R, qy = oy + dy * R, ex = cx + dx * (R + rr * 0.6f), ey = oy + dy * (R + rr * 0.6f);
+    figura(cx - k, cy - k, cx + k, cy + k, TEN, al * 0.5f, [=](float x, float y) { return fabsf(dCirculo(x, y, cx, oy, R)) - wt; });
+    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) {
+      const float ang = atan2f(x - cx, -(y - oy)) * 180 / PI;   // 0 arriba, 90 derecha, ±180 abajo
+      const float arco = ang >= a || ang <= -179 ? fabsf(dCirculo(x, y, cx, oy, R)) - w / 2 : 1e9f;
+      return fminf(fminf(dSegmento(x, y, cx, cy + rr * 1.05f, cx, oy + R, w / 2), arco), fminf(dSegmento(x, y, qx, qy, ex, ey, w / 2), v(x, y, ex, ey, dx, dy, rr * 0.5f))); });
+    return;
+  }
+  if (giroF < 0 && !strcmp(dir, "recto")) {
     figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) { return dSegmento(x, y, cx, cy + k * 0.55f, cx, cy - k * 0.15f, w / 2); });
     float px[3] = {cx, cx - k * 0.36f, cx + k * 0.36f}, py[3] = {cy - k * 0.62f, cy - k * 0.12f, cy - k * 0.12f}; rellenar(px, py, 3, BLANCO, al); return;
   }
@@ -688,10 +710,23 @@ static void flecha(float cx, float cy, float k, const char *dir, float al = 1) {
       return fminf(fminf(dSegmento(x, y, xi, cy + k * 0.55f, xi, ay, w / 2), arco), dSegmento(x, y, xf, ay, xf, cy + k * 0.08f, w / 2)); });
     float px[3] = {xf, xf - k * 0.22f, xf + k * 0.22f}, py[3] = {cy + k * 0.46f, cy + k * 0.04f, cy + k * 0.04f}; rellenar(px, py, 3, BLANCO, al); return;
   }
-  const float s = !strcmp(dir, "izq") ? -1 : 1;
+  const float sg = !strcmp(dir, "izq") ? -1 : 1;
+  if (giroF == 7) {   // incorporarse: viene de un lado y entra a la vía (la vía, tenue)
+    const float ox = cx - sg * rr * 0.75f, jy = cy + rr * 0.05f, ty = cy - rr * 0.95f;
+    figura(cx - k, cy - k, cx + k, cy + k, TEN, al * 0.5f, [=](float x, float y) { return dSegmento(x, y, cx, cy + rr, cx, jy, wt); });
+    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) {
+      return fminf(fminf(dSegmento(x, y, ox, cy + rr, ox, cy + rr * 0.45f, w / 2), dSegmento(x, y, ox, cy + rr * 0.45f, cx, jy, w / 2)),
+                   fminf(dSegmento(x, y, cx, jy, cx, ty, w / 2), v(x, y, cx, ty, 0, -1, rr * 0.55f))); });
+    return;
+  }
+  // giro (suave, normal o cerrado), salida o bifurcación
+  const float a = giroF >= 0 ? (!strcmp(dir, "recto") ? 0 : giroA) : sg * 90, dx = sinf(a * PI / 180), dy = -cosf(a * PI / 180);
+  const bool cerr = fabsf(a) > 100;   // cerrado: el tallo más a un lado y más alto, para que la vuelta no lo cruce
+  const float ox = cx - dx * (cerr ? 0.8f : 0.5f) * rr, py0 = cy + (cerr ? -0.75f : -0.25f) * rr, L = (cerr ? 1.35f : 1.05f) * rr, ex = ox + dx * L, ey = py0 + dy * L;
+  if (giroF == 5) figura(cx - k, cy - k, cx + k, cy + k, TEN, al * 0.5f, [=](float x, float y) { return dSegmento(x, y, ox, py0, ox, cy - rr * 1.1f, wt); });
+  if (giroF == 6) figura(cx - k, cy - k, cx + k, cy + k, TEN, al * 0.5f, [=](float x, float y) { return dSegmento(x, y, ox, py0, ox - dx * rr * 0.95f, py0 + dy * rr * 0.95f, wt); });
   figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) {
-    return fminf(dSegmento(x, y, cx - s * k * 0.3f, cy + k * 0.55f, cx - s * k * 0.3f, cy - k * 0.1f, w / 2), dSegmento(x, y, cx - s * k * 0.3f, cy - k * 0.1f, cx + s * k * 0.2f, cy - k * 0.1f, w / 2)); });
-  float px[3] = {cx + s * k * 0.62f, cx + s * k * 0.14f, cx + s * k * 0.14f}, py[3] = {cy - k * 0.1f, cy - k * 0.48f, cy + k * 0.28f}; rellenar(px, py, 3, BLANCO, al);
+    return fminf(fminf(dSegmento(x, y, ox, cy + rr, ox, py0, w / 2), dSegmento(x, y, ox, py0, ex, ey, w / 2)), v(x, y, ex, ey, dx, dy, (cerr ? 0.45f : 0.55f) * rr)); });
 }
 static void nube(float cx, float cy, float r) {
   const bool sol = !strcmp(climaE, "despejado") && !climaNoche, luna = !strcmp(climaE, "despejado") && climaNoche;

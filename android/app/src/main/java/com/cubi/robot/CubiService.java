@@ -2101,7 +2101,12 @@ public class CubiService extends Service {
     private long flechaCuando;
     // el último giro, para la pantalla del carro
     volatile String navDir = "", navCalle = "";
-    volatile int navForma;
+    volatile int navForma, navAng;   // navAng: hacia dónde sale, en grados (0 derecho, 90 derecha, -90 izquierda, 180 en U)
+    // forma: 0 giro, 1 suave, 2 cerrado, 3 en U, 4 glorieta, 5 salida o rampa, 6 mantenerse o bifurcación, 7 incorporarse
+    static int angulo(int forma, String dir) {
+        int s = dir.equals("maps_izq") ? -1 : dir.equals("maps_der") ? 1 : 0;
+        return s * (forma == 1 || forma == 5 ? 45 : forma == 2 ? 135 : forma == 3 ? 180 : forma == 6 || forma == 7 ? 35 : 90);
+    }
     volatile double navMetros = -1;
     volatile long navMetrosCuando;         // cuándo llegaron esos metros (Maps los manda cada tanto; Mapi descuenta lo andado)
     // los metros al giro de ahora: lo que dijo Maps (o Google) menos lo andado desde entonces, con la velocidad del GPS
@@ -2152,9 +2157,11 @@ public class CubiService extends Service {
         boolean glorieta = tiene(s, "rotonda", "glorieta", "redondel", "romboy", "roundabout");
         boolean enU = lado == 3 || tiene(s, "cambio de sentido", "vuelta en u", "giro en u", "media vuelta", "retorno", "u-turn", "u turn");
         int forma = glorieta ? 4 : enU ? 3
-                : tiene(s, "ligeramente", "levemente", "curva", "incorpór", "incorpor", "slight", "merge") ? 1
+                : tiene(s, "incorpór", "incorpor", "merge") ? 7
+                : tiene(s, "ligeramente", "levemente", "curva", "slight") ? 1
                 : tiene(s, "cerrad", "brusc", "pronunciad", "sharp") ? 2
-                : tiene(s, "mantente", "mantén", "mantenga", "salida", "sal por", "rampa", "bifurc", "desvío", "keep ", "exit", "ramp", "fork") ? 5 : 0;
+                : tiene(s, "salida", "sal por", "rampa", "exit", "ramp") ? 5
+                : tiene(s, "mantente", "mantén", "mantenga", "bifurc", "desvío", "keep ", "fork") ? 6 : 0;
         // ponytail: una U sin lado se toma a la izquierda (así se retorna manejando por la derecha)
         String dir = i >= 0 && (d < 0 || i < d) ? "maps_izq" : d >= 0 ? "maps_der" : lado < 0 || enU ? "maps_izq" : lado == 1 ? "maps_der"
                 : lado == 2 || rectoTexto || glorieta ? "maps_recto" : "";
@@ -2190,7 +2197,13 @@ public class CubiService extends Service {
         if (glorieta && sm.find())                      // en la glorieta lo que sirve es cuál salida
             calle = "Salida " + (sm.group(1) != null ? sm.group(1) : sm.group(3) != null ? sm.group(3) : "" + (1 + Arrays.asList("primera", "segunda", "tercera", "cuarta", "quinta").indexOf(sm.group(2))));
         if (calle.length() > 26) calle = calle.substring(0, 26).trim();
-        navDir = dir; navForma = forma; navMetros = metros; navMetrosCuando = System.currentTimeMillis(); navCalle = calle;
+        int ang = angulo(forma, dir);
+        if (glorieta) {                                // la salida de la glorieta: por el número (se gira contra el reloj) o por el lado
+            Matcher gn = SALIDA.matcher(s); int n = 0;
+            if (gn.find()) n = gn.group(1) != null ? Integer.parseInt(gn.group(1)) : gn.group(3) != null ? Integer.parseInt(gn.group(3)) : 1 + Arrays.asList("primera", "segunda", "tercera", "cuarta", "quinta").indexOf(gn.group(2));
+            ang = n >= 1 && n <= 4 ? new int[]{90, 0, -90, 180}[n - 1] : dir.equals("maps_izq") ? -90 : dir.equals("maps_der") ? 90 : 0;
+        }
+        navDir = dir; navForma = forma; navAng = ang; navMetros = metros; navMetrosCuando = System.currentTimeMillis(); navCalle = calle;
         // como la voz de Maps: cada giro se avisa tres veces y entre aviso y aviso Cubi sigue en lo suyo:
         // con tiempo (800 m), cuando falta poco (300 m) y cuando ya toca (80 m). Derecho, una sola vez.
         String etapa = recto ? "recto" : metros < 0 ? "cerca" : metros <= 80 ? "ya" : metros <= 300 ? "cerca" : "lejos";

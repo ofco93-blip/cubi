@@ -138,7 +138,12 @@ final class CubiGoogle {
         boolean fin = n.startsWith("DESTINATION");
         String dir = fin && d != null && d < 30 ? "llegamos" : n.contains("LEFT") || (n.contains("U_TURN") && n.endsWith("COUNTERCLOCKWISE")) ? "maps_izq" : n.contains("RIGHT") || n.contains("U_TURN") ? "maps_der" : "maps_recto";
         String calle = p.getFullRoadName(); if (calle == null) calle = ""; if (calle.length() > 26) calle = calle.substring(0, 26).trim();
-        s.navForma = n.contains("U_TURN") ? 3 : n.contains("ROUNDABOUT") ? 4 : n.contains("SLIGHT") ? 1 : n.contains("SHARP") ? 2 : n.contains("RAMP") || n.contains("FORK") || n.contains("KEEP") ? 5 : 0;
+        int f = n.contains("ROUNDABOUT") ? 4 : n.contains("U_TURN") ? 3 : n.contains("MERGE") ? 7 : n.contains("RAMP") ? 5 : n.contains("FORK") || n.contains("KEEP") ? 6
+                : n.contains("SLIGHT") ? 1 : n.contains("SHARP") ? 2 : 0;
+        // en la glorieta, hacia dónde queda la salida (ROUNDABOUT_SHARP_LEFT_…, ROUNDABOUT_STRAIGHT_…, ROUNDABOUT_U_TURN_…)
+        int sg = n.contains("LEFT") ? -1 : n.contains("RIGHT") ? 1 : 0;
+        s.navAng = f != 4 ? CubiService.angulo(f, dir) : n.contains("U_TURN") ? 180 : sg * (n.contains("SHARP") ? 135 : n.contains("SLIGHT") ? 45 : 90);
+        s.navForma = f;
         s.navMetros = d == null ? -1 : d; s.navMetrosCuando = System.currentTimeMillis(); s.navCalle = fin ? "tu destino" : calle; s.navDir = dir; s.navCuando = System.currentTimeMillis(); conGiro = true;
     }
     static boolean guiando() { return conGiro && !Double.isNaN(irLat); }   // el Google de Mascota Auto está dando giros ahora

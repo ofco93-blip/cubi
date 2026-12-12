@@ -653,7 +653,7 @@ public class CubiCarro extends CarAppService {
                 boolean llego = s.navDir.equals("llegamos");
                 String dist = llego ? "Llegaste" : metros(s.metrosGiro()), calle = llego ? "" : s.navCalle;
                 float k = 1.5f, fx = x0 + 15 * u * k, fy = (y0 + y1 - pie) / 2;
-                if (!llego) flecha(c, fx, fy, 9 * u * k, s.navDir, s.navForma);
+                if (!llego) flecha(c, fx, fy, 9 * u * k, s.navDir, s.navForma, s.navAng);
                 float tx = llego ? x0 + 8 * u * k : fx + 15 * u * k, tw = x1 - 4 * u - tx;
                 if (dist.isEmpty()) { tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextSize(6.5f * u * k); float an = tp.measureText(calle); texto(c, calle, tx, fy + 2.5f * u * k, Math.max(4 * u * k, 6.5f * u * k * Math.min(1, tw / Math.max(1, an))), TINTA, true, Paint.Align.LEFT, tw); }   // indicación sin metros
                 else {
@@ -910,7 +910,7 @@ public class CubiCarro extends CarAppService {
             float fx = x0 + 15 * u * k, fy = y0 + 3 * u + 14 * u * k;
             p.setStyle(Paint.Style.FILL); p.setColor(fundido ? 0x8005070c : 0xd905070c); gr.set(x0 + 3 * u, y0 + 3 * u, x0 + Math.min(w - 3 * u, 78 * u * k), y0 + 3 * u + 28 * u * k); c.drawRoundRect(gr, 4 * u, 4 * u, p);
             giroDer = gr.right; giroCy = gr.centerY(); giroAbajo = gr.bottom; giroIzq = gr.left;   // la pila se acomoda al lado; la carita de perfil, debajo
-            if (!llego) flecha(c, fx, fy, 9 * u * k, s.navDir, s.navForma);
+            if (!llego) flecha(c, fx, fy, 9 * u * k, s.navDir, s.navForma, s.navAng);
             float tx = llego ? x0 + 8 * u * k : fx + 15 * u * k, tw = x0 + 76 * u * k - tx;
             if (dist.isEmpty()) { tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextSize(6.5f * u * k); float an = tp.measureText(calle); texto(c, calle, tx, fy + 2.5f * u * k, Math.max(4 * u * k, 6.5f * u * k * Math.min(1, tw / Math.max(1, an))), TINTA, true, Paint.Align.LEFT, tw); }   // indicación sin metros
             else {
@@ -2002,21 +2002,47 @@ public class CubiCarro extends CarAppService {
             }
         }
 
-        private void flecha(Canvas c, float x, float y, float rr, String dir, int forma) {
-            flecha.rewind();
-            if (dir.equals("maps_recto")) {
-                flecha.moveTo(0, rr); flecha.lineTo(0, -rr); flecha.moveTo(-rr * 0.6f, -rr * 0.4f); flecha.lineTo(0, -rr); flecha.lineTo(rr * 0.6f, -rr * 0.4f);
-            } else if (forma == 3) {   // en U: sube, da la vuelta y baja
+        // La flecha del giro, igual que en Mapi: un tallo que sube y sale en el ángulo del giro (0 derecho, 90 derecha,
+        // -90 izquierda; suave 45, cerrado 135). Glorieta: el anillo con el recorrido contra el reloj hasta la salida.
+        // Salida, bifurcación e incorporación llevan la vía que no se toma en tenue. La U es su propio dibujo.
+        private final Path tenue = new Path();
+        private void flecha(Canvas c, float x, float y, float rr, String dir, int forma, int ang) {
+            flecha.rewind(); tenue.rewind();
+            int sg = dir.equals("maps_izq") ? -1 : 1;
+            if (dir.equals("maps_recto") && forma != 4) ang = 0;
+            else if (forma != 4 && forma != 3 && ang == 0) ang = sg * 90;   // sin ángulo (un giro viejo): 90 al lado que diga
+            if (forma == 3) {          // en U: sube, da la vuelta y baja
                 flecha.moveTo(-rr * 0.5f, rr); flecha.lineTo(-rr * 0.5f, -rr * 0.3f);
                 r.set(-rr * 0.5f, -rr * 0.85f, rr * 0.6f, rr * 0.25f); flecha.arcTo(r, 180, 180); flecha.lineTo(rr * 0.6f, rr * 0.7f);
                 flecha.moveTo(rr * 0.1f, rr * 0.25f); flecha.lineTo(rr * 0.6f, rr * 0.75f); flecha.lineTo(rr * 1.1f, rr * 0.25f);
-            } else {                   // giro a la derecha; a la izquierda es el mismo dibujo en espejo
-                flecha.moveTo(-rr * 0.5f, rr); flecha.lineTo(-rr * 0.5f, -rr * 0.3f); flecha.lineTo(rr * 0.7f, -rr * 0.3f);
-                flecha.moveTo(rr * 0.2f, -rr * 0.85f); flecha.lineTo(rr * 0.75f, -rr * 0.3f); flecha.lineTo(rr * 0.2f, rr * 0.25f);
+            } else if (forma == 4) {   // glorieta: se entra por abajo y se da la vuelta contra el reloj (por la derecha) hasta la salida
+                final float R = 0.5f * rr, oy = -0.1f * rr; final int a = ang >= 180 ? -125 : ang;   // la U sale abajo a la izquierda
+                tenue.addCircle(0, oy, R, Path.Direction.CW);
+                flecha.moveTo(0, 1.05f * rr); flecha.lineTo(0, oy + R);
+                r.set(-R, oy - R, R, oy + R); flecha.arcTo(r, 90, -(180 - a));   // de abajo (90°) hacia atrás, por la derecha
+                float dx = (float) Math.sin(Math.toRadians(a)), dy = (float) -Math.cos(Math.toRadians(a));
+                float ex = dx * (R + 0.6f * rr), ey = oy + dy * (R + 0.6f * rr);
+                flecha.lineTo(ex, ey); punta(ex, ey, dx, dy, 0.5f * rr);
+            } else if (forma == 7) {   // incorporarse: viene de un lado y entra a la vía
+                float ox = -sg * 0.75f * rr;
+                tenue.moveTo(0, rr); tenue.lineTo(0, 0.05f * rr);
+                flecha.moveTo(ox, rr); flecha.quadTo(ox, 0.2f * rr, 0, 0.05f * rr); flecha.lineTo(0, -0.95f * rr); punta(0, -0.95f * rr, 0, -1, 0.55f * rr);
+            } else {                   // giro (suave, normal o cerrado), salida o bifurcación
+                float dx = (float) Math.sin(Math.toRadians(ang)), dy = (float) -Math.cos(Math.toRadians(ang));
+                boolean cerr = Math.abs(ang) > 100;   // cerrado: el tallo más a un lado y más alto, para que la vuelta no lo cruce
+                float ox = -dx * (cerr ? 0.8f : 0.5f) * rr, py = (cerr ? -0.75f : -0.25f) * rr, L = (cerr ? 1.35f : 1.05f) * rr, ex = ox + dx * L, ey = py + dy * L;
+                flecha.moveTo(ox, rr); flecha.lineTo(ox, py); flecha.lineTo(ex, ey); punta(ex, ey, dx, dy, (cerr ? 0.45f : 0.55f) * rr);
+                if (forma == 5) { tenue.moveTo(ox, py); tenue.lineTo(ox, -1.1f * rr); }                            // la vía sigue derecho
+                if (forma == 6) { tenue.moveTo(ox, py); tenue.lineTo(ox - dx * 0.95f * rr, py + dy * 0.95f * rr); }  // el otro ramal
             }
-            c.save(); c.translate(x, y); if (dir.equals("maps_izq")) c.scale(-1, 1);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(rr * 0.34f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(AZUL);
+            c.save(); c.translate(x, y); if (forma == 3 && dir.equals("maps_izq")) c.scale(-1, 1);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+            if (!tenue.isEmpty()) { p.setStrokeWidth(rr * 0.22f); p.setColor((AZUL & 0x00ffffff) | 0x55000000); c.drawPath(tenue, p); }
+            p.setStrokeWidth(rr * 0.34f); p.setColor(AZUL);
             c.drawPath(flecha, p); c.restore(); p.setStyle(Paint.Style.FILL);
+        }
+        private void punta(float ex, float ey, float dx, float dy, float b) {   // la punta en V al final del trazo
+            flecha.moveTo(ex - dx * b - dy * b, ey - dy * b + dx * b); flecha.lineTo(ex, ey); flecha.lineTo(ex - dx * b + dy * b, ey - dy * b - dx * b);
         }
 
         // las calles que bajó el celular (en metros desde el centro, de a 3 m), giradas para que el rumbo quede hacia arriba
