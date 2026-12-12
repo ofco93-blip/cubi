@@ -557,6 +557,7 @@ function dobleToque(btn, textoNormal, accion) {
 const pend = {}; let sigId = 1;
 const TEXTO_BLE = { buscando: 'Buscando a Gigi…', conectando: 'Conectando con Gigi…', conectado: 'Gigi conectada', desconectado: 'Gigi desconectada',
   'no-encontrado': 'No encuentro a Gigi', apagado: 'Bluetooth apagado', 'sin-permiso': 'Falta permiso de Bluetooth', 'se-trabo': 'La conexión se trabó, buscando otra vez…' };
+function textoBle(s) { return TEXTO_BLE[s] || (s.startsWith('busqueda-fallo') ? 'El celular no dejó buscar a Gigi (' + s.slice(15) + '), reintento en 30 s' : s); }
 const PILL_BLE = { buscando: 'Gigi…', conectando: 'Gigi…', conectado: 'Gigi', desconectado: 'Gigi',
   'no-encontrado': 'Gigi', apagado: 'Gigi · sin BT', 'sin-permiso': 'Gigi · permiso' };
 function syncGigiVivo() {
@@ -568,7 +569,7 @@ function bleEstado(s) {
   $('dot').classList.toggle('on', vivo);
   $('dot').classList.toggle('warn', s === 'buscando' || s === 'conectando');
   $('connTxt').textContent = PILL_BLE[s] || 'Gigi';
-  $('bleNota').textContent = TEXTO_BLE[s] || s;
+  $('bleNota').textContent = textoBle(s);
   syncGigiVivo();
   if (vivo) { ini = true; estado(); }
 }

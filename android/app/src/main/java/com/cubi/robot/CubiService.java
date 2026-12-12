@@ -332,6 +332,14 @@ public class CubiService extends Service {
                     pararBusqueda();
                     conectar(r.getDevice());
                 }
+
+                @Override
+                public void onScanFailed(int codigo) {   // Android no dejó buscar (pasa en algunos Samsung): que se vea en la caja negra
+                    scanCb = null;
+                    ui.removeCallbacks(finBusqueda);
+                    avisar("busqueda-fallo-" + codigo);
+                    ui.postDelayed(buscarR, 30000);
+                }
             };
             ScanFilter f = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SRV)).build();
             ScanSettings cfg = new ScanSettings.Builder().setScanMode(rapidas > 0 ? ScanSettings.SCAN_MODE_LOW_LATENCY : ScanSettings.SCAN_MODE_BALANCED).build();
