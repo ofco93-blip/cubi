@@ -300,6 +300,7 @@ public class CubiService extends Service {
     private void avisar(String estado) {
         ultimoEstado = estado;
         js("bleEstado(" + JSONObject.quote(estado) + ")");
+        CubiCarroDatos.cada(this, "GIGI_BLE", 0, () -> estado);   // en la caja negra, para saber por qué no conecta
     }
 
     // ---------- buscar y conectar ----------
@@ -443,6 +444,16 @@ public class CubiService extends Service {
                 llega(v);
             }
         }, BluetoothDevice.TRANSPORT_LE);
+        // si la conexión se queda a medias (conectó pero nunca quedó lista), se suelta y se vuelve a buscar:
+        // antes gatt quedaba puesto y la app no volvía a buscar a Gigi nunca
+        final BluetoothGatt mio = gatt;
+        if (mio != null) ui.postDelayed(() -> {
+            if (gatt != mio || listo) return;
+            try { mio.disconnect(); mio.close(); } catch (Throwable ignored) { }
+            synchronized (cola) { if (gatt == mio) { gatt = null; ocupado = false; cola.clear(); enVuelo = null; } }
+            avisar("se-trabo");
+            buscar();
+        }, 25000);
     }
 
     // El robot responde "id|respuesta\n" en pedazos: se juntan hasta el salto de línea.
