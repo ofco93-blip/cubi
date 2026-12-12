@@ -378,6 +378,13 @@ pre.reg { margin: 0; max-height: 300px; overflow: auto; font: 14px/1.4 ui-monosp
         <div class="dos"><button class="btn" data-ev="whatsapp">WhatsApp</button><button class="btn" data-ev="llamada">Llamada</button></div>
       </div>
     </details>
+    <details class="mas" id="gigiCaja"><summary>Caja negra de Gigi</summary>
+      <div class="in">
+        <p class="note">Lo que le pasó a Gigi: cada arranque y por qué, cortes del USB, la pila y el celular. El tiempo es desde que prendió.</p>
+        <div class="tres"><button class="btn" id="gigiCajaCopiar">Copiar</button><button class="btn" id="gigiCajaVer">Actualizar</button><button class="btn" id="gigiCajaBorrar">Borrar</button></div>
+        <pre class="reg" id="gigiCajaTxt">…</pre>
+      </div>
+    </details>
   </div>
 </section>
 
@@ -947,6 +954,15 @@ document.querySelectorAll('details.mas').forEach(d => d.addEventListener('toggle
     $('caidaNota').hidden = !c; if (c) $('caidaNota').textContent = 'Último cierre inesperado: ' + c;
   }
 }));
+function gigiCaja() { api('/caja').then(t => { $('gigiCajaTxt').textContent = String(t).split('~').join('\n').trim() || '(vacía)'; }).catch(e => { $('gigiCajaTxt').textContent = e.message; }); }
+$('gigiCaja').addEventListener('toggle', () => { if ($('gigiCaja').open) gigiCaja(); });
+$('gigiCajaVer').onclick = gigiCaja;
+$('gigiCajaCopiar').onclick = () => { if (A() && A().copiar) { A().copiar('Caja negra de Gigi\n' + ($('gigiCajaTxt').textContent || '')); toast('Caja negra copiada'); } };
+$('gigiCajaBorrar').onclick = () => {   // dos toques: el primero pregunta
+  const b = $('gigiCajaBorrar');
+  if (b.textContent !== '¿Seguro?') { b.textContent = '¿Seguro?'; setTimeout(() => { b.textContent = 'Borrar'; }, 3000); return; }
+  b.textContent = 'Borrar'; api('/caja/borrar').then(gigiCaja).catch(e => toast(e.message));
+};
 $('carroCopiar').onclick = () => { if (A() && A().copiar) { A().copiar($('carroReg').textContent || ''); toast('Registro copiado'); } };
 $('carroCompartir').onclick = () => { if (A() && A().compartir) A().compartir($('carroReg').textContent || ''); };
 

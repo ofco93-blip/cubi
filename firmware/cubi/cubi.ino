@@ -864,7 +864,18 @@ uint8_t elegirRitmo(uint32_t now) {
 extern volatile bool bleOn;
 bool panelAbierto = false;
 int climaT = 0; String climaE;
-char arranque[48] = "";  // por qué arrancó la última vez y cuántas veces falló (energía o se colgó), para ver en la pantalla de la pila  // lo último que contó el celular del clima
+char arranque[48] = "";
+// Caja negra de Gigi: arranques (y por qué), la corriente del USB, la pila y el celular. Se guarda en la memoria
+// (sobrevive a los reinicios) y la app la trae con /caja para copiarla. Renglones separados con "~", lo último 3000 letras.
+RTC_NOINIT_ATTR uint32_t rtcVivo, rtcMarca;   // cuánto llevaba prendida: sobrevive a un reinicio por falla, no a quitarle la corriente
+void caja(const char *fmt, ...) {
+  char b[120]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof(b), fmt, ap); va_end(ap);
+  uint32_t s = millis() / 1000;
+  char l[150]; snprintf(l, sizeof(l), "%lum%02lus %s~", (unsigned long)(s / 60), (unsigned long)(s % 60), b);
+  String c = prefs.getString("caja", "") + l;
+  if (c.length() > 3000) c = c.substring(c.indexOf('~', c.length() - 3000) + 1);
+  prefs.putString("caja", c);
+}  // por qué arrancó la última vez y cuántas veces falló (energía o se colgó), para ver en la pantalla de la pila  // lo último que contó el celular del clima
 uint32_t panelHasta = 0;
 const float PANEL_BY = 300;                       // fila de botones (en lo que se ve, 448 x 368)
 float panelBx(int i) { return dib::W / 2 + (i - 1) * 146; }
@@ -1220,6 +1231,7 @@ void energiaUpdate(uint32_t now) {
   static int8_t usbAntes = -1;  // al conectarlo "come" energía feliz; al desconectarlo se sorprende (idea de Lumo)
   bool usb = pmuUsb;   // lo leyó la tarea del I2C (el loop no toca el bus)
   if (usbAntes >= 0 && usb != usbAntes && modo == NORMAL && !asis && !hayMusica) { despertar(now); reac(usb ? caras::AMOR : caras::SORPRESA); }
+  if (usbAntes >= 0 && usb != usbAntes) caja(usb ? "USB volvió (pila %u mV)" : "USB se cortó (pila %u mV)", (unsigned)pmuMv);
   usbAntes = usb;
   static bool usbVisto = false;  // si lo prendieron con batería sin USB (pruebas en la oficina), no se apaga por eso
   if (usb) usbVisto = true;
@@ -1235,6 +1247,7 @@ void energiaUpdate(uint32_t now) {
   bool vacia = bajas >= 10;
   if (vacia || (apagarConCarro && usbVisto && now - sinUsb > APAGAR_SIN_USB_SEG * 1000UL)) {   // se apagó el carro: se despide y se apaga
     // Se apaga del todo para cuidar la batería; el AXP2101 lo vuelve a prender al conectar el USB (o con el botón PWR).
+    caja(vacia ? "SE APAGA: pila vacía (%u mV)" : "SE APAGA: %u s sin USB (el carro se apagó)", vacia ? (unsigned)mv : (unsigned)((now - sinUsb) / 1000));
     emoBase = SUENO; setEmo(SUENO, 0); sonar(S_SUENO);
     for (uint32_t t0 = millis(); millis() - t0 < 2500;) { animar(millis()); pintar(millis()); delay(30); }
     brilloPanel(0);
@@ -1377,6 +1390,8 @@ String atender(const String &ruta, const Params &p, int &cod) {
     if (p.has("mg")) { micGan = constrain(p.get("mg").toInt(), 0, 7); if (es) es8311_microphone_gain_set(es, (es8311_mic_gain_t)micGan); if (placa175) es7210Gan(); }
     guardar(); return "ok";
   }
+  if (ruta == "/caja") return prefs.getString("caja", "(vacía)");
+  if (ruta == "/caja/borrar") { prefs.putString("caja", ""); prefs.putUShort("fallas", 0); return "ok"; }
   if (ruta == "/estado") {
     int bat = pmuOk && pmuPila ? pmuPct : -1;
     return String("{\"emo\":\"") + EMO_NOM[emo] + "\",\"modo\":" + modo + ",\"estado\":" + estado +
@@ -1579,6 +1594,10 @@ void setup() {
     if (energia || colgo) prefs.putUShort("fallas", fallas);
     snprintf(arranque, sizeof(arranque), "%s - fallas %u", energia ? "le faltó energía" : colgo ? "se colgó" : r == ESP_RST_POWERON ? "se prendió" : r == ESP_RST_SW ? "se reinició" : "otro", fallas);
     Serial.printf("Arranque: %s (razón %d)\n", arranque, (int)r);
+    bool vivoOk = rtcMarca == 0xCAB1A && r != ESP_RST_POWERON;
+    caja("-- ARRANCA v" VERSION ": %s", arranque);
+    if (vivoOk) caja("   antes llevaba %lum prendida", (unsigned long)(rtcVivo / 60));
+    rtcMarca = 0xCAB1A; rtcVivo = 0;
   }
   rotacion = prefs.getUChar("rot", ROTACION_INICIAL); volumen = prefs.getUChar("vol", VOLUMEN_INICIAL);
   sonidoOn = prefs.getBool("son", true); musicaOn = prefs.getBool("mus", true); musicaCel = prefs.getBool("mc", true);
@@ -1666,7 +1685,9 @@ void loop() {
   // Pantalla apagada tras MINUTOS_APAGAR sin nada; la despierta moverlo, tocarlo, un sonido o que se conecte el celular
   static bool bleAntes = false, pantallaOff = false;
   if (bleOn && !bleAntes) despertar(now);
+  if (bleOn != bleAntes) caja(bleOn ? "celular conectado" : "celular desconectado");
   bleAntes = bleOn;
+  rtcVivo = now / 1000;
   uint32_t oyo = tSonido;
   if (now - oyo < 1000 && oyo > lastMotion) despertar(now);
   bool apagar = now - lastMotion > MINUTOS_APAGAR * 60000UL && modo == NORMAL && !asis && !otaTotal && !reinicioEn;
