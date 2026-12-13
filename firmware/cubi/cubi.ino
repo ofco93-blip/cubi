@@ -867,7 +867,8 @@ int climaT = 0; String climaE;
 char arranque[48] = "";
 // Caja negra de Gigi: arranques (y por qué), la corriente del USB, la pila y el celular. Se guarda en la memoria
 // (sobrevive a los reinicios) y la app la trae con /caja para copiarla. Renglones separados con "~", lo último 3000 letras.
-RTC_NOINIT_ATTR uint32_t rtcVivo, rtcMarca;   // cuánto llevaba prendida: sobrevive a un reinicio por falla, no a quitarle la corriente
+RTC_NOINIT_ATTR uint32_t rtcVivo, rtcMarca;
+RTC_NOINIT_ATTR char rtcRuta[32], rtcUlt[32];   // la orden del celular que estaba atendiendo y la última que acabó: dicen qué la colgó
 void caja(const char *fmt, ...) {
   char b[120]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof(b), fmt, ap); va_end(ap);
   uint32_t s = millis() / 1000;
@@ -1524,6 +1525,7 @@ void bleAtender() {
         qs = amp < 0 ? String() : qs.substring(amp + 1);
       }
     }
+    strlcpy(rtcRuta, ruta.c_str(), sizeof rtcRuta);
     int cod; String r = atender(ruta, p, cod);
     String msg = id + "|" + (cod == 200 ? "" : "!") + r + "\n";
     for (int i = 0; bleOn && i < msg.length(); i += 180) {
@@ -1532,6 +1534,7 @@ void bleAtender() {
       bleTx->notify();
       delay(4);
     }
+    strlcpy(rtcUlt, rtcRuta, sizeof rtcUlt); rtcRuta[0] = 0;
     const uint32_t bu = micros() - b0;
     if (bu > 30000) nLento++;
     if (bu > mxBle) { mxBle = bu; rutaLenta = ruta; }
@@ -1597,6 +1600,12 @@ void setup() {
     bool vivoOk = rtcMarca == 0xCAB1A && r != ESP_RST_POWERON;
     caja("-- ARRANCA v" VERSION ": %s", arranque);
     if (vivoOk) caja("   antes llevaba %lum prendida", (unsigned long)(rtcVivo / 60));
+    if (vivoOk && colgo) {
+      rtcRuta[31] = rtcUlt[31] = 0;
+      caja("   %s; atendía: %s; la última: %s", r == ESP_RST_PANIC ? "falla del programa" : r == ESP_RST_TASK_WDT ? "una tarea se trabó" : r == ESP_RST_INT_WDT ? "trabado con interrupciones" : "vigilante",
+           rtcRuta[0] ? rtcRuta : "nada", rtcUlt[0] ? rtcUlt : "nada");
+    }
+    rtcRuta[0] = rtcUlt[0] = 0;
     rtcMarca = 0xCAB1A; rtcVivo = 0;
   }
   rotacion = prefs.getUChar("rot", ROTACION_INICIAL); volumen = prefs.getUChar("vol", VOLUMEN_INICIAL);
