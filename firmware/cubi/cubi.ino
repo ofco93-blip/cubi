@@ -814,6 +814,9 @@ void tareaPantalla(void *) {
     }
     if (px) { envioUs = micros() - t0; envioPx = px; if (envioUs > envioMax) envioMax = envioUs; }
     xSemaphoreGive(pantallaLibre);
+    // el envío al panel espera sin soltar el núcleo 0: con cuadros enteros seguidos (avisos de WhatsApp, el asistente,
+    // reacciones) no dejaba respirar a la tarea ociosa y el vigilante la reiniciaba a los 5 s ("una tarea se trabó")
+    vTaskDelay(1);
   }
 }
 // todo lo demás que le habla al panel espera a que no se esté mandando un cuadro
@@ -868,7 +871,11 @@ char arranque[48] = "";
 // Caja negra de Gigi: arranques (y por qué), la corriente del USB, la pila y el celular. Se guarda en la memoria
 // (sobrevive a los reinicios) y la app la trae con /caja para copiarla. Renglones separados con "~", lo último 3000 letras.
 RTC_NOINIT_ATTR uint32_t rtcVivo, rtcMarca;
-RTC_NOINIT_ATTR char rtcRuta[32], rtcUlt[32];   // la orden del celular que estaba atendiendo y la última que acabó: dicen qué la colgó
+RTC_NOINIT_ATTR char rtcRuta[32], rtcUlt[32];
+RTC_NOINIT_ATTR char rtcTarea[2][16];   // qué iba en cada núcleo cuando saltó el vigilante
+extern "C" void esp_task_wdt_isr_user_handler(void) {
+  for (int k = 0; k < 2; k++) { TaskHandle_t t = xTaskGetCurrentTaskHandleForCore(k); strlcpy(rtcTarea[k], t ? pcTaskGetName(t) : "?", sizeof rtcTarea[k]); }
+}   // la orden del celular que estaba atendiendo y la última que acabó: dicen qué la colgó
 void caja(const char *fmt, ...) {
   char b[120]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof(b), fmt, ap); va_end(ap);
   uint32_t s = millis() / 1000;
@@ -1604,6 +1611,7 @@ void setup() {
       rtcRuta[31] = rtcUlt[31] = 0;
       caja("   %s; atendía: %s; la última: %s", r == ESP_RST_PANIC ? "falla del programa" : r == ESP_RST_TASK_WDT ? "una tarea se trabó" : r == ESP_RST_INT_WDT ? "trabado con interrupciones" : "vigilante",
            rtcRuta[0] ? rtcRuta : "nada", rtcUlt[0] ? rtcUlt : "nada");
+      if (r == ESP_RST_TASK_WDT) { rtcTarea[0][15] = rtcTarea[1][15] = 0; caja("   iban: %s y %s", rtcTarea[0], rtcTarea[1]); }
     }
     rtcRuta[0] = rtcUlt[0] = 0;
     rtcMarca = 0xCAB1A; rtcVivo = 0;
