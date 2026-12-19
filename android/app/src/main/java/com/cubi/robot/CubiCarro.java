@@ -264,7 +264,8 @@ public class CubiCarro extends CarAppService {
                 if (pt.isEmpty()) {                                       // esto corre en cada cuadro: el hilo solo se abre cuando toca
                     final String n = q[0], d = q[1]; Long t = favBuscado.get(n + "\t" + d); long ya = System.currentTimeMillis();
                     if (CubiService.yo != null && (t == null || ya - t > 600000)) { favBuscado.put(n + "\t" + d, ya); new Thread(() -> favPunto(c, n, d)).start(); }
-                    continue;
+                    if (q[1].isEmpty()) continue;                            // sin punto ni dirección no hay a dónde ir
+                    // sin punto todavía (la dirección no se encontró): sale igual, sin tiempo; tocarlo busca la dirección
                 }
                 String low = q[0].toLowerCase(Locale.ROOT);
                 if (low.contains("casa") || low.contains("hogar") || low.contains("trabajo") || low.contains("oficina")) l.add(0, new String[]{q[0], q[1], pt, "fav"});
@@ -473,7 +474,7 @@ public class CubiCarro extends CarAppService {
                 lienzo.pila = prefs.getInt("carroPila", 0);
                 lienzo.zEsc = new float[]{0.7f, 0.56f, 0.43f}[prefs.getInt("carroZeldaTam", 0) % 3];   // la mascota, al 70% de lo que era
                 lienzo.gata = Lienzo.GATAS[mascota(prefs)];
-                lienzo.munecoForma = prefs.getInt("muneco", 0);   // cuál de las dos gatas (mismos clips, otra carpeta)
+                lienzo.munecoForma = prefs.getInt("muneco", 2);   // cuál de las dos gatas (mismos clips, otra carpeta)
                 lienzo.dibujar(c, a, firme, CubiService.yo, prefs.getInt("carroVista", prefs.getBoolean("carroSola", false) ? 1 : 0), prefs.getInt("ojos", 0xffffff), true, prefs.getInt("carroFondo", -1));   // siempre una gata (Gigi ya no va en esta pantalla)
                 final String f = lienzo.falla;   // lo que falló al leer los clips (sale en letra chiquita y aquí queda guardado)
                 if (f != null) CubiCarroDatos.cada(getCarContext(), "CLIP_FALLA", 60000, () -> f + " | assets=" + (lienzo.assets != null) + " gata=" + lienzo.gata);
@@ -499,7 +500,7 @@ public class CubiCarro extends CarAppService {
             SharedPreferences p = getCarContext().getSharedPreferences("cubi", 0);
             float tope = CubiService.topeClaude(getCarContext());
             ItemList lista = new ItemList.Builder()
-                    .addItem(fila("Muñequito (tócalo para hablarle)", MUNECOS[p.getInt("muneco", 0) % 3], () -> p.edit().putInt("muneco", (p.getInt("muneco", 0) + 1) % 3).apply()))
+                    .addItem(fila("Muñequito (tócalo para hablarle)", MUNECOS[p.getInt("muneco", 2) % 3], () -> p.edit().putInt("muneco", (p.getInt("muneco", 2) + 1) % 3).apply()))
                     .addItem(fila("Tope de Claude al mes", String.format(Locale.US, "US$%.0f · este mes van US$%.2f", tope, CubiService.gastoMes(getCarContext())),
                             () -> p.edit().putFloat("topeClaude", tope < 2 ? 2 : tope < 5 ? 5 : tope < 10 ? 10 : tope < 20 ? 20 : 2).apply()))
                     .build();
@@ -604,13 +605,15 @@ public class CubiCarro extends CarAppService {
                     // adentro de zelda(), después del fondo y antes de ella. La letra va abajo, en una tarjeta bajita.
                     final float aL = a.left, aT = a.top, aR = a.right, aW = a.width(), mZ = m, uZ = u, aB = a.bottom;
                     reprAncho = musica;                                                         // la letra ya no va en su caja: va dentro del reproductor de la barra
-                    karAlto = google && reprAncho && s != null && s.hayLetra() ? Math.max(a.height() * 0.2f, 30) * 1.2f + u : 0;   // lo que ocupa la letra: se le pide a Google que deje el carrito más arriba
+                    karAlto = google && reprAncho && s != null && s.hayLetra() ? Math.max(a.height() * 0.2f, 30) * 1.2f * Lienzo.CAJA + u : 0;   // lo que ocupa la letra: se le pide a Google que deje el carrito más arriba
                     final float abajo = a.bottom - Math.max(a.height() * (reprAncho ? 0.2f : 0.16f), 30) - m;
                     final boolean mapZ = !google && s != null && (hayMapa || (nav && s.carroDatos != null && !Double.isNaN(s.posLat))), navZ = mapZ && nav;
                     final Canvas cZ = c; final CubiService sZ = s;
                     final boolean navG = google && nav && s != null;
                     sinHora = (navZ || navG) && zEsc < 1;                                                 // el aviso del giro ocupa el puesto de la hora
-                    detras = google ? () -> { googleR.set(0, 0, cZ.getWidth(), cZ.getHeight()); googleM.set(googleR.right - aR, aT, googleR.right - aR, googleR.bottom - abajo - mZ + karAlto); /* igual a los dos lados: la flecha del carro va en la mitad */ cZ.drawRect(googleR, borra); if (navG) tarjetaGiro(cZ, sZ, zEsc < 1 ? aL : googleM.left, Math.max(uZ, aT - 5 * uZ), 81 * uZ, uZ, 1); }   // toda la pantalla: Zelda y la barra flotan sobre el mapa
+                    detras = google ? () -> { googleR.set(0, 0, cZ.getWidth(), cZ.getHeight()); float pisoG = abajo + mZ - karAlto;   // hasta dónde se ve el mapa: el borde de arriba de la letra (o de la barra)
+                        // sin ruta, el carrito centrado en un hueco bajito pegado a ese borde: queda justo encima; navegando, el hueco de siempre
+                        googleM.set(googleR.right - aR, navG ? aT : Math.max(aT, pisoG - 26 * uZ), googleR.right - aR, googleR.bottom - pisoG); /* igual a los dos lados: la flecha del carro va en la mitad */ cZ.drawRect(googleR, borra); if (navG) tarjetaGiro(cZ, sZ, zEsc < 1 ? aL : googleM.left, Math.max(uZ, aT - 5 * uZ), 81 * uZ, uZ, 1); }   // toda la pantalla: Zelda y la barra flotan sobre el mapa
                             : !mapZ ? null : () -> {
                         float iz = Math.max(zLibre, aL + aW * 0.3f * zEsc);
                         sinCaja = true; this.corte = abajo + mZ; mapaExt = iz - aL;
@@ -755,7 +758,7 @@ public class CubiCarro extends CarAppService {
                         texto(c, o[0], tx, ry + 5.1f * u, 3.8f * u, 0xffffffff, true, Paint.Align.LEFT, cabeR);
                         double[] t = recT.get(o[2]); String mn = "", km = "";
                         if (t != null) { int mm = (int) Math.max(1, Math.round(t[0] / 60)); mn = mm < 60 ? mm + " min" : mm / 60 + " h " + mm % 60 + " min"; km = CubiGoogleApis.km(t[1]); }
-                        else if (!Double.isNaN(s.posLat)) { String[] pt = o[2].split(","); km = "≈ " + CubiGoogleApis.km(CubiRadares.metros(s.posLat, s.posLon, Double.parseDouble(pt[0].trim()), Double.parseDouble(pt[1].trim()))); }
+                        else if (!Double.isNaN(s.posLat) && Buscar.esPunto(o[2])) { String[] pt = o[2].split(","); km = "≈ " + CubiGoogleApis.km(CubiRadares.metros(s.posLat, s.posLon, Double.parseDouble(pt[0].trim()), Double.parseDouble(pt[1].trim()))); }
                         boolean lento = t != null && t[0] > t[2] * 1.25 + 60;   // va más lento de lo normal: los minutos en amarillo, como Google
                         tp.setTypeface(Typeface.DEFAULT); tp.setTextSize(3.2f * u); float wm = mn.isEmpty() ? 0 : tp.measureText(mn);
                         if (!mn.isEmpty()) texto(c, mn, tx, ry + 9.4f * u, 3.2f * u, lento ? 0xffffd24d : 0xe6ffffff, false, Paint.Align.LEFT, cabeR);
@@ -1190,7 +1193,7 @@ public class CubiCarro extends CarAppService {
             float bw = b.getWidth(), bh = b.getHeight(), cxg = senala ? CENTRO_GIRO : CENTRO[gi], ejeZ = x0 + (920 - CENTRO[gi]) * scz + zDx;
             // con el mapa de Google no hay repisa: va exactamente encima de la pastilla del clima (su borde de arriba)
             burbujaAlta = google && estilo == 2;
-            float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * BAJA_PATAS[gi] : repisa;   // + : las patas montadas sobre la pastilla (cada gata a su altura)   // Zelda se para encima de la burbuja (la alta)
+            float cjZ = reprAncho ? caja * 0.8f : caja, pisoZ = google && estilo == 2 ? y1 - caja / 2 - cjZ * 0.37f - cjZ * 0.74f * ALTA + cjZ * BAJA_PATAS[gi] * ze : repisa;   // + : las patas montadas sobre la pastilla (cada gata a su altura)   // Zelda se para encima de la burbuja (la alta)
             if (conBarra) barra(c, x0, y1 - caja, x1, y1, sv, horaGrande && !(estilo == 2 && sinHora) ? "" : hora, musicaZ && !(conTexto && sv != null && sv.letraAhora.isEmpty()));   // la pastilla primero y ella encima: sus patas tapan el bordecito blanco
             // En el salto y en el frenón crece o sube más de lo que cabe hasta el borde de arriba: se achica y se baja lo justo.
             float ez = scz, yb = pisoZ;                               // escala, y dónde queda el borde de abajo de su cuadro
@@ -1377,13 +1380,13 @@ public class CubiCarro extends CarAppService {
         private void tiempos(final CubiService s, final java.util.List<String[]> rec) {
             if (recPidiendo || !CubiGoogleApis.hay(s) || Double.isNaN(s.posLat)) return;
             long ahora = System.currentTimeMillis(); boolean faltan = false;
-            for (String[] o : rec) if (!recT.containsKey(o[2])) faltan = true;
+            for (String[] o : rec) if (Buscar.esPunto(o[2]) && !recT.containsKey(o[2])) faltan = true;
             if (!faltan && !Double.isNaN(recLa) && CubiRadares.metros(recLa, recLo, s.posLat, s.posLon) < 500 && ahora - recCuando < 600000) return;
             if (faltan && ahora - recCuando < 30000) return;                 // si Google no contestó, no se insiste cada cuadro
             recPidiendo = true; recLa = s.posLat; recLo = s.posLon; recCuando = ahora;
             final double la0 = s.posLat, lo0 = s.posLon;
             new Thread(() -> {
-                try { for (String[] o : rec) { String[] pt = o[2].split(","); double[] t = CubiGoogleApis.tiempo(s, la0, lo0, Double.parseDouble(pt[0].trim()), Double.parseDouble(pt[1].trim())); if (t != null) recT.put(o[2], t); } }
+                try { for (String[] o : rec) { if (!Buscar.esPunto(o[2])) continue; String[] pt = o[2].split(","); double[] t = CubiGoogleApis.tiempo(s, la0, lo0, Double.parseDouble(pt[0].trim()), Double.parseDouble(pt[1].trim())); if (t != null) recT.put(o[2], t); } }
                 catch (Throwable ignored) { }
                 finally { recPidiendo = false; }
             }).start();
@@ -1565,7 +1568,7 @@ public class CubiCarro extends CarAppService {
         // La letra como en karaoke: el renglón que se canta, completo y grande, y apagado el que sigue. Va encima del mapa de
         // Google, arriba del reproductor, SOLO si el carrito (medido en el mapa) no está ahí; si está, va dentro del reproductor
         // en vez del título. Con el mapa propio va siempre adentro. En las partes sin voz se quita.
-        static final float LETRA = 0.6f;                              // la letra de la canción, más chica (pedido: al 60%)
+        static final float LETRA = 0.6f, CAJA = 0.65f;               // la letra de la canción al 60 % y su cuadro más bajito
         private String karT = ""; private float karW, karH, karTam; private String[] karL = {};
         private String[] partir(String t, float w, int max) {         // hasta max renglones que quepan en w, con el tamaño que tenga tp; lo que sobre, con puntos
             java.util.ArrayList<String> l = new java.util.ArrayList<>(); String r = ""; String[] q = t.trim().split("\\s+");
@@ -1595,7 +1598,7 @@ public class CubiCarro extends CarAppService {
         }
         private boolean cantan(CubiService sv) { return sv.hayLetra() && !sv.letraAhora.isEmpty() && android.os.SystemClock.elapsedRealtime() - sv.letraCuando <= 4000; }
         private void karaoke(Canvas c, float x0, float y1, float x1, float u, CubiService sv) {
-            float y0 = y1 - 24 * u, mg = 4.5f * u;
+            float y0 = y1 - 24 * CAJA * u, mg = 4.5f * u;
             karY = y0;
             if (colAntes > y0 - u) x1 -= (pila == 2 ? 21 : 15) * u;   // la columna de botones baja hasta aquí: la letra le deja su puesto
             float w = x1 - x0 - 2 * mg;
@@ -1606,8 +1609,8 @@ public class CubiCarro extends CarAppService {
             if (karAdentro || !cantan(sv)) return;
             boolean sigue = !sv.letraSigue.isEmpty();
             p.setStyle(Paint.Style.FILL); p.setColor(0xc9070c18); c.drawRoundRect(x0, y0, x1, y1, 4.5f * u, 4.5f * u, p);
-            letraGrande(c, sv.letraAhora, x0 + mg, y0 + 2 * u, w, (sigue ? 15f : 20f) * u, 7.5f * LETRA * u, 4.4f * LETRA * u);
-            if (sigue) texto(c, sv.letraSigue, x0 + mg, y1 - 2.6f * u, 4.3f * LETRA * u, 0xa6ffffff, false, Paint.Align.LEFT, w);
+            letraGrande(c, sv.letraAhora, x0 + mg, y0 + 1.5f * u, w, (sigue ? 15f : 20f) * CAJA * u, 7.5f * LETRA * u, 4.4f * LETRA * u);
+            if (sigue) texto(c, sv.letraSigue, x0 + mg, y1 - 2f * u, 4.3f * LETRA * u, 0xa6ffffff, false, Paint.Align.LEFT, w);
         }
         // El reproductor ancho (estilo del de Samsung): una tarjeta con la carátula de fondo, oscurecida; la canción, debajo el
         // artista y la línea de avance con su ola; a la derecha los botones y el disco. La letra la pone karaoke().
