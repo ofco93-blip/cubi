@@ -1139,8 +1139,8 @@ public class CubiCarro extends CarAppService {
                 boolean llueve = "lluvia".equals(cc), sol = "calor".equals(cc) || est.contains("sol") || est.contains("despej");
                 if (sol && deNoche()) sol = false;                    // de noche no hay sol
                 if (sol) {                                             // el sol donde va en el cielo: sale a la izquierda a las 6 am, arriba a mediodía, se pone a la derecha a las 6 pm
-                    java.util.Calendar cal = java.util.Calendar.getInstance();
-                    float dia = Math.max(0, Math.min(1, (cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE) - 360) / 720f));
+                    java.util.Calendar hoy = java.util.Calendar.getInstance();
+                    float dia = Math.max(0, Math.min(1, (hoy.get(java.util.Calendar.HOUR_OF_DAY) * 60 + hoy.get(java.util.Calendar.MINUTE) - 360) / 720f));
                     float sx = fx0 + (fx1 - fx0) * (0.08f + 0.84f * dia), sy = fy0 + vh * (0.1f + 0.4f * (1 - (float) Math.sin(Math.PI * dia))), sr = vh * 0.2f; int a = (int) (70 + 130 * ft);
                     p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(vh * 0.022f); p.setColor(0xffffc94d); p.setAlpha(a);
                     double g0 = (ahora % 40000) / 40000.0 * Math.PI * 2;
