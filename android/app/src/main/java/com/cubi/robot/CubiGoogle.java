@@ -302,8 +302,8 @@ final class CubiGoogle {
         if (lienzo == null || vista == null) return;
         lienzo.invalidate();
         lat = la; lon = lo;
-        int t = tonoDe(ctx.getSharedPreferences("cubi", 0).getInt("carroFondo", -1));
-        if (mapa != null && t != tonoPuesto) { tonoPuesto = t; tono = t; try { mapa.setMapStyle(new com.google.android.gms.maps.model.MapStyleOptions(estilo(t))); } catch (Throwable e) { } }
+        int tn = tonoDe(ctx.getSharedPreferences("cubi", 0).getInt("carroFondo", -1));
+        if (mapa != null && tn != tonoPuesto) { tonoPuesto = tn; tono = tn; try { mapa.setMapStyle(new com.google.android.gms.maps.model.MapStyleOptions(estilo(tn))); } catch (Throwable e) { } }
         if (mapa != null && tocado == 0) try { rumboG = mapa.getCameraPosition().bearing; rumboGT = System.currentTimeMillis(); } catch (Throwable ignored) { }
         if (mapa != null) try { carroTic(la, lo); } catch (Throwable ignored) { }
         if (mapa != null && !Double.isNaN(la) && (CubiRadares.version != radVer || Double.isNaN(radLa) || CubiRadares.metros(radLa, radLo, la, lo) > 8000)) ponerRadares(la, lo);
