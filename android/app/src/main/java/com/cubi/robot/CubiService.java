@@ -2101,11 +2101,12 @@ public class CubiService extends Service {
     private long flechaCuando;
     // el último giro, para la pantalla del carro
     volatile String navDir = "", navCalle = "";
-    volatile int navForma, navAng;   // navAng: hacia dónde sale, en grados (0 derecho, 90 derecha, -90 izquierda, 180 en U)
-    // forma: 0 giro, 1 suave, 2 cerrado, 3 en U, 4 glorieta, 5 salida o rampa, 6 mantenerse o bifurcación, 7 incorporarse
+    volatile int navForma, navAng, navNum;   // navAng: hacia dónde sale, en grados (0 derecho, 90 derecha, -90 izquierda, 180 en U); navNum: la salida de la glorieta (0 si no se sabe)
+    // forma: 0 giro, 1 suave, 2 cerrado, 3 en U, 4 glorieta, 5 salida, 6 bifurcación, 7 incorporarse, 8 mantenerse,
+    // 9 entrar a la vía rápida, 10 salir de la glorieta, 11 arrancar, 12 destino, 13 ferry
     static int angulo(int forma, String dir) {
         int s = dir.equals("maps_izq") ? -1 : dir.equals("maps_der") ? 1 : 0;
-        return s * (forma == 1 || forma == 5 ? 45 : forma == 2 ? 135 : forma == 3 ? 180 : forma == 6 || forma == 7 ? 35 : 90);
+        return forma >= 10 ? 0 : s * (forma == 1 || forma == 5 || forma == 9 ? 45 : forma == 2 ? 135 : forma == 3 ? 180 : forma == 6 || forma == 7 || forma == 8 ? 35 : 90);
     }
     volatile double navMetros = -1;
     volatile long navMetrosCuando;         // cuándo llegaron esos metros (Maps los manda cada tanto; Mapi descuenta lo andado)
@@ -2197,13 +2198,14 @@ public class CubiService extends Service {
         if (glorieta && sm.find())                      // en la glorieta lo que sirve es cuál salida
             calle = "Salida " + (sm.group(1) != null ? sm.group(1) : sm.group(3) != null ? sm.group(3) : "" + (1 + Arrays.asList("primera", "segunda", "tercera", "cuarta", "quinta").indexOf(sm.group(2))));
         if (calle.length() > 26) calle = calle.substring(0, 26).trim();
-        int ang = angulo(forma, dir);
+        int ang = angulo(forma, dir), num = 0;
         if (glorieta) {                                // la salida de la glorieta: por el número (se gira contra el reloj) o por el lado
             Matcher gn = SALIDA.matcher(s); int n = 0;
             if (gn.find()) n = gn.group(1) != null ? Integer.parseInt(gn.group(1)) : gn.group(3) != null ? Integer.parseInt(gn.group(3)) : 1 + Arrays.asList("primera", "segunda", "tercera", "cuarta", "quinta").indexOf(gn.group(2));
+            num = n;
             ang = n >= 1 && n <= 4 ? new int[]{90, 0, -90, 180}[n - 1] : dir.equals("maps_izq") ? -90 : dir.equals("maps_der") ? 90 : 0;
         }
-        navDir = dir; navForma = forma; navAng = ang; navMetros = metros; navMetrosCuando = System.currentTimeMillis(); navCalle = calle;
+        navDir = dir; navForma = forma; navAng = ang; navNum = Math.max(0, num); navMetros = metros; navMetrosCuando = System.currentTimeMillis(); navCalle = calle;
         // como la voz de Maps: cada giro se avisa tres veces y entre aviso y aviso Cubi sigue en lo suyo:
         // con tiempo (800 m), cuando falta poco (300 m) y cuando ya toca (80 m). Derecho, una sola vez.
         String etapa = recto ? "recto" : metros < 0 ? "cerca" : metros <= 80 ? "ya" : metros <= 300 ? "cerca" : "lejos";

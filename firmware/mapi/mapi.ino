@@ -364,9 +364,8 @@ static void mapaPos(float x, float y, float r) {
   fijoX = x; fijoY = y; fijoR = r; fijoT = tAhora; mapaT = tAhora;
 }
 char giroDir[8] = "", giroCalle[40] = "", llegaTxt[8] = ""; int giroM = -1, faltaM = -1; float giroT = -100;
-// la forma del giro (como la pantalla del carro): 0 giro, 1 suave, 2 cerrado, 3 en U, 4 glorieta, 5 salida, 6 bifurcación,
-// 7 incorporarse; -1 si la app no la manda. giroA: hacia dónde sale en grados (0 derecho, 90 derecha, -90 izquierda)
-int giroF = -1, giroA = 0;
+// la forma del giro (como la pantalla del carro, ver flecha()); -1 si la app no la manda. giroA: hacia dónde sale en grados (0 derecho, 90 derecha, -90 izquierda)
+int giroF = -1, giroA = 0, giroN = 0;   // giroN: la salida de la glorieta (0 si no se sabe)
 int pilaB = -1, pilaReal = -1, pilaWltp = -1; bool pilaCarga = false; float pilaKw = 0, pilaHoras = -1, pilaProm = 0;
 // los km que se muestran: el WLTP del carro (pedido: el calculado con el consumo salía muy alterado); el otro si no hay WLTP
 static int kmPila() { return pilaWltp >= 0 ? pilaWltp : pilaReal; }
@@ -435,7 +434,7 @@ static void orden(const String &linea) {
   } else if (ruta == "/giro") {   // d: izq, der, u_izq, u_der (vuelta en U), recto, fin o vacío (sin ruta); m: metros; c: la calle
     strlcpy(giroDir, valor(q, "d").c_str(), sizeof giroDir); giroM = tiene(q, "m") ? valor(q, "m").toInt() : -1;
     strlcpy(giroCalle, valor(q, "c").c_str(), sizeof giroCalle); giroT = tAhora;
-    giroF = tiene(q, "f") ? valor(q, "f").toInt() : -1; giroA = valor(q, "a").toInt();
+    giroF = tiene(q, "f") ? valor(q, "f").toInt() : -1; giroA = valor(q, "a").toInt(); giroN = valor(q, "n").toInt();
   } else if (ruta == "/llega") { strlcpy(llegaTxt, valor(q, "h").c_str(), sizeof llegaTxt); faltaM = tiene(q, "d") ? valor(q, "d").toInt() : -1; faltaT = tiene(q, "t") ? valor(q, "t").toInt() : -1; }
   else if (ruta == "/pila") {
     pilaViaje = tiene(q, "v") ? valor(q, "v").toFloat() : -1; pilaHoy = tiene(q, "q") ? valor(q, "q").toFloat() : -1;
@@ -674,59 +673,82 @@ static uint16_t *acostar() {
     }
   return chico;
 }
-// la flecha del giro
+// La flecha del giro, como las de Waze (igual que CubiCarro.flecha): trazo blanco grueso con la punta rellena y la vía que
+// no se toma en tenue. Las medidas van en S; los dibujos de un lado se hacen hacia la derecha y para la izquierda se voltean.
+struct Linea {   // un trazo de puntos; d(): distancia (sin grosor), 1e9 si no hay trazo (como método: el .ino no le arma prototipo)
+  float x[12], y[12]; int n = 0;
+  float d(float px, float py) const {
+    if (n < 2) return 1e9f;
+    float m = 1e18f;
+    for (int i = 1; i < n; i++) {
+      const float ax = x[i - 1], ay = y[i - 1], bx = x[i] - ax, by = y[i] - ay, qx = px - ax, qy = py - ay, h = lim((qx * bx + qy * by) / (bx * bx + by * by + 1e-6f), 0, 1), dx = qx - bx * h, dy = qy - by * h;
+      m = fminf(m, dx * dx + dy * dy);
+    }
+    return raiz(m);
+  }
+};
+// un arco de la flecha: desde a0 grados (0 a la derecha, 90 abajo) recorriendo s grados (negativo: contra el reloj en la pantalla)
+struct ArcoF {
+  float cx = 0, cy = 0, r = 0, a0 = 0, s = 0;
+  float d(float px, float py) const {
+    if (r <= 0) return 1e9f;
+    const float t = atan2f(py - cy, px - cx) * 180 / PI, rel = fmodf((t - a0) * (s < 0 ? -1 : 1) + 720, 360);
+    return rel <= fabsf(s) + 0.5f ? fabsf(dCirculo(px, py, cx, cy, r)) : 1e9f;
+  }
+};
+// giroF: 0-2 giro por ángulo (giroA), 3 U, 4 glorieta (giroN: la salida), 5 salida, 6 bifurcación, 7 incorporarse,
+// 8 mantenerse, 9 entrar a la vía rápida, 10 salir de la glorieta, 11 arrancar, 12 destino, 13 ferry
 static void flecha(float cx, float cy, float k, const char *dir, float al = 1) {   // al: transparencia (la tenue de la barra)
-  if (!strcmp(dir, "fin")) {
-    figura(cx - k, cy - k, cx + k, cy + k, Col{255, 107, 94}, al, [=](float x, float y) { return fabsf(dCirculo(x, y, cx, cy, k * 0.36f)) - k * 0.09f; });
-    disco(cx, cy, k * 0.13f, Col{255, 107, 94}, al); return;
-  }
-  const float w = k * 0.2f;
-  // Igual que la pantalla del carro (CubiCarro.flecha), en unidades de rr: el tallo sube y sale en el ángulo del giro;
-  // glorieta con el recorrido contra el reloj; salida, bifurcación e incorporación con la vía que no se toma en tenue.
+  const float S = k * 0.55f, W = S * 0.26f, WT = S * 0.11f;
   const Col TEN{150, 160, 180};
-  const float rr = k * 0.55f, wt = w * 0.32f;
-  // la punta en V: dos trazos que salen de la punta hacia atrás
-  auto v = [&](float x, float y, float ex, float ey, float dx, float dy, float b) {
-    return fminf(dSegmento(x, y, ex, ey, ex - dx * b - dy * b, ey - dy * b + dx * b, w / 2), dSegmento(x, y, ex, ey, ex - dx * b + dy * b, ey - dy * b - dx * b, w / 2));
-  };
-  if (giroF == 4) {   // glorieta: se entra por abajo y se da la vuelta contra el reloj (por la derecha) hasta la salida
-    const float R = rr * 0.5f, oy = cy - rr * 0.1f, a = giroA >= 180 ? -125 : giroA, dx = sinf(a * PI / 180), dy = -cosf(a * PI / 180);
-    const float qx = cx + dx * R, qy = oy + dy * R, ex = cx + dx * (R + rr * 0.6f), ey = oy + dy * (R + rr * 0.6f);
-    figura(cx - k, cy - k, cx + k, cy + k, TEN, al * 0.5f, [=](float x, float y) { return fabsf(dCirculo(x, y, cx, oy, R)) - wt; });
-    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) {
-      const float ang = atan2f(x - cx, -(y - oy)) * 180 / PI;   // 0 arriba, 90 derecha, ±180 abajo
-      const float arco = ang >= a || ang <= -179 ? fabsf(dCirculo(x, y, cx, oy, R)) - w / 2 : 1e9f;
-      return fminf(fminf(dSegmento(x, y, cx, cy + rr * 1.05f, cx, oy + R, w / 2), arco), fminf(dSegmento(x, y, qx, qy, ex, ey, w / 2), v(x, y, ex, ey, dx, dy, rr * 0.5f))); });
-    return;
+  const bool izq = !strcmp(dir, "izq") || !strcmp(dir, "u_izq"), recto = !strcmp(dir, "recto"), fin = !strcmp(dir, "fin");
+  int f = fin ? 12 : giroF >= 0 ? giroF : !strncmp(dir, "u_", 2) ? 3 : 0, a = giroA;   // sin forma (la app vieja): por la dirección
+  if (recto && f != 4 && f < 10) f = 0;
+  if (f <= 2) { if (recto) a = 0; else if (giroF < 0 || a == 0) a = izq ? -90 : 90; }
+  const float m = izq && (f == 3 || (f >= 5 && f <= 9) || (f == 12 && !recto && !fin)) ? -1 : 1;
+  Linea L0, L1, T; ArcoF A, TA; float hx[3], hy[3]; bool cab = false; float pinU = 0, pinV = 0, pinR = 0, punto = 0;
+  auto P = [&](Linea &l, float u, float v) { if (l.n < 12) { l.x[l.n] = cx + m * S * u; l.y[l.n] = cy + S * v; l.n++; } };
+  auto Cub = [&](Linea &l, float u0, float v0, float u1, float v1, float u2, float v2, float u3, float v3) {
+    for (int i = 1; i <= 5; i++) { const float t = i / 5.f, q = 1 - t; P(l, q * q * q * u0 + 3 * q * q * t * u1 + 3 * q * t * t * u2 + t * t * t * u3, q * q * q * v0 + 3 * q * q * t * v1 + 3 * q * t * t * v2 + t * t * t * v3); } };
+  auto Arc = [&](ArcoF &r, float u, float v, float R, float a0, float sw) { r.cx = cx + m * S * u; r.cy = cy + S * v; r.r = S * R; r.a0 = m < 0 ? 180 - a0 : a0; r.s = m * sw; };
+  auto Cab = [&](float u, float v, float du, float dv) {   // la punta: un triángulo desde la base del trazo
+    const float X[3] = {u + du * .5f, u - dv * .4f, u + dv * .4f}, Y[3] = {v + dv * .5f, v + du * .4f, v - du * .4f};
+    for (int i = 0; i < 3; i++) { hx[i] = cx + m * S * X[i]; hy[i] = cy + S * Y[i]; } cab = true; };
+  auto Giro = [&](float ag, bool salida) {   // por ángulo (cerrado: el tallo más a un lado y más alto, para que la vuelta no lo cruce)
+    const float dx = sinf(ag * PI / 180), dy = -cosf(ag * PI / 180); const bool cerr = fabsf(ag) > 100;
+    const float ox = -dx * (cerr ? .75f : .45f), py = cerr ? -.65f : -.2f, L = cerr ? .95f : .72f, bx = ox + dx * L, by = py + dy * L;
+    P(L0, ox, 1); P(L0, ox, py); P(L0, bx, by); Cab(bx, by, dx, dy);
+    if (salida) { P(T, ox, py + .2f); P(T, ox, -1); } };
+  switch (f) {
+    case 3: P(L0, -.5f, 1); P(L0, -.5f, -.3f); Arc(A, .05f, -.3f, .55f, 180, 180); P(L1, .6f, -.3f); P(L1, .6f, .15f); Cab(.6f, .15f, 0, 1); break;
+    case 4: {
+      const float R = .42f, oy = -.05f, ag = a >= 180 ? -150 : a, dx = sinf(ag * PI / 180), dy = -cosf(ag * PI / 180);
+      Arc(TA, 0, oy, R, 0, 360); P(L0, 0, 1); P(L0, 0, oy + R); Arc(A, 0, oy, R, 90, -(180 - ag));
+      P(L1, dx * R, oy + dy * R); P(L1, dx * (R + .15f), oy + dy * (R + .15f)); Cab(dx * (R + .15f), oy + dy * (R + .15f), dx, dy); break;
+    }
+    case 5: Giro(40, true); break;
+    case 6: { const float dx = .574f, dy = -.819f; P(T, 0, .3f); P(T, -dx * .85f, .3f + dy * .85f); P(L0, 0, 1); P(L0, 0, .3f); P(L0, dx * .6f, .3f + dy * .6f); Cab(dx * .6f, .3f + dy * .6f, dx, dy); break; }
+    case 7: P(T, 0, 1); P(T, 0, -.9f); P(L0, -.7f, 1); for (int i = 1; i <= 5; i++) { const float t = i / 5.f, q = 1 - t; P(L0, -.7f * (q * q + 2 * q * t), q * q + 2 * q * t * .2f + t * t * .05f); } P(L0, 0, -.35f); Cab(0, -.35f, 0, -1); break;
+    case 8: P(T, -.15f, .35f); P(T, -.15f, -.95f); P(L0, -.15f, 1); P(L0, -.15f, .4f); Cub(L0, -.15f, .4f, -.15f, .1f, .3f, .15f, .3f, -.15f); P(L0, .3f, -.3f); Cab(.3f, -.3f, 0, -1); break;
+    case 9: P(T, .4f, 1); P(T, .4f, -.95f); P(L0, -.4f, 1); P(L0, -.4f, .45f); Cub(L0, -.4f, .45f, -.4f, .05f, .4f, .15f, .4f, -.2f); P(L0, .4f, -.3f); Cab(.4f, -.3f, 0, -1); break;
+    case 10: Arc(TA, 0, .15f, .42f, -90, -180); Arc(A, 0, .15f, .42f, 10, -90); P(L1, .073f, -.264f); P(L1, 0, -.4f); Cab(0, -.4f, 0, -1); break;
+    case 11: punto = .17f; P(L0, 0, .5f); P(L0, 0, -.35f); Cab(0, -.35f, 0, -1); break;
+    case 12: if (recto || fin) { pinU = 0; pinV = -.35f; pinR = .36f; } else { P(L0, -.3f, 1); P(L0, -.3f, -.35f); Cab(-.3f, -.35f, 0, -1); pinU = .45f; pinV = -.1f; pinR = .24f; } break;
+    case 13: {
+      float X[4] = {cx - .62f * S, cx + .62f * S, cx + .42f * S, cx - .42f * S}, Y[4] = {cy + .05f * S, cy + .05f * S, cy + .42f * S, cy + .42f * S}; rellenar(X, Y, 4, BLANCO, al);
+      float X2[4] = {cx - .28f * S, cx + .2f * S, cx + .2f * S, cx - .28f * S}, Y2[4] = {cy - .38f * S, cy - .38f * S, cy - .02f * S, cy - .02f * S}; rellenar(X2, Y2, 4, BLANCO, al); return;
+    }
+    default: if (a == 0) { P(L0, 0, 1); P(L0, 0, -.35f); Cab(0, -.35f, 0, -1); } else Giro(a, false);
   }
-  if (giroF < 0 && !strcmp(dir, "recto")) {
-    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) { return dSegmento(x, y, cx, cy + k * 0.55f, cx, cy - k * 0.15f, w / 2); });
-    float px[3] = {cx, cx - k * 0.36f, cx + k * 0.36f}, py[3] = {cy - k * 0.62f, cy - k * 0.12f, cy - k * 0.12f}; rellenar(px, py, 3, BLANCO, al); return;
-  }
-  if (!strncmp(dir, "u_", 2)) {                            // vuelta en U: sube por un lado, da la vuelta arriba y baja por el otro
-    const float s = !strcmp(dir + 2, "izq") ? -1 : 1, r = k * 0.28f, ay = cy - k * 0.12f, xi = cx - s * r, xf = cx + s * r;
-    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) {
-      float arco = y <= ay ? fabsf(dCirculo(x, y, cx, ay, r)) - w / 2 : 1e9f;
-      return fminf(fminf(dSegmento(x, y, xi, cy + k * 0.55f, xi, ay, w / 2), arco), dSegmento(x, y, xf, ay, xf, cy + k * 0.08f, w / 2)); });
-    float px[3] = {xf, xf - k * 0.22f, xf + k * 0.22f}, py[3] = {cy + k * 0.46f, cy + k * 0.04f, cy + k * 0.04f}; rellenar(px, py, 3, BLANCO, al); return;
-  }
-  const float sg = !strcmp(dir, "izq") ? -1 : 1;
-  if (giroF == 7) {   // incorporarse: viene de un lado y entra a la vía (la vía, tenue)
-    const float ox = cx - sg * rr * 0.75f, jy = cy + rr * 0.05f, ty = cy - rr * 0.95f;
-    figura(cx - k, cy - k, cx + k, cy + k, TEN, al * 0.5f, [=](float x, float y) { return dSegmento(x, y, cx, cy + rr, cx, jy, wt); });
-    figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) {
-      return fminf(fminf(dSegmento(x, y, ox, cy + rr, ox, cy + rr * 0.45f, w / 2), dSegmento(x, y, ox, cy + rr * 0.45f, cx, jy, w / 2)),
-                   fminf(dSegmento(x, y, cx, jy, cx, ty, w / 2), v(x, y, cx, ty, 0, -1, rr * 0.55f))); });
-    return;
-  }
-  // giro (suave, normal o cerrado), salida o bifurcación
-  const float a = giroF >= 0 ? (!strcmp(dir, "recto") ? 0 : giroA) : sg * 90, dx = sinf(a * PI / 180), dy = -cosf(a * PI / 180);
-  const bool cerr = fabsf(a) > 100;   // cerrado: el tallo más a un lado y más alto, para que la vuelta no lo cruce
-  const float ox = cx - dx * (cerr ? 0.8f : 0.5f) * rr, py0 = cy + (cerr ? -0.75f : -0.25f) * rr, L = (cerr ? 1.35f : 1.05f) * rr, ex = ox + dx * L, ey = py0 + dy * L;
-  if (giroF == 5) figura(cx - k, cy - k, cx + k, cy + k, TEN, al * 0.5f, [=](float x, float y) { return dSegmento(x, y, ox, py0, ox, cy - rr * 1.1f, wt); });
-  if (giroF == 6) figura(cx - k, cy - k, cx + k, cy + k, TEN, al * 0.5f, [=](float x, float y) { return dSegmento(x, y, ox, py0, ox - dx * rr * 0.95f, py0 + dy * rr * 0.95f, wt); });
+  if (T.n || TA.r > 0) figura(cx - k, cy - k, cx + k, cy + k, TEN, al * 0.5f, [=](float x, float y) { return fminf(T.d(x, y), TA.d(x, y)) - WT; });
+  const float pX = cx + m * S * pinU, pY = cy + S * pinV, pR = S * pinR, dX = cx, dY = cy + .72f * S, dR = S * punto;
   figura(cx - k, cy - k, cx + k, cy + k, BLANCO, al, [=](float x, float y) {
-    return fminf(fminf(dSegmento(x, y, ox, cy + rr, ox, py0, w / 2), dSegmento(x, y, ox, py0, ex, ey, w / 2)), v(x, y, ex, ey, dx, dy, (cerr ? 0.45f : 0.55f) * rr)); });
+    float d = fminf(fminf(L0.d(x, y), L1.d(x, y)), A.d(x, y)) - W / 2;
+    if (cab) d = fminf(d, dTriangulo(x, y, hx[0], hy[0], hx[1], hy[1], hx[2], hy[2]) - S * .03f);
+    if (dR > 0) d = fminf(d, dCirculo(x, y, dX, dY, dR));
+    if (pR > 0) d = fminf(d, fmaxf(fminf(dCirculo(x, y, pX, pY, pR), dTriangulo(x, y, pX - pR * .87f, pY + pR * .5f, pX + pR * .87f, pY + pR * .5f, pX, pY + pR * 2.1f)), -dCirculo(x, y, pX, pY, pR * .42f)));
+    return d; });
+  if (f == 4 && giroN > 0) { char b[4]; snprintf(b, sizeof b, "%d", giroN); texto(b, cx, cy - .05f * S, .6f * S, BLANCO, al); }
 }
 static void nube(float cx, float cy, float r) {
   const bool sol = !strcmp(climaE, "despejado") && !climaNoche, luna = !strcmp(climaE, "despejado") && climaNoche;

@@ -142,8 +142,11 @@ final class CubiGoogle {
         boolean fin = n.startsWith("DESTINATION");
         String dir = fin && d != null && d < 30 ? "llegamos" : n.contains("LEFT") || (n.contains("U_TURN") && n.endsWith("COUNTERCLOCKWISE")) ? "maps_izq" : n.contains("RIGHT") || n.contains("U_TURN") ? "maps_der" : "maps_recto";
         String calle = p.getFullRoadName(); if (calle == null) calle = ""; if (calle.length() > 26) calle = calle.substring(0, 26).trim();
-        int f = n.contains("ROUNDABOUT") ? 4 : n.contains("U_TURN") ? 3 : n.contains("MERGE") ? 7 : n.contains("RAMP") ? 5 : n.contains("FORK") || n.contains("KEEP") ? 6
-                : n.contains("SLIGHT") ? 1 : n.contains("SHARP") ? 2 : 0;
+        int f = n.startsWith("ROUNDABOUT_EXIT") ? 10 : n.contains("ROUNDABOUT") ? 4 : n.contains("U_TURN") ? 3 : n.contains("MERGE") ? 7
+                : n.startsWith("ON_RAMP") ? 9 : n.startsWith("OFF_RAMP") ? 5 : n.contains("FORK") ? 6 : n.contains("KEEP") ? 8
+                : n.equals("DEPART") ? 11 : fin ? 12 : n.startsWith("FERRY") ? 13 : n.contains("SLIGHT") ? 1 : n.contains("SHARP") ? 2 : 0;
+        Integer rn = null; try { rn = p.getRoundaboutTurnNumber(); } catch (Throwable t) { }
+        s.navNum = f == 4 && rn != null && rn > 0 ? rn : 0;            // la glorieta: cuál salida (Google la cuenta desde donde se entra)
         // en la glorieta, hacia dónde queda la salida (ROUNDABOUT_SHARP_LEFT_…, ROUNDABOUT_STRAIGHT_…, ROUNDABOUT_U_TURN_…)
         int sg = n.contains("LEFT") ? -1 : n.contains("RIGHT") ? 1 : 0;
         s.navAng = f != 4 ? CubiService.angulo(f, dir) : n.contains("U_TURN") ? 180 : sg * (n.contains("SHARP") ? 135 : n.contains("SLIGHT") ? 45 : 90);
@@ -217,11 +220,11 @@ final class CubiGoogle {
     // ponytail: el estilo se pide al mapa; si la navegación de Google lo ignora, queda su oscuro de fábrica y solo
     // coinciden las orillas. Ajustar TONO con una foto del carro.
     static final int TONO = 0xff101b38;
-    // El color del mapa sigue al "Fondo de la mascota": automático y noche, el azul de siempre; los otros, un oscuro de su color.
+    // El color del mapa sigue al "Fondo de la mascota": automático, según el clima; noche, el azul de siempre; los otros, un oscuro de su color.
     static final int[] TONOS = {TONO, 0xff0e2a36, 0xff3a1430, 0xff0d3329, 0xff261c48, TONO};
-    static volatile int tono = TONO;
+    static volatile int tono = TONO, tonoAuto = TONO;   // tonoAuto: el del fondo automático, según el clima (lo pone CubiCarro)
     private int tonoPuesto;
-    static int tonoDe(int fondo) { return TONOS[Math.max(0, Math.min(TONOS.length - 1, fondo + 1))]; }
+    static int tonoDe(int fondo) { return fondo < 0 ? tonoAuto : TONOS[Math.min(TONOS.length - 1, fondo + 1)]; }
     private static String hex(int c) { return String.format("#%06x", c & 0xffffff); }
     private static int mez(int a, int b, float f) {
         int r = (int) (((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * f), g = (int) (((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * f), z = (int) ((a & 255) + ((b & 255) - (a & 255)) * f);

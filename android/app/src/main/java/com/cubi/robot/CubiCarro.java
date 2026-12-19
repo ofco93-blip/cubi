@@ -471,7 +471,7 @@ public class CubiCarro extends CarAppService {
                         + " | " + (sv0 == null ? "" : sv0.cancionTitulo) + " " + (sv0 == null ? "" : String.valueOf(sv0.musicaPos / 1000)) + " s");
                 Rect a = zona.isEmpty() ? new Rect(0, 0, ancho, alto) : zona;
                 lienzo.pila = prefs.getInt("carroPila", 0);
-                lienzo.zEsc = new float[]{1f, 0.8f, 0.62f}[prefs.getInt("carroZeldaTam", 0) % 3];
+                lienzo.zEsc = new float[]{0.7f, 0.56f, 0.43f}[prefs.getInt("carroZeldaTam", 0) % 3];   // la mascota, al 70% de lo que era
                 lienzo.gata = Lienzo.GATAS[mascota(prefs)];
                 lienzo.munecoForma = prefs.getInt("muneco", 0);   // cuál de las dos gatas (mismos clips, otra carpeta)
                 lienzo.dibujar(c, a, firme, CubiService.yo, prefs.getInt("carroVista", prefs.getBoolean("carroSola", false) ? 1 : 0), prefs.getInt("ojos", 0xffffff), true, prefs.getInt("carroFondo", -1));   // siempre una gata (Gigi ya no va en esta pantalla)
@@ -512,7 +512,7 @@ public class CubiCarro extends CarAppService {
 
     // Las opciones: tres renglones; cada toque pasa a la siguiente opción de ese renglón. El personaje es solo de esta pantalla: el robot sigue con el suyo.
     static class Opciones extends Screen {
-        static final String[] FONDOS = {"Automático (oscuro)", "Cielo", "Chicle", "Menta", "Lila", "Noche"};
+        static final String[] FONDOS = {"Automático (según el clima)", "Cielo", "Chicle", "Menta", "Lila", "Noche"};
         static final String[] TAMANOS = {"Grande", "Mediana", "Pequeña (mapa más amplio)"};
         static final String[] VISTAS = {"Personaje, y mapa cuando hay ruta", "Solo el personaje", "Solo el mapa"};
         Opciones(CarContext c) { super(c); }
@@ -653,7 +653,7 @@ public class CubiCarro extends CarAppService {
                 boolean llego = s.navDir.equals("llegamos");
                 String dist = llego ? "Llegaste" : metros(s.metrosGiro()), calle = llego ? "" : s.navCalle;
                 float k = 1.5f, fx = x0 + 15 * u * k, fy = (y0 + y1 - pie) / 2;
-                if (!llego) flecha(c, fx, fy, 9 * u * k, s.navDir, s.navForma, s.navAng);
+                if (!llego) flecha(c, fx, fy, 9 * u * k, s.navDir, s.navForma, s.navAng, s.navNum);
                 float tx = llego ? x0 + 8 * u * k : fx + 15 * u * k, tw = x1 - 4 * u - tx;
                 if (dist.isEmpty()) { tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextSize(6.5f * u * k); float an = tp.measureText(calle); texto(c, calle, tx, fy + 2.5f * u * k, Math.max(4 * u * k, 6.5f * u * k * Math.min(1, tw / Math.max(1, an))), TINTA, true, Paint.Align.LEFT, tw); }   // indicación sin metros
                 else {
@@ -910,7 +910,7 @@ public class CubiCarro extends CarAppService {
             float fx = x0 + 15 * u * k, fy = y0 + 3 * u + 14 * u * k;
             p.setStyle(Paint.Style.FILL); p.setColor(fundido ? 0x8005070c : 0xd905070c); gr.set(x0 + 3 * u, y0 + 3 * u, x0 + Math.min(w - 3 * u, 78 * u * k), y0 + 3 * u + 28 * u * k); c.drawRoundRect(gr, 4 * u, 4 * u, p);
             giroDer = gr.right; giroCy = gr.centerY(); giroAbajo = gr.bottom; giroIzq = gr.left;   // la pila se acomoda al lado; la carita de perfil, debajo
-            if (!llego) flecha(c, fx, fy, 9 * u * k, s.navDir, s.navForma, s.navAng);
+            if (!llego) flecha(c, fx, fy, 9 * u * k, s.navDir, s.navForma, s.navAng, s.navNum);
             float tx = llego ? x0 + 8 * u * k : fx + 15 * u * k, tw = x0 + 76 * u * k - tx;
             if (dist.isEmpty()) { tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextSize(6.5f * u * k); float an = tp.measureText(calle); texto(c, calle, tx, fy + 2.5f * u * k, Math.max(4 * u * k, 6.5f * u * k * Math.min(1, tw / Math.max(1, an))), TINTA, true, Paint.Align.LEFT, tw); }   // indicación sin metros
             else {
@@ -985,6 +985,15 @@ public class CubiCarro extends CarAppService {
                 {0xff6a5ea0, 0xff4f447f, 0xff8073b6}, {0xff16244a, 0xff0a1226, 0xff22335f}};
         static final int CREMA = 0xfffff0d9, NARANJA = 0xfff28c28, CAFE = 0xff3a2212;   // los colores de Zelda, para la barra
         private android.graphics.Shader fondoSh; private int fondoT, fondoB; private float fondoY, fondoH;
+        // El fondo automático: de noche (6 pm a 6 am) el oscuro de siempre; de día cielo con sol, gris si está nublado y
+        // el de la lluvia si llueve. El mapa de Google toma el mismo color (CubiGoogle.tonoAuto), en oscuro.
+        static final int[] NUBLADO = {0xff7d8ea6, 0xff5e6f88, 0xff95a5bb};
+        static boolean deNoche() { int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY); return h < 6 || h >= 18; }
+        static int[] temaClima(String est, String cc) {
+            boolean noche = deNoche(), lluvia = "lluvia".equals(cc), nub = est.contains("nub") || est.contains("nieb");
+            CubiGoogle.tonoAuto = noche ? CubiGoogle.TONO : lluvia ? 0xff1a222c : nub ? 0xff1e2633 : 0xff0e2a36;
+            return noche ? TEMA[4] : lluvia ? LLUVIA : nub ? NUBLADO : TEMA[0];
+        }
         static final int[] CALOR = {0xff8a1a24, 0xff4a0a12, 0xffa62a34}, FRIO = {0xff1f5a86, 0xff0f3352, 0xff2c74a8}, LLUVIA = {0xff2a3644, 0xff161e28, 0xff3a4a5c};   // el fondo durante cada reacción
         private String climaDe = ""; private long climaCiclo = -9;
         // ¿el celular está en una llamada? Android lo dice con el modo del audio (sirve para llamadas normales y de WhatsApp,
@@ -1085,10 +1094,10 @@ public class CubiCarro extends CarAppService {
             boolean salta = enBache >= 0 && enBache < BACHE_N * 1000L / 24;
             if (salta) { clip = CubiService.bacheClip; idx = (int) (enBache * 24 / 1000); tinte = null; alReves = false; }
             android.graphics.Bitmap b = assets == null ? null : cuadro(clip, idx);
-            int tm = fondo >= 0 && fondo < TEMA.length ? fondo : 4;   // automático: siempre oscuro
+            int[] base = fondo >= 0 && fondo < TEMA.length ? TEMA[fondo] : temaClima(est, cc);   // automático: según el clima y la hora
             // el color del fondo: el del tema o, durante una reacción al clima, teñido (entra y sale suave con el bucle)
             float ft = tinte == null ? 0 : Math.max(0, Math.min(1, Math.min(j, vuelta - j) / 14f));
-            int c0 = tinte == null ? TEMA[tm][0] : mezcla(TEMA[tm][0], tinte[0], ft), c1 = tinte == null ? TEMA[tm][1] : mezcla(TEMA[tm][1], tinte[1], ft), c2 = tinte == null ? TEMA[tm][2] : mezcla(TEMA[tm][2], tinte[2], ft);
+            int c0 = tinte == null ? base[0] : mezcla(base[0], tinte[0], ft), c1 = tinte == null ? base[1] : mezcla(base[1], tinte[1], ft), c2 = tinte == null ? base[2] : mezcla(base[2], tinte[2], ft);
             // Con música el fondo se tiñe con el color de la carátula (cambia suave de una canción a otra) y late despacio.
             // ponytail: late a un pulso fijo (unos 100 por minuto), no al de la canción; usar el pulso real cuando el robot lo mande.
             android.graphics.Bitmap car0 = sv == null || !musicaZ ? null : sv.cancionCaratula;
@@ -1128,8 +1137,11 @@ public class CubiCarro extends CarAppService {
             if (lleno) {
                 float fx0 = 0, fx1 = Math.max(x1, c.getWidth()), fy0 = 0;
                 boolean llueve = "lluvia".equals(cc), sol = "calor".equals(cc) || est.contains("sol") || est.contains("despej");
-                if (sol) {                                             // un sol grande asomado arriba a la derecha, con rayos que giran
-                    float sx = fx1 - vh * 0.16f, sy = fy0 + vh * 0.1f, sr = vh * 0.26f; int a = (int) (70 + 130 * ft);
+                if (sol && deNoche()) sol = false;                    // de noche no hay sol
+                if (sol) {                                             // el sol donde va en el cielo: sale a la izquierda a las 6 am, arriba a mediodía, se pone a la derecha a las 6 pm
+                    java.util.Calendar cal = java.util.Calendar.getInstance();
+                    float dia = Math.max(0, Math.min(1, (cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE) - 360) / 720f));
+                    float sx = fx0 + (fx1 - fx0) * (0.08f + 0.84f * dia), sy = fy0 + vh * (0.1f + 0.4f * (1 - (float) Math.sin(Math.PI * dia))), sr = vh * 0.2f; int a = (int) (70 + 130 * ft);
                     p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(vh * 0.022f); p.setColor(0xffffc94d); p.setAlpha(a);
                     double g0 = (ahora % 40000) / 40000.0 * Math.PI * 2;
                     for (int i = 0; i < 12; i++) { double g = g0 + i * Math.PI / 6; c.drawLine(sx + (float) Math.cos(g) * sr * 1.25f, sy + (float) Math.sin(g) * sr * 1.25f, sx + (float) Math.cos(g) * sr * 1.6f, sy + (float) Math.sin(g) * sr * 1.6f, p); }
@@ -1484,9 +1496,9 @@ public class CubiCarro extends CarAppService {
             String tit = conTitulo ? sv.cancionTitulo : "";
             tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextSize(tam * 0.86f);
             // el disco: la carátula redonda, más grande que su cápsula (se sale por arriba y por abajo), girando mientras suena
-            float dr = ph * 0.64f, lado = ph * 1.05f, fin = x1 - mg * 2, cabe = fin - (hayCar ? lado + mg : ph * 0.4f) - ph * 0.75f - (cx + medio);
+            float dr = ph * 0.64f, lado = ph * 1.05f, fin = x1 - mg * 2, cabe = fin - ph * 0.4f - ph * 0.75f - (cx + medio);
             float wt = tit.isEmpty() || cabe < ph ? 0 : Math.min(tp.measureText(tit), cabe);
-            float ini = fin - (hayCar ? lado + mg : ph * 0.4f) - (wt > 0 ? wt + ph * 0.75f : mg * 0.5f);
+            float ini = fin - ph * 0.4f - (wt > 0 ? wt + ph * 0.75f : mg * 0.5f);
             vidrio(c, ini, t, fin, bm);
             if (botones) listaR.set(ini, t - mg, fin, bm + mg);
             if (hayCar) {                                             // la carátula de fondo, oscurecida, como el reproductor de Samsung
@@ -1521,7 +1533,7 @@ public class CubiCarro extends CarAppService {
                 p.setColor(0xffe0662a); c.drawRoundRect(xa, yl - gl, xk, yl + gl, gl, gl, p);
                 p.setColor(0xffffffff); c.drawCircle(xk, yl, gl * 2.6f, p); p.setColor(0xffe0662a); c.drawCircle(xk, yl, gl * 1.6f, p);
             }
-            if (hayCar) {
+            if (false) {                                              // el disco que giraba: se quitó (estorbaba; la carátula sigue de fondo)
                 long ya = System.currentTimeMillis();
                 if (sv.musicaPlay && discoCuando != 0) discoAng = (discoAng + (ya - discoCuando) * 0.045f) % 360;   // una vuelta cada 8 segundos
                 discoCuando = ya;
@@ -1553,6 +1565,7 @@ public class CubiCarro extends CarAppService {
         // La letra como en karaoke: el renglón que se canta, completo y grande, y apagado el que sigue. Va encima del mapa de
         // Google, arriba del reproductor, SOLO si el carrito (medido en el mapa) no está ahí; si está, va dentro del reproductor
         // en vez del título. Con el mapa propio va siempre adentro. En las partes sin voz se quita.
+        static final float LETRA = 0.6f;                              // la letra de la canción, más chica (pedido: al 60%)
         private String karT = ""; private float karW, karH, karTam; private String[] karL = {};
         private String[] partir(String t, float w, int max) {         // hasta max renglones que quepan en w, con el tamaño que tenga tp; lo que sobre, con puntos
             java.util.ArrayList<String> l = new java.util.ArrayList<>(); String r = ""; String[] q = t.trim().split("\\s+");
@@ -1593,8 +1606,8 @@ public class CubiCarro extends CarAppService {
             if (karAdentro || !cantan(sv)) return;
             boolean sigue = !sv.letraSigue.isEmpty();
             p.setStyle(Paint.Style.FILL); p.setColor(0xc9070c18); c.drawRoundRect(x0, y0, x1, y1, 4.5f * u, 4.5f * u, p);
-            letraGrande(c, sv.letraAhora, x0 + mg, y0 + 2 * u, w, (sigue ? 15f : 20f) * u, 7.5f * u, 4.4f * u);
-            if (sigue) texto(c, sv.letraSigue, x0 + mg, y1 - 2.6f * u, 4.3f * u, 0xa6ffffff, false, Paint.Align.LEFT, w);
+            letraGrande(c, sv.letraAhora, x0 + mg, y0 + 2 * u, w, (sigue ? 15f : 20f) * u, 7.5f * LETRA * u, 4.4f * LETRA * u);
+            if (sigue) texto(c, sv.letraSigue, x0 + mg, y1 - 2.6f * u, 4.3f * LETRA * u, 0xa6ffffff, false, Paint.Align.LEFT, w);
         }
         // El reproductor ancho (estilo del de Samsung): una tarjeta con la carátula de fondo, oscurecida; la canción, debajo el
         // artista y la línea de avance con su ola; a la derecha los botones y el disco. La letra la pone karaoke().
@@ -1619,7 +1632,7 @@ public class CubiCarro extends CarAppService {
             p.setStyle(Paint.Style.FILL);
             boolean adentro = karAdentro && cantan(sv);
             float dr = PH * 0.56f, dx = xf - PH * 0.5f, dy = pt + PH / 2;
-            boolean disco = hayCar && !(botones && (adentro || dx - dr - PH * 0.2f - xi - PH * 0.32f <= PH * 4));   // sin puesto para todo, el disco es lo que sobra (la carátula igual está de fondo)
+            boolean disco = false;   // sin puesto para todo, el disco es lo que sobra (la carátula igual está de fondo)
             float der = disco ? dx - dr - PH * 0.2f : xf - PH * 0.3f;   // der: hasta dónde llega lo que no es el disco
             float xa = xi + PH * 0.32f, xb = der - PH * 0.1f;
             if (botones && der - xa > PH * 4) {                       // los botones, antes del disco
@@ -1630,7 +1643,7 @@ public class CubiCarro extends CarAppService {
             if (botones) listaR.set(xi, pt, xb, pb);                  // tocar el texto abre las listas
             float cabe = xb - xa;
             if (cabe > PH) {
-                if (adentro) letraGrande(c, sv.letraAhora, xa, pt + PH * 0.05f, cabe, PH * 0.73f, PH * 0.34f, PH * 0.2f);
+                if (adentro) letraGrande(c, sv.letraAhora, xa, pt + PH * 0.05f, cabe, PH * 0.73f, PH * 0.34f * LETRA, PH * 0.2f * LETRA);
                 else {
                 tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextSize(PH * 0.3f);
                 float tt = PH * 0.3f * Math.max(0.75f, Math.min(1, cabe / Math.max(1, tp.measureText(sv.cancionTitulo))));   // un título largo se achica un poco antes de cortarse
@@ -2002,47 +2015,93 @@ public class CubiCarro extends CarAppService {
             }
         }
 
-        // La flecha del giro, igual que en Mapi: un tallo que sube y sale en el ángulo del giro (0 derecho, 90 derecha,
-        // -90 izquierda; suave 45, cerrado 135). Glorieta: el anillo con el recorrido contra el reloj hasta la salida.
-        // Salida, bifurcación e incorporación llevan la vía que no se toma en tenue. La U es su propio dibujo.
-        private final Path tenue = new Path();
-        private void flecha(Canvas c, float x, float y, float rr, String dir, int forma, int ang) {
-            flecha.rewind(); tenue.rewind();
-            int sg = dir.equals("maps_izq") ? -1 : 1;
-            if (dir.equals("maps_recto") && forma != 4) ang = 0;
-            else if (forma != 4 && forma != 3 && ang == 0) ang = sg * 90;   // sin ángulo (un giro viejo): 90 al lado que diga
-            if (forma == 3) {          // en U: sube, da la vuelta y baja
-                flecha.moveTo(-rr * 0.5f, rr); flecha.lineTo(-rr * 0.5f, -rr * 0.3f);
-                r.set(-rr * 0.5f, -rr * 0.85f, rr * 0.6f, rr * 0.25f); flecha.arcTo(r, 180, 180); flecha.lineTo(rr * 0.6f, rr * 0.7f);
-                flecha.moveTo(rr * 0.1f, rr * 0.25f); flecha.lineTo(rr * 0.6f, rr * 0.75f); flecha.lineTo(rr * 1.1f, rr * 0.25f);
-            } else if (forma == 4) {   // glorieta: se entra por abajo y se da la vuelta contra el reloj (por la derecha) hasta la salida
-                final float R = 0.5f * rr, oy = -0.1f * rr; final int a = ang >= 180 ? -125 : ang;   // la U sale abajo a la izquierda
-                tenue.addCircle(0, oy, R, Path.Direction.CW);
-                flecha.moveTo(0, 1.05f * rr); flecha.lineTo(0, oy + R);
-                r.set(-R, oy - R, R, oy + R); flecha.arcTo(r, 90, -(180 - a));   // de abajo (90°) hacia atrás, por la derecha
-                float dx = (float) Math.sin(Math.toRadians(a)), dy = (float) -Math.cos(Math.toRadians(a));
-                float ex = dx * (R + 0.6f * rr), ey = oy + dy * (R + 0.6f * rr);
-                flecha.lineTo(ex, ey); punta(ex, ey, dx, dy, 0.5f * rr);
-            } else if (forma == 7) {   // incorporarse: viene de un lado y entra a la vía
-                float ox = -sg * 0.75f * rr;
-                tenue.moveTo(0, rr); tenue.lineTo(0, 0.05f * rr);
-                flecha.moveTo(ox, rr); flecha.quadTo(ox, 0.2f * rr, 0, 0.05f * rr); flecha.lineTo(0, -0.95f * rr); punta(0, -0.95f * rr, 0, -1, 0.55f * rr);
-            } else {                   // giro (suave, normal o cerrado), salida o bifurcación
-                float dx = (float) Math.sin(Math.toRadians(ang)), dy = (float) -Math.cos(Math.toRadians(ang));
-                boolean cerr = Math.abs(ang) > 100;   // cerrado: el tallo más a un lado y más alto, para que la vuelta no lo cruce
-                float ox = -dx * (cerr ? 0.8f : 0.5f) * rr, py = (cerr ? -0.75f : -0.25f) * rr, L = (cerr ? 1.35f : 1.05f) * rr, ex = ox + dx * L, ey = py + dy * L;
-                flecha.moveTo(ox, rr); flecha.lineTo(ox, py); flecha.lineTo(ex, ey); punta(ex, ey, dx, dy, (cerr ? 0.45f : 0.55f) * rr);
-                if (forma == 5) { tenue.moveTo(ox, py); tenue.lineTo(ox, -1.1f * rr); }                            // la vía sigue derecho
-                if (forma == 6) { tenue.moveTo(ox, py); tenue.lineTo(ox - dx * 0.95f * rr, py + dy * 0.95f * rr); }  // el otro ramal
+        // La flecha del giro, como las de Waze (igual que en Mapi): trazo blanco grueso con la punta rellena y la vía que
+        // no se toma en tenue. Las medidas van en S (el radio de la flecha). Los dibujos de un lado se hacen hacia la
+        // derecha y para la izquierda se voltean. forma: 0-2 giro por ángulo, 3 U, 4 glorieta (num: la salida),
+        // 5 salida, 6 bifurcación, 7 incorporarse, 8 mantenerse, 9 entrar a la vía rápida, 10 salir de la glorieta,
+        // 11 arrancar, 12 destino, 13 ferry.
+        private final Path tenue = new Path(), relleno = new Path(), lleno = new Path();
+        private void flecha(Canvas c, float x, float y, float S, String dir, int forma, int ang, int num) {
+            flecha.rewind(); tenue.rewind(); relleno.rewind(); lleno.rewind(); lleno.setFillType(Path.FillType.EVEN_ODD);
+            int sg = dir.equals("maps_izq") ? -1 : 1; boolean recto = dir.equals("maps_recto");
+            if (recto && forma != 4 && forma < 10) forma = 0;
+            if (forma <= 2 && !recto && ang == 0) ang = sg * 90;            // sin ángulo (un giro viejo): 90 al lado que diga
+            boolean espejo = sg < 0 && (forma == 3 || (forma >= 5 && forma <= 9) || (forma == 12 && !recto));
+            String nro = null;
+            switch (forma) {
+                case 3:   // en U: sube, da la vuelta por arriba y baja
+                    flecha.moveTo(-.5f * S, S); flecha.lineTo(-.5f * S, -.3f * S);
+                    r.set(-.5f * S, -.85f * S, .6f * S, .25f * S); flecha.arcTo(r, 180, 180); flecha.lineTo(.6f * S, .15f * S); cabeza(.6f * S, .15f * S, 0, 1, S); break;
+                case 4: {   // glorieta: se entra por abajo y se da la vuelta contra el reloj hasta la salida; el número va adentro
+                    float R = .42f * S, oy = -.05f * S; int a = ang >= 180 ? -150 : ang;
+                    tenue.addCircle(0, oy, R, Path.Direction.CW);
+                    flecha.moveTo(0, S); flecha.lineTo(0, oy + R); r.set(-R, oy - R, R, oy + R); flecha.arcTo(r, 90, -(180 - a));
+                    float dx = (float) Math.sin(Math.toRadians(a)), dy = (float) -Math.cos(Math.toRadians(a)), bx = dx * (R + .15f * S), by = oy + dy * (R + .15f * S);
+                    flecha.lineTo(bx, by); cabeza(bx, by, dx, dy, S);
+                    if (num > 0) nro = String.valueOf(num);
+                    break;
+                }
+                case 5: giroW(40, S, true); break;
+                case 6: {
+                    float dx = .574f, dy = -.819f;   // 35°
+                    tenue.moveTo(0, .3f * S); tenue.lineTo(-dx * .85f * S, .3f * S + dy * .85f * S);
+                    flecha.moveTo(0, S); flecha.lineTo(0, .3f * S); flecha.lineTo(dx * .6f * S, .3f * S + dy * .6f * S); cabeza(dx * .6f * S, .3f * S + dy * .6f * S, dx, dy, S); break;
+                }
+                case 7:
+                    tenue.moveTo(0, S); tenue.lineTo(0, -.9f * S);
+                    flecha.moveTo(-.7f * S, S); flecha.quadTo(-.7f * S, .2f * S, 0, .05f * S); flecha.lineTo(0, -.35f * S); cabeza(0, -.35f * S, 0, -1, S); break;
+                case 8:
+                    tenue.moveTo(-.15f * S, .35f * S); tenue.lineTo(-.15f * S, -.95f * S);
+                    flecha.moveTo(-.15f * S, S); flecha.lineTo(-.15f * S, .4f * S); flecha.cubicTo(-.15f * S, .1f * S, .3f * S, .15f * S, .3f * S, -.15f * S); flecha.lineTo(.3f * S, -.3f * S);
+                    cabeza(.3f * S, -.3f * S, 0, -1, S); break;
+                case 9:
+                    tenue.moveTo(.4f * S, S); tenue.lineTo(.4f * S, -.95f * S);
+                    flecha.moveTo(-.4f * S, S); flecha.lineTo(-.4f * S, .45f * S); flecha.cubicTo(-.4f * S, .05f * S, .4f * S, .15f * S, .4f * S, -.2f * S); flecha.lineTo(.4f * S, -.3f * S);
+                    cabeza(.4f * S, -.3f * S, 0, -1, S); break;
+                case 10: {
+                    float R = .42f * S, oy = .15f * S; r.set(-R, oy - R, R, oy + R);
+                    tenue.arcTo(r, -90, -180, true);
+                    flecha.arcTo(r, 10, -90, true); flecha.lineTo(0, -.4f * S); cabeza(0, -.4f * S, 0, -1, S); break;
+                }
+                case 11:
+                    lleno.addCircle(0, .72f * S, .17f * S, Path.Direction.CW);
+                    flecha.moveTo(0, .5f * S); flecha.lineTo(0, -.35f * S); cabeza(0, -.35f * S, 0, -1, S); break;
+                case 12:
+                    if (recto) pin(0, -.35f * S, .36f * S);
+                    else { flecha.moveTo(-.3f * S, S); flecha.lineTo(-.3f * S, -.35f * S); cabeza(-.3f * S, -.35f * S, 0, -1, S); pin(.45f * S, -.1f * S, .24f * S); }
+                    break;
+                case 13:
+                    lleno.moveTo(-.62f * S, .05f * S); lleno.lineTo(.62f * S, .05f * S); lleno.lineTo(.42f * S, .42f * S); lleno.lineTo(-.42f * S, .42f * S); lleno.close();
+                    lleno.addRect(-.28f * S, -.38f * S, .2f * S, -.02f * S, Path.Direction.CW);
+                    for (int i = 0; i < 4; i++) { float wx = (-.62f + i * .42f) * S; tenue.moveTo(wx, .68f * S); tenue.quadTo(wx + .1f * S, .58f * S, wx + .21f * S, .68f * S); tenue.quadTo(wx + .31f * S, .78f * S, wx + .42f * S, .68f * S); }
+                    break;
+                default:
+                    if (ang == 0) { flecha.moveTo(0, S); flecha.lineTo(0, -.35f * S); cabeza(0, -.35f * S, 0, -1, S); }
+                    else giroW(ang, S, false);
             }
-            c.save(); c.translate(x, y); if (forma == 3 && dir.equals("maps_izq")) c.scale(-1, 1);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
-            if (!tenue.isEmpty()) { p.setStrokeWidth(rr * 0.22f); p.setColor((AZUL & 0x00ffffff) | 0x55000000); c.drawPath(tenue, p); }
-            p.setStrokeWidth(rr * 0.34f); p.setColor(AZUL);
-            c.drawPath(flecha, p); c.restore(); p.setStyle(Paint.Style.FILL);
+            c.save(); c.translate(x, y); if (espejo) c.scale(-1, 1);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeJoin(Paint.Join.ROUND);
+            if (!tenue.isEmpty()) { p.setStrokeWidth(S * .22f); p.setColor(0x47ffffff); c.drawPath(tenue, p); }
+            p.setColor(0xffffffff); p.setStrokeWidth(S * .26f); c.drawPath(flecha, p);
+            p.setStrokeWidth(S * .08f); c.drawPath(relleno, p);                     // la punta con las esquinas redondas
+            p.setStyle(Paint.Style.FILL); c.drawPath(relleno, p); c.drawPath(lleno, p);
+            c.restore();
+            if (nro != null) texto(c, nro, x, y - .05f * S + .17f * S, .46f * S, 0xffffffff, true, Paint.Align.CENTER, S);
         }
-        private void punta(float ex, float ey, float dx, float dy, float b) {   // la punta en V al final del trazo
-            flecha.moveTo(ex - dx * b - dy * b, ey - dy * b + dx * b); flecha.lineTo(ex, ey); flecha.lineTo(ex - dx * b + dy * b, ey - dy * b - dx * b);
+        private void cabeza(float bx, float by, float dx, float dy, float S) {   // la punta rellena: un triángulo desde la base del trazo
+            float h = .5f * S, w = .4f * S;
+            relleno.moveTo(bx + dx * h, by + dy * h); relleno.lineTo(bx - dy * w, by + dx * w); relleno.lineTo(bx + dy * w, by - dx * w); relleno.close();
+        }
+        private void giroW(float a, float S, boolean salida) {   // giro por ángulo (0 derecho, 90 derecha, 135 cerrado); salida: la vía sigue derecho en tenue
+            float dx = (float) Math.sin(Math.toRadians(a)), dy = (float) -Math.cos(Math.toRadians(a));
+            boolean cerr = Math.abs(a) > 100;   // cerrado: el tallo más a un lado y más alto, para que la vuelta no lo cruce
+            float ox = -dx * (cerr ? .75f : .45f) * S, py = (cerr ? -.65f : -.2f) * S, L = (cerr ? .95f : .72f) * S, bx = ox + dx * L, by = py + dy * L;
+            flecha.moveTo(ox, S); flecha.lineTo(ox, py); flecha.lineTo(bx, by); cabeza(bx, by, dx, dy, S);
+            if (salida) { tenue.moveTo(ox, py + .2f * S); tenue.lineTo(ox, -S); }
+        }
+        private void pin(float px, float py, float pr) {   // el destino: un pin con su hueco
+            r.set(px - pr, py - pr, px + pr, py + pr); lleno.arcTo(r, 150, 240, true); lleno.lineTo(px, py + 2.1f * pr); lleno.close();
+            lleno.addCircle(px, py, pr * .42f, Path.Direction.CW);
         }
 
         // las calles que bajó el celular (en metros desde el centro, de a 3 m), giradas para que el rumbo quede hacia arriba

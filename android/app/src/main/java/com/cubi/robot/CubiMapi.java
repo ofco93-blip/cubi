@@ -339,7 +339,7 @@ final class CubiMapi {
             // lo andado con la velocidad del GPS, así bajan en vivo. Mapi sigue descontando entre segundo y segundo.
             double mg = sv.metrosGiro();
             String g = "/giro?d=" + d + (nav && mg >= 0 && !sigue ? "&m=" + Math.round(mg) : "") + (nav ? "&c=" + cod(calle) : "")
-                    + (nav && !sigue ? "&f=" + sv.navForma + "&a=" + sv.navAng : "");   // la forma del giro: Mapi la dibuja igual que la pantalla del carro
+                    + (nav && !sigue ? "&f=" + sv.navForma + "&a=" + sv.navAng + (sv.navNum > 0 ? "&n=" + sv.navNum : "") : "");   // la forma del giro: Mapi la dibuja igual que la pantalla del carro
             if (!g.equals(yaGiro)) { yaGiro = g; mandar(g); }
             // cuánto falta y a qué hora se llega: del Google de Mascota Auto si guía; si no, del aviso de Maps/Waze; si no, de la
             // ruta de Cubi. Antes solo se leía el aviso de Maps y con el Google de Mascota Auto no salía nada.
