@@ -1110,7 +1110,7 @@ public class CubiCarro extends CarAppService {
                     c0 = mezcla(mezcla(c0, ccar, 0.62f), 0xffffffff, late); c1 = mezcla(c1, ccar, 0.28f); c2 = mezcla(mezcla(c2, ccar, 0.5f), 0xffffffff, late * 0.6f);
                 }
             } else if (car0 == null) colR = -1;
-            if (google && estilo == 2) { c0 = c1 = CubiGoogle.TONO; c2 = mezcla(CubiGoogle.TONO, 0xffffffff, 0.07f); }   // con el mapa de Google: fondo liso del mismo tono que su mapa, para que se funda
+            if (google && estilo == 2) { c0 = c1 = CubiGoogle.tono; c2 = mezcla(CubiGoogle.tono, 0xffffffff, 0.07f); }   // con el mapa de Google: fondo liso del mismo tono que su mapa, para que se funda
             c.save(); gp.rewind(); gr.set(x0, y0, x1, y1); gp.addRoundRect(gr, radio, radio, Path.Direction.CW); if (!lleno) c.clipPath(gp);
             // el fondo y la repisa. El clip es de 1280x720; aquí se ajusta al alto: "sc" pasa de sus puntos a la pantalla.
             float sc = vh / 720f, repisa = y0 + 688 * sc;

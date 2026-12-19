@@ -217,6 +217,26 @@ final class CubiGoogle {
     // ponytail: el estilo se pide al mapa; si la navegación de Google lo ignora, queda su oscuro de fábrica y solo
     // coinciden las orillas. Ajustar TONO con una foto del carro.
     static final int TONO = 0xff101b38;
+    // El color del mapa sigue al "Fondo de la mascota": automático y noche, el azul de siempre; los otros, un oscuro de su color.
+    static final int[] TONOS = {TONO, 0xff0e2a36, 0xff3a1430, 0xff0d3329, 0xff261c48, TONO};
+    static volatile int tono = TONO;
+    private int tonoPuesto;
+    static int tonoDe(int fondo) { return TONOS[Math.max(0, Math.min(TONOS.length - 1, fondo + 1))]; }
+    private static String hex(int c) { return String.format("#%06x", c & 0xffffff); }
+    private static int mez(int a, int b, float f) {
+        int r = (int) (((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * f), g = (int) (((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * f), z = (int) ((a & 255) + ((b & 255) - (a & 255)) * f);
+        return r << 16 | g << 8 | z;
+    }
+    static String estilo(int t) {
+        if (t == TONO) return ESTILO;
+        String q = "{\"featureType\":\"%s\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"%s\"}]},";
+        return "[{\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"" + hex(t) + "\"}]},"
+                + "{\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"" + hex(mez(t, 0xffffff, 0.8f)) + "\"}]},"
+                + "{\"elementType\":\"labels.text.stroke\",\"stylers\":[{\"color\":\"" + hex(mez(t, 0, 0.4f)) + "\"}]},"
+                + String.format(q, "road", hex(mez(t, 0xffffff, 0.14f))) + String.format(q, "road.arterial", hex(mez(t, 0xffffff, 0.22f)))
+                + String.format(q, "road.highway", hex(mez(t, 0xffffff, 0.3f))) + String.format(q, "water", hex(mez(t, 0x0c2a55, 0.6f)))
+                + String.format(q, "poi.park", hex(mez(t, 0x1f5f4f, 0.25f))).replaceAll(",$", "") + "]";
+    }
     static final String ESTILO = "[{\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#101b38\"}]},"
             + "{\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#c8d4f0\"}]},"
             + "{\"elementType\":\"labels.text.stroke\",\"stylers\":[{\"color\":\"#0a1226\"}]},"
@@ -247,7 +267,7 @@ final class CubiGoogle {
                 if (vd == null) return;                                // se cerró antes de que Google contestara
                 mapa = m;
                 try { m.setMapColorScheme(com.google.android.gms.maps.model.MapColorScheme.DARK); } catch (Throwable t) { }
-                try { m.setMapStyle(new com.google.android.gms.maps.model.MapStyleOptions(ESTILO)); } catch (Throwable t) { }
+                tonoPuesto = 0;                                        // el color lo pone cuadro() en la siguiente vuelta
                 try { m.setMyLocationEnabled(true); } catch (Throwable t) { }
                 try { m.setPadding(Math.round(mar.left), Math.round(mar.top), Math.round(mar.right), Math.round(mar.bottom)); } catch (Throwable t) { }
                 try { m.followMyLocation(GoogleMap.CameraPerspective.TILTED); } catch (Throwable t) { }
@@ -279,6 +299,8 @@ final class CubiGoogle {
         if (lienzo == null || vista == null) return;
         lienzo.invalidate();
         lat = la; lon = lo;
+        int t = tonoDe(ctx.getSharedPreferences("cubi", 0).getInt("carroFondo", -1));
+        if (mapa != null && t != tonoPuesto) { tonoPuesto = t; tono = t; try { mapa.setMapStyle(new com.google.android.gms.maps.model.MapStyleOptions(estilo(t))); } catch (Throwable e) { } }
         if (mapa != null && tocado == 0) try { rumboG = mapa.getCameraPosition().bearing; rumboGT = System.currentTimeMillis(); } catch (Throwable ignored) { }
         if (mapa != null) try { carroTic(la, lo); } catch (Throwable ignored) { }
         if (mapa != null && !Double.isNaN(la) && (CubiRadares.version != radVer || Double.isNaN(radLa) || CubiRadares.metros(radLa, radLo, la, lo) > 8000)) ponerRadares(la, lo);
