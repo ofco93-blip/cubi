@@ -266,8 +266,21 @@ public class CubiService extends Service {
     @Override
     public int onStartCommand(Intent i, int flags, int id) {
         buscar();
-        if (CubiMapi.yo == null) CubiMapi.yo = new CubiMapi(this);   // Mapi, la pantalla redonda del mapa: su propia conexión
+        if (CubiMapi.yo == null && tiene("Mapi")) CubiMapi.yo = new CubiMapi(this);   // Mapi, la pantalla redonda del mapa: su propia conexión
         return START_STICKY;
+    }
+
+    // "Mis aparatos": quien solo tiene a Gigi o solo a Mapi no gasta batería buscando al otro
+    boolean tiene(String cual) { return getSharedPreferences("cubi", 0).getBoolean("tiene" + cual, true); }
+    void tener(String cual, boolean si) {
+        getSharedPreferences("cubi", 0).edit().putBoolean("tiene" + cual, si).apply();
+        ui.post(() -> {
+            if (cual.equals("Mapi")) {
+                if (!si && CubiMapi.yo != null) { CubiMapi.yo.parar(); CubiMapi.yo = null; }
+                if (si && CubiMapi.yo == null) CubiMapi.yo = new CubiMapi(this);
+            } else if (si) buscar();
+            else { pararBusqueda(); if (gatt != null) gatt.disconnect(); }
+        });
     }
 
     @Override
@@ -316,7 +329,7 @@ public class CubiService extends Service {
     void buscar() { ui.post(() -> { rapidas = 5; buscarOtra(); }); }
     private void buscarOtra() {
         ui.removeCallbacks(buscarR);
-        if (gatt != null || scanCb != null) return;
+        if (gatt != null || scanCb != null || !tiene("Gigi")) return;
         BluetoothAdapter a = ((BluetoothManager) getSystemService(BLUETOOTH_SERVICE)).getAdapter();
         if (a == null || !a.isEnabled()) {
             avisar("apagado");

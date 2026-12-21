@@ -692,12 +692,20 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String mapiVersion() { return CubiMapi.version(); }
         @JavascriptInterface
+        public boolean aparatoTiene(String cual) { return getSharedPreferences("cubi", 0).getBoolean("tiene" + cual, true); }
+        @JavascriptInterface
+        public void aparatoTener(String cual, boolean si) {
+            if (CubiService.yo != null) CubiService.yo.tener(cual, si);
+            else getSharedPreferences("cubi", 0).edit().putBoolean("tiene" + cual, si).apply();
+        }
+        @JavascriptInterface
         public boolean googleUsa() { return CubiGoogle.elegido(MainActivity.this); }
         @JavascriptInterface
         public void googleUsar(boolean si) { getSharedPreferences("cubi", 0).edit().putBoolean("mapaGoogle", si).apply(); }
         @JavascriptInterface
-        public void googleAbrir() {
-            try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://console.cloud.google.com/google/maps-apis/start"))); }
+        public void googleAbrir(String ruta) {   // solo páginas de la consola de Google (el tutorial de la llave)
+            String r = ruta == null || !ruta.matches("[\\w/?=%.-]*") ? "google/maps-apis/start" : ruta;
+            try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://console.cloud.google.com/" + r))); }
             catch (Exception e) { js("toast('No pude abrir el navegador')"); }
         }
 

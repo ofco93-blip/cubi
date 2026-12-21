@@ -106,7 +106,9 @@ final class CubiMapi {
                     if (nuevo == BluetoothProfile.STATE_CONNECTED) g.requestMtu(247);
                     else if (nuevo == BluetoothProfile.STATE_DISCONNECTED) {
                         g.close();
+                        boolean seFue = listo && !actualizando;   // sin Gigi, Mapi es quien sabe que se apagó el carro: "¿dónde parqueé?"
                         synchronized (cola) { gatt = null; listo = ocupado = false; cola.clear(); colaImg.clear(); }
+                        if (seFue && !sv.conGigi()) sv.guardarParqueo();
                         if (actualizando) estado = terminando ? "Mapi se reinició con la versión nueva." : "Se cortó la actualización: Mapi sigue con la versión que tenía.";
                         else estado = "Mapi se desconectó; lo busco otra vez.";
                         pila = -1;

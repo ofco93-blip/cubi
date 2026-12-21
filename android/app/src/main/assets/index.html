@@ -115,6 +115,10 @@ details.mas > summary::-webkit-details-marker { display: none; }
 details.mas > summary::after { content: "›"; font-size: 24px; line-height: 1; color: var(--muted); transition: transform .2s; flex: none; }
 details.mas[open] > summary::after { transform: rotate(90deg); }
 details.mas[open] > summary { border-bottom: 1px solid var(--line); }
+ol.pasos { margin: 0; padding-left: 22px; display: grid; gap: 14px; }
+ol.pasos li { line-height: 1.4; }
+ol.pasos li > .btn { display: block; width: 100%; margin-top: 8px; }
+.goo-apis { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
 
 /* recientes de destino */
 .recientes { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -447,6 +451,13 @@ pre.reg { margin: 0; max-height: 300px; overflow: auto; font: 14px/1.4 ui-monosp
 
 <!-- ================= 4. AJUSTES (actualizaciones, viaje y conexiones) ================= -->
 <section id="tab-ajustes" hidden>
+  <h2>Mis aparatos</h2>
+  <div class="card">
+    <label class="fila"><span>Tengo a Gigi<small>La carita del tablero</small></span><span class="sw"><input type="checkbox" id="tieneGigi"><i></i></span></label>
+    <label class="fila"><span>Tengo a Mapi<small>La pantalla redonda del mapa</small></span><span class="sw"><input type="checkbox" id="tieneMapi"><i></i></span></label>
+    <div class="fila"><span class="note">El que apagues no se busca por Bluetooth (ahorra batería) y se esconde de la app.</span></div>
+  </div>
+
   <h2>Actualizaciones</h2>
   <div class="card">
     <div class="fila"><span class="ico" style="background:#5e5ce6"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></span><span>La app<small id="verApp">…</small></span><button class="enlace" id="actApp">Actualizar</button></div>
@@ -474,7 +485,7 @@ pre.reg { margin: 0; max-height: 300px; overflow: auto; font: 14px/1.4 ui-monosp
     <div class="card">
       <div class="fila"><span class="ico" style="background:var(--auto)"><svg viewBox="0 0 24 24"><path d="M5 16V11l2-5h10l2 5v5M5 16h14M7 19v-3M17 19v-3M8 12h.01M16 12h.01"/></svg></span><span>SinoTrack<small id="sinoNota">Sin conectar</small></span><button class="enlace" id="sinoVer" hidden>Abrir</button></div>
       <div class="in" id="sinoCaja">
-        <input type="text" id="sinoUser" placeholder="Usuario" autocomplete="off" autocapitalize="off">
+        <input type="text" id="sinoUser" placeholder="Usuario (el mismo de la app SinoTrack)" autocomplete="off" autocapitalize="off">
         <input type="password" id="sinoPass" placeholder="Contraseña" autocomplete="off">
         <button class="btn main" id="sinoConectar">Conectar</button>
       </div>
@@ -491,13 +502,29 @@ pre.reg { margin: 0; max-height: 300px; overflow: auto; font: 14px/1.4 ui-monosp
     <h2>Música y mapas</h2>
     <div class="card">
       <div class="fila"><span class="ico" style="background:#1db954"><svg viewBox="0 0 24 24"><path d="M7 10c3-1 7-1 10 1M8 13.5c2.5-.8 5.5-.6 8 .8M9 17c2-.5 4-.4 6 .5"/></svg></span><span>Spotify<small id="spotifyNota">Para que Gigi ponga canciones</small></span><button class="enlace" id="spotify">Conectar</button></div>
+      <div class="fila"><span class="note">Spotify solo deja entrar a quien esté en la lista: pídele a quien te pasó la app que te agregue con el correo de tu Spotify.</span></div>
       <div class="fila" id="permisoMusicaFila"><span>Controlar la música<small>Para cantar con la letra y saber qué suena</small></span><button class="enlace" id="permisoMusica">Permitir</button></div>
       <details class="mas"><summary><span>Mapa de Google<small id="googleEstado">…</small></span></summary>
         <div class="in">
-          <input type="password" id="googleLlave" placeholder="Pega aquí tu llave de Google Cloud" autocomplete="off">
+          <p class="note">Navegación y búsqueda de Google en el carro. Se saca una sola vez, en unos 10 minutos. Mejor hazlo en el computador o con el celular acostado.</p>
+          <ol class="pasos">
+            <li><b>Entra con tu cuenta de Google.</b> Se abre Google Maps Platform: acepta, ponle un nombre al proyecto (por ejemplo "Carro") y dale Continuar.<button class="btn" data-goo="google/maps-apis/start">1 · Abrir Google</button></li>
+            <li><b>Pon una tarjeta.</b> Google la pide para saber que eres tú, pero regala una cuota cada mes. Con un solo carro no se llega a pagar.<button class="btn" data-goo="billing">2 · Tarjeta</button></li>
+            <li><b>Activa estos servicios.</b> Toca cada uno, abre el primero de la lista y dale <i>Habilitar</i>:
+              <div class="goo-apis">
+                <button class="enlace" data-goo="apis/library?q=Navigation%20SDK">Navigation SDK</button>
+                <button class="enlace" data-goo="apis/library?q=Places%20API%20New">Places API (New)</button>
+                <button class="enlace" data-goo="apis/library?q=Routes%20API">Routes API</button>
+                <button class="enlace" data-goo="apis/library?q=Weather%20API">Weather API</button>
+                <button class="enlace" data-goo="apis/library?q=Geocoding%20API">Geocoding API</button>
+                <button class="enlace" data-goo="apis/library?q=Maps%20Static%20API">Maps Static API</button>
+              </div></li>
+            <li><b>Copia la llave.</b> En Credenciales toca <i>Crear credenciales</i> › <i>Clave de API</i>. Sale un código que empieza por <code>AIza…</code>: cópialo.<button class="btn" data-goo="apis/credentials">4 · Credenciales</button></li>
+            <li><b>Pégala aquí</b> y toca Guardar. Si sale una ventana con los términos de Google, acéptalos.</li>
+          </ol>
+          <input type="password" id="googleLlave" placeholder="Pega aquí la llave (AIza…)" autocomplete="off">
           <div class="dos"><button class="btn main" id="googleGuardar">Guardar</button><button class="btn peligro" id="googleQuitar">Quitar</button></div>
-          <button class="btn" id="googleAbrir">Abrir Google Cloud</button>
-          <p class="note">Navegación y búsqueda de Google en el carro. Google regala una cuota mensual; la llave queda solo en este celular.</p>
+          <p class="note">Si dice que la llave no sirve, espera 5 minutos: Google tarda en activar los servicios. La llave queda solo en este celular.</p>
         </div>
       </details>
     </div>
@@ -991,9 +1018,9 @@ $('quitarClaude').onclick = () => { if (A()) { A().claudeClave(''); permisos(); 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) permisos(); });
 if (A() && A().googleEstado) {
   const goo = () => { $('googleEstado').textContent = A().googleEstado(); };
-  $('googleGuardar').onclick = () => { const k = $('googleLlave').value.trim(); if (k) { A().googleLlave(k); $('googleLlave').value = ''; } else if (A().googleAceptar) A().googleAceptar(); goo(); [2000, 8000, 20000].forEach(t => setTimeout(goo, t)); };
+  $('googleGuardar').onclick = () => { const k = $('googleLlave').value.trim(); if (k && !/^AIza[\w-]{30,}$/.test(k)) return toast('Esa no parece la llave: empieza por AIza'); if (k) { A().googleLlave(k); $('googleLlave').value = ''; } else if (A().googleAceptar) A().googleAceptar(); goo(); [2000, 8000, 20000].forEach(t => setTimeout(goo, t)); };
   dobleToque($('googleQuitar'), 'Quitar', () => { A().googleLlave(''); goo(); toast('Llave quitada'); });
-  $('googleAbrir').onclick = () => A().googleAbrir();
+  document.querySelectorAll('[data-goo]').forEach(b => b.onclick = () => A().googleAbrir(b.dataset.goo));
   $('googleUsar').onchange = e => A().googleUsar(e.target.value === '1');
   goo();
   setTimeout(() => { $('googleUsar').value = A().googleUsa() ? '1' : '0'; goo(); }, 500);
@@ -1178,6 +1205,27 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => ir(b.data
 document.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => ir(b.dataset.ir));
 const hashTab = location.hash.slice(1);
 if (hashTab === 'conexiones' || TITULOS[hashTab]) ir(hashTab);
+
+// ---------- Mis aparatos: Gigi y Mapi funcionan sueltos; lo que no tengas se esconde ----------
+function aparatos() {
+  const g = $('tieneGigi').checked, m = $('tieneMapi').checked;
+  const ver = (el, si) => { if (el) el.hidden = !si; };
+  ver($('conn'), g); ver(document.querySelector('nav [data-tab=cubi]'), g);
+  ver($('actCubi').closest('.fila'), g); ver($('reconectar').closest('.fila'), g);
+  ver($('mapiPillBtn'), m); ver(document.querySelector('nav [data-tab=mapi]'), m);
+  ver($('actMapi').closest('.fila'), m); ver($('mapiNota').closest('.fila'), m);
+  ver($('actTodo').closest('.fila'), g && m);
+  if ((tab === 'cubi' && !g) || (tab === 'mapi' && !m)) ir('auto');
+}
+['Gigi', 'Mapi'].forEach(c => {
+  const el = $('tiene' + c);
+  el.checked = !A() || A().aparatoTiene(c);
+  el.onchange = () => {
+    if (!$('tieneGigi').checked && !$('tieneMapi').checked) { el.checked = true; return toast('Deja al menos uno'); }
+    if (A()) A().aparatoTener(c, el.checked); aparatos();
+  };
+});
+aparatos();
 
 syncGigiVivo(); etiquetas(); conectar(); permisos(); mapi(); buscarVersion(true);
 setTimeout(cargarVoces, 800); setTimeout(parqueoVer, 600);
