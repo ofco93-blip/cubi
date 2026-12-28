@@ -160,7 +160,8 @@ public class CubiCarro extends CarAppService {
             super(c); ops = favoritos(c);
             for (String[] r : recientes(c)) { boolean ya = false; for (String[] f : ops) ya |= f[2].equals(r[2]) || f[0].equals(r[0]); if (!ya) ops.add(r); }
         }
-        Buscar(CarContext c, String q) { this(c); inicial = q; buscar(q, true); }
+        Buscar(CarContext c, String q) { this(c, q, true); }
+        Buscar(CarContext c, String q, boolean solo) { this(c); inicial = q; buscar(q, solo); }
         // solo: viene de la voz; si no hay de dónde escoger (uno solo o ninguno) se va derecho, como antes
         private void buscar(final String q, final boolean solo) {
             buscando = true; aviso = ""; invalidate();
@@ -415,6 +416,7 @@ public class CubiCarro extends CarAppService {
             if (lienzo.tocaListas(x, y)) { getScreenManager().push(new Listas(getCarContext())); return; }   // la pastilla de la canción: tus listas de Spotify
             if (lienzo.tocaVoz(x, y)) { CubiGoogle.vozSiguiente(getCarContext()); return; }   // el parlante: voz completa, solo alertas o callada
             if (lienzo.tocaCentrar(x, y)) { if (goo != null) goo.centrar(); return; }                    // el botón de centrar: el mapa vuelve al carro
+            int cam = lienzo.tocaCamino(x, y); if (cam >= 0) { CubiGoogle.elegir(cam); return; }   // uno de los caminos de "¿Por dónde vamos?"
             if (lienzo.tocaCancelar(x, y)) {                      // la X pregunta primero: dos veces se quitó la ruta con un toque sin querer
                 long ya = System.currentTimeMillis();
                 if (ya - lienzo.quitarPide > 4000) { lienzo.quitarPide = ya; return; }
@@ -423,6 +425,7 @@ public class CubiCarro extends CarAppService {
             }   // la X: quita el destino y su ruta
             if (lienzo.tocaDestino(x, y)) { getScreenManager().push(new Buscar(getCarContext())); return; }   // el botón Destino del mapa
             String[] rec = lienzo.tocaReciente(x, y);                // un reciente de la tarjeta: se va de una
+            if (rec != null && "buscar".equals(rec[3])) { getScreenManager().push(new Buscar(getCarContext(), rec[1], false)); return; }   // "Cargadores cerca": la lista para escoger
             if (rec != null) { irA(getCarContext(), rec[0] + (rec[1].isEmpty() ? "" : ", " + rec[1]), rec[2]); return; }
             int k = lienzo.boton(x, y);
             if (k != 2 && CubiService.yo != null) CubiService.yo.musicaTecla(k);
@@ -698,7 +701,7 @@ public class CubiCarro extends CarAppService {
             }
             // El botón Destino, siempre a la vista arriba a la derecha del mapa (si el carro avisa los toques): abre el
             // buscador, donde se escribe o se dicta con el micrófono del teclado del carro.
-            destR.setEmpty(); cancR.setEmpty(); destIzq = x1 - 31 * u; for (int i = 0; i < recR.length; i++) { recR[i].setEmpty(); recO[i] = null; }
+            destR.setEmpty(); cancR.setEmpty(); destIzq = x1 - 31 * u; for (int i = 0; i < recR.length; i++) { recR[i].setEmpty(); recO[i] = null; camR[i].setEmpty(); }
             float pieDest = y0 + 14 * u;                                 // hasta dónde llega lo del destino: debajo van la brújula y el de centrar
             if (sinCaja && conMapa && s != null) {
                 String dn = s.destinoNombre(), f = falta(s, nav), av = s.rutaAviso(), sub;
@@ -712,8 +715,7 @@ public class CubiCarro extends CarAppService {
                 boolean dos = !sub.isEmpty(), hayDest = !s.destinoTexto().isEmpty();
                 java.util.List<String[]> rec = new java.util.ArrayList<>();
                 if (botones && !hayDest && !nav && avisoVia.isEmpty() && (s.resumen.isEmpty() || ahora - s.resumenCuando >= 45000)) {   // en ruta, nunca
-                    for (String[] o : Buscar.favoritosConPunto(s)) if (rec.size() < 2) rec.add(o);   // Casa, Trabajo y los favoritos, como en Google
-                    for (String[] o : Buscar.recientes(s)) if (rec.size() < 3 && o[2].contains(",")) { boolean ya = false; for (String[] fv : rec) if (fv[2].equals(o[2]) || fv[0].equalsIgnoreCase(o[0])) ya = true; if (!ya) rec.add(o); }
+                    rec = sugeridos(s, ahora);                          // según la hora, el día y la ciudad (CubiSugeridos)
                 }
                 if (!rec.isEmpty()) {
                     // sin destino: "Buscar" y debajo los dos últimos destinos con lo que se tarda (tocar uno arranca el viaje)
@@ -749,6 +751,8 @@ public class CubiCarro extends CarAppService {
                             android.graphics.Path estrella = new android.graphics.Path(); float ka = kr * 0.62f;
                             for (int kk = 0; kk < 10; kk++) { double an = -Math.PI / 2 + kk * Math.PI / 5; float rr2 = kk % 2 == 0 ? ka : ka * 0.45f; float sx2 = kx + (float) Math.cos(an) * rr2, sy2 = ky + (float) Math.sin(an) * rr2; if (kk == 0) estrella.moveTo(sx2, sy2); else estrella.lineTo(sx2, sy2); }
                             estrella.close(); c.drawPath(estrella, p);
+                        } else if ("buscar".equals(o[3])) {                 // la lupa
+                            c.drawCircle(kx - kr * 0.12f, ky - kr * 0.12f, kr * 0.4f, p); c.drawLine(kx + kr * 0.18f, ky + kr * 0.18f, kx + kr * 0.52f, ky + kr * 0.52f, p);
                         } else {
                             c.drawCircle(kx, ky, kr * 0.58f, p);
                             c.drawLine(kx, ky, kx, ky - kr * 0.36f, p); c.drawLine(kx, ky, kx + kr * 0.3f, ky + kr * 0.12f, p);
@@ -759,6 +763,7 @@ public class CubiCarro extends CarAppService {
                         double[] t = recT.get(o[2]); String mn = "", km = "";
                         if (t != null) { int mm = (int) Math.max(1, Math.round(t[0] / 60)); mn = mm < 60 ? mm + " min" : mm / 60 + " h " + mm % 60 + " min"; km = CubiGoogleApis.km(t[1]); }
                         else if (!Double.isNaN(s.posLat) && Buscar.esPunto(o[2])) { String[] pt = o[2].split(","); km = "≈ " + CubiGoogleApis.km(CubiRadares.metros(s.posLat, s.posLon, Double.parseDouble(pt[0].trim()), Double.parseDouble(pt[1].trim()))); }
+                        if ("buscar".equals(o[3])) km = "toca para escoger";
                         boolean lento = t != null && t[0] > t[2] * 1.25 + 60;   // va más lento de lo normal: los minutos en amarillo, como Google
                         tp.setTypeface(Typeface.DEFAULT); tp.setTextSize(3.2f * u); float wm = mn.isEmpty() ? 0 : tp.measureText(mn);
                         if (!mn.isEmpty()) texto(c, mn, tx, ry + 9.4f * u, 3.2f * u, lento ? 0xffffd24d : 0xe6ffffff, false, Paint.Align.LEFT, cabeR);
@@ -790,6 +795,22 @@ public class CubiCarro extends CarAppService {
                     texto(c, pregunta ? "¿Quitar la ruta?" : dn.isEmpty() ? "Destino" : dn, bx0 + 14 * u, dos ? by0 + 7.6f * u : iy + 2 * u, (dos ? 4.5f : 5.5f) * u, pregunta ? 0xffffd24d : 0xffffffff, true, Paint.Align.LEFT, bw - 17 * u);
                     if (pregunta && dos) { texto(c, "Toca la X otra vez", bx0 + 14 * u, by0 + 14.2f * u, 3.7f * u, 0xffffd24d, false, Paint.Align.LEFT, bw - 17 * u); dos = false; }
                     if (dos) texto(c, sub, bx0 + 14 * u, by0 + 14.2f * u, 3.7f * u, 0xe0ffffff, false, Paint.Align.LEFT, bw - 17 * u);
+                    if (google && botones && hayDest && CubiGoogle.hayOpciones()) {   // ¿por dónde vamos?: los caminos con su tiempo y sus peajes; el azul es por el que va
+                        java.util.List<CubiGoogleApis.Opcion> ops = CubiGoogle.opciones; int nOp = Math.min(camR.length, ops.size());
+                        float oy = by0 + bh + 1.5f * u, rh = 12.5f * u, ob = oy + 8 * u + nOp * rh + u, ox0 = bx1 - Math.max(bw, 78 * u), or = 5.5f * u;
+                        gr.set(ox0, oy, bx1, ob); pieDest = ob; destIzq = ox0;
+                        p.setStyle(Paint.Style.FILL); p.setColor(0xd90a1430); c.drawRoundRect(gr, or, or, p);
+                        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f, 0.35f * u)); p.setColor(0x80ffffff); c.drawRoundRect(gr, or, or, p);
+                        p.setStyle(Paint.Style.FILL);
+                        texto(c, nOp > 1 ? "¿Por dónde vamos?" : "Tu ruta", ox0 + 5 * u, oy + 6 * u, 3.8f * u, 0xffffd24d, true, Paint.Align.LEFT, 60 * u);
+                        for (int i = 0; i < nOp; i++) {
+                            CubiGoogleApis.Opcion o = ops.get(i); float ry = oy + 8 * u + i * rh; boolean esta = i == CubiGoogle.elegida;
+                            camR[i].set(ox0 + 1.5f * u, ry, bx1 - 1.5f * u, ry + rh - u);
+                            p.setColor(esta ? 0x994f8cff : 0x26ffffff); c.drawRoundRect(camR[i], 3.5f * u, 3.5f * u, p);
+                            texto(c, o.nombre(), ox0 + 5 * u, ry + 4.9f * u, 3.7f * u, 0xffffffff, true, Paint.Align.LEFT, bx1 - ox0 - 9 * u);
+                            texto(c, o.detalle(), ox0 + 5 * u, ry + 9.4f * u, 3.3f * u, 0xe6ffffff, false, Paint.Align.LEFT, bx1 - ox0 - 9 * u);
+                        }
+                    }
                 }
             }
             else if (conMapa && botones && !google) {
@@ -1375,6 +1396,18 @@ public class CubiCarro extends CarAppService {
         private final RectF[] recR = {new RectF(), new RectF(), new RectF()}; private final String[][] recO = new String[3][];   // hasta 2 favoritos + 1 reciente (ver rec.size() < 3)
         private final java.util.Map<String, double[]> recT = new java.util.concurrent.ConcurrentHashMap<>();   // "lat,lon" -> {seg, metros, seg sin tráfico}
         private double recLa = Double.NaN, recLo; private long recCuando; private volatile boolean recPidiendo;
+        private final RectF[] camR = {new RectF(), new RectF(), new RectF()};   // los caminos de "¿Por dónde vamos?"
+        int tocaCamino(float x, float y) { for (int i = 0; i < camR.length; i++) if (camR[i].contains(x, y)) return i; return -1; }
+        // los destinos de la tarjeta: se vuelven a calcular cada 20 s o si cambian los favoritos o los últimos usados
+        private java.util.List<String[]> sug = new java.util.ArrayList<>(); private long sugCuando; private String sugDe = "";
+        private java.util.List<String[]> sugeridos(CubiService s, long ahora) {
+            String de = s.getSharedPreferences("cubi", 0).getString("destinosFav", "") + "|" + s.getSharedPreferences("cubi", 0).getString("destinosUsados", "") + "|" + Double.isNaN(s.posLat);
+            if (ahora - sugCuando < 20000 && de.equals(sugDe)) return sug;
+            sugCuando = ahora; sugDe = de;
+            java.util.List<String[]> favs = Buscar.favoritosConPunto(s);
+            if (Double.isNaN(s.posLat)) return sug = favs.size() > 3 ? new java.util.ArrayList<>(favs.subList(0, 3)) : favs;   // sin saber dónde está, solo los favoritos
+            return sug = CubiSugeridos.escoger(favs, Buscar.recientes(s), CubiHistorialDisco.tramos(s), !CubiHistorialDisco.cargas(s).isEmpty(), s.posLat, s.posLon, System.currentTimeMillis(), java.util.TimeZone.getDefault());
+        }
         String[] tocaReciente(float x, float y) { for (int i = 0; i < recR.length; i++) if (recO[i] != null && recR[i].contains(x, y)) return recO[i]; return null; }
         // lo que se tarda a cada reciente, con Google y el tráfico de ahora: otra vez al moverse 500 m o a los 10 min
         private void tiempos(final CubiService s, final java.util.List<String[]> rec) {

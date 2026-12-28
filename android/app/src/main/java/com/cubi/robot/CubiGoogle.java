@@ -163,10 +163,51 @@ final class CubiGoogle {
         try {
             estado = "Google: calculando la ruta…";
             n.setDestination(Waypoint.builder().setLatLng(lat, lon).build()).setOnResultListener(st -> {
-                if (st == Navigator.RouteStatus.OK) { n.startGuidance(); estado = "Google: navegando."; rutaDeGoogle(); }
+                if (st == Navigator.RouteStatus.OK) { n.startGuidance(); estado = "Google: navegando."; rutaDeGoogle(); buscarOpciones(lat, lon); }
                 else estado = "Google: no hay ruta (" + st + ").";
             });
         } catch (Throwable t) { estado = "Google: " + t; }
+    }
+    // ¿Por dónde vamos? Se arranca con la ruta de Google y, mientras, se buscan los otros caminos con su tiempo y sus
+    // peajes: salen en la tarjeta del carro un rato y tocar uno cambia la ruta. Una vez por destino.
+    static final long OPCIONES_MS = 40000;
+    static volatile java.util.List<CubiGoogleApis.Opcion> opciones = new java.util.ArrayList<>(); static volatile long opcionesHasta; static volatile int elegida;
+    private static double opLat = Double.NaN, opLon;
+    static boolean hayOpciones() { return !Double.isNaN(irLat) && System.currentTimeMillis() < opcionesHasta; }
+    private static void buscarOpciones(final double lat, final double lon) {
+        final CubiService s = CubiService.yo;
+        if (s == null || Double.isNaN(s.posLat) || lat == opLat && lon == opLon) return;
+        opLat = lat; opLon = lon; opcionesHasta = 0;
+        final double la0 = s.posLat, lo0 = s.posLon;
+        if (CubiRadares.metros(la0, lo0, lat, lon) < 2000) return;    // aquí al lado no hay nada que escoger
+        new Thread(() -> {
+            java.util.List<CubiGoogleApis.Opcion> l = CubiGoogleApis.opciones(s, la0, lo0, lat, lon); int con = 0;
+            for (CubiGoogleApis.Opcion o : l) if (!o.token.isEmpty()) con++;
+            CubiCarroDatos.registrar(s, "CAMINOS " + l.size() + " (con token " + con + ")" + (l.isEmpty() ? " | " + CubiGoogleApis.ultimoError : ""));
+            for (int i = l.size() - 1; i > 0; i--) if (l.get(i).token.isEmpty()) l.remove(i);   // sin token Google no deja seguirla
+            if (l.isEmpty() || irLat != lat || irLon != lon) return;      // ya cambió de destino
+            opciones = l; elegida = 0; opcionesHasta = System.currentTimeMillis() + OPCIONES_MS;
+        }).start();
+    }
+    static void elegir(int i) {
+        final java.util.List<CubiGoogleApis.Opcion> l = opciones; final Navigator n = nav; final double lat = irLat, lon = irLon;
+        if (n == null || i < 0 || i >= l.size() || !hayOpciones()) return;
+        final CubiGoogleApis.Opcion o = l.get(i);
+        opcionesHasta = System.currentTimeMillis() + 3000;            // se alcanza a ver cuál quedó y se quita
+        if (i == elegida) return;
+        final int antes = elegida; elegida = i;
+        if (o.token.isEmpty()) { opLat = lat; opLon = lon; ir(lat, lon); return; }
+        try {
+            n.setDestinations(java.util.Collections.singletonList(Waypoint.builder().setLatLng(lat, lon).build()),
+                    com.google.android.libraries.navigation.CustomRoutesOptions.builder().setRouteToken(o.token).build()).setOnResultListener(st -> {
+                if (irLat != lat || irLon != lon) return;
+                CubiService s = CubiService.yo;
+                if (st == Navigator.RouteStatus.OK) {
+                    n.startGuidance(); estado = "Google: navegando."; rutaDeGoogle(); faltaEn = 0; falta();
+                    if (s != null) CubiCarroDatos.registrar(s, "CAMINO_ELEGIDO " + (i + 1) + " | esperado " + Math.round(o.metros / 1000) + " km, quedó " + Math.round(faltaMet / 1000f) + " km");   // si no coinciden, Google no siguió la escogida
+                } else { elegida = antes; if (s != null) CubiCarroDatos.registrar(s, "CAMINO_ELEGIDO falló: " + st); ir(lat, lon); }
+            });
+        } catch (Throwable t) { elegida = antes; estado = "Google: " + t; ir(lat, lon); }
     }
     // la línea de la ruta que va guiando Google, para que Mapi pinte exactamente la misma (antes Cubi calculaba la suya
     // aparte y al recalcular a veces salían distintas)
@@ -203,7 +244,7 @@ final class CubiGoogle {
     }
     private static android.location.Location destinoLoc() { android.location.Location d = new android.location.Location(""); d.setLatitude(irLat); d.setLongitude(irLon); return d; }
     static void parar() {
-        irLat = Double.NaN; sinGiro(); faltaSeg = -1; faltaMet = -1; faltaTxt = ""; faltaEn = 0;   // la ruta que sigue no hereda lo que faltaba de esta
+        irLat = Double.NaN; opLat = Double.NaN; opcionesHasta = 0; sinGiro(); faltaSeg = -1; faltaMet = -1; faltaTxt = ""; faltaEn = 0;   // la ruta que sigue no hereda lo que faltaba de esta
         Navigator n = nav;
         if (n != null) try { n.stopGuidance(); n.clearDestinations(); estado = "Google: listo."; } catch (Throwable t) { }
     }

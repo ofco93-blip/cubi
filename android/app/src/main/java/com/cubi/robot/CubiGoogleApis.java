@@ -20,7 +20,7 @@ import java.util.Locale;
 // (o -1) si no hay llave, si el servicio no está activado en su Google Cloud o si falla: quien llama sigue con lo de
 // siempre (OpenStreetMap, OSRM, Open-Meteo). Todos tienen cuota gratis al mes; lo que pase se cobra a su cuenta.
 //  - Sugerencias al escribir (Places Autocomplete) y el punto del sitio escogido (Place Details): 10.000 + 10.000 gratis.
-//  - Rutas con tráfico (Routes, con el tráfico en la línea): 5.000 gratis.
+//  - Rutas con tráfico (Routes): 5.000 gratis; con el tráfico pintado en la línea (ruta()) son solo 1.000.
 //  - Clima (Weather): 10.000 gratis.   - Dirección y calle (Geocoding): 10.000 gratis.
 //  - Límite de velocidad (Roads): 5.000 gratis, pero Google solo lo da a ciertos proyectos: si dice que no, se apaga.
 // A Google le llega la ubicación (para eso son), igual que al usar su mapa.
@@ -191,6 +191,59 @@ final class CubiGoogleApis {
             return new double[]{seg, ro.optDouble("distanceMeters", 0), est};
         } catch (Throwable t) { return null; }
     }
+    // ---------- los caminos posibles a un destino, con sus peajes: el de Google primero y los demás del más rápido al más lento ----------
+    static final class Opcion {
+        String via, token; double seg, metros; CubiPeajes.Suma peajes;       // peajes: null fuera de Colombia (no hay lista)
+        String nombre() { return via.isEmpty() ? "La ruta de Google" : "Por " + via; }
+        String detalle() { return durar(seg) + "  ·  " + km(metros) + (peajes == null ? "" : "  ·  " + CubiPeajes.texto(peajes)); }
+    }
+    static String durar(double seg) { int m = (int) Math.max(1, Math.round(seg / 60)); return m < 60 ? m + " min" : m / 60 + " h " + m % 60 + " min"; }
+    static List<Opcion> opciones(Context c, double la0, double lo0, double la1, double lo1) {
+        List<Opcion> l = caminos(c, la0, lo0, la1, lo1, false);
+        if (l.isEmpty()) return l;
+        Opcion g = l.get(0); boolean libre = false;
+        for (Opcion o : l) libre |= o.peajes == null || o.peajes.cuantos == 0;
+        if (!libre) for (Opcion o : caminos(c, la0, lo0, la1, lo1, true))      // todas pagan: ¿hay una sin peajes (o con menos) que no sea una vuelta enorme?
+            if (o.peajes.cuantos < g.peajes.cuantos && o.seg < g.seg * 1.6) { l.add(o); break; }
+        return ordenar(l);
+    }
+    // la de Google primero; fuera las repetidas; máximo 3, y si hay una sin peajes esa no se cae
+    static List<Opcion> ordenar(List<Opcion> l) {
+        ArrayList<Opcion> r = new ArrayList<>(), resto = new ArrayList<>(l.subList(1, l.size())); r.add(l.get(0));
+        resto.sort((a, b) -> Double.compare(a.seg, b.seg));
+        for (Opcion o : resto) {
+            boolean igual = false;
+            for (Opcion x : r) igual |= Math.abs(x.metros - o.metros) < x.metros * 0.01 && Math.abs(x.seg - o.seg) < 120 && (x.peajes == null || x.peajes.cuantos == o.peajes.cuantos);
+            if (!igual) r.add(o);
+        }
+        while (r.size() > 3) { int i = r.size() - 1; if (r.get(i).peajes != null && r.get(i).peajes.cuantos == 0) i--; r.remove(i); }
+        return r;
+    }
+    private static List<Opcion> caminos(Context c, double la0, double lo0, double la1, double lo1, boolean sinPeajes) {
+        ArrayList<Opcion> l = new ArrayList<>();
+        try {
+            JSONObject b = new JSONObject()
+                    .put("origin", new JSONObject().put("location", new JSONObject().put("latLng", new JSONObject().put("latitude", la0).put("longitude", lo0))))
+                    .put("destination", new JSONObject().put("location", new JSONObject().put("latLng", new JSONObject().put("latitude", la1).put("longitude", lo1))))
+                    .put("travelMode", "DRIVE").put("routingPreference", "TRAFFIC_AWARE").put("computeAlternativeRoutes", !sinPeajes).put("languageCode", "es");
+            if (sinPeajes) b.put("routeModifiers", new JSONObject().put("avoidTolls", true));
+            JSONObject r = pedir(c, "https://routes.googleapis.com/directions/v2:computeRoutes", b.toString(), "routes.routeToken,routes.description,routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline");
+            JSONArray rs = r == null ? null : r.optJSONArray("routes");
+            List<CubiPeajes.Peaje> ps = rs != null && pais(c).equals("co") ? CubiPeajes.lista(c) : null;
+            for (int i = 0; rs != null && i < rs.length(); i++) {
+                JSONObject ro = rs.getJSONObject(i); Opcion o = new Opcion();
+                o.via = ro.optString("description").trim(); o.token = ro.optString("routeToken"); o.metros = ro.optDouble("distanceMeters", 0);
+                o.seg = Double.parseDouble(ro.optString("duration", "0s").replace("s", ""));
+                if (ps != null && !ps.isEmpty()) {
+                    List<double[]> p = decodificar(ro.getJSONObject("polyline").getString("encodedPolyline")); double[] la = new double[p.size()], lo = new double[p.size()];
+                    for (int k = 0; k < la.length; k++) { la[k] = p.get(k)[0]; lo[k] = p.get(k)[1]; }
+                    o.peajes = CubiPeajes.en(ps, la, lo);
+                }
+                l.add(o);
+            }
+        } catch (Throwable t) { ultimoError = t.toString(); }
+        return l;
+    }
     // la línea comprimida de Google (formato "encoded polyline")
     static List<double[]> decodificar(String s) {
         ArrayList<double[]> l = new ArrayList<>(); int i = 0, la = 0, lo = 0;
@@ -210,6 +263,10 @@ final class CubiGoogleApis {
     static String autoprueba() {
         List<double[]> p = decodificar("_p~iF~ps|U_ulLnnqC_mqNvxq`@");
         if (p.size() != 3 || Math.abs(p.get(0)[0] - 38.5) > 1e-6 || Math.abs(p.get(0)[1] + 120.2) > 1e-6 || Math.abs(p.get(2)[0] - 43.252) > 1e-6) return "polilínea mal";
+        List<Opcion> l = new ArrayList<>(); double[][] d = {{100, 100_000, 3}, {150, 120_000, 2}, {130, 110_000, 3}, {100, 100_100, 3}, {155, 140_000, 0}};   // {min, metros, peajes}
+        for (double[] x : d) { Opcion o = new Opcion(); o.via = ""; o.seg = x[0] * 60; o.metros = x[1]; o.peajes = new CubiPeajes.Suma(); o.peajes.cuantos = (int) x[2]; l.add(o); }
+        l = ordenar(l);
+        if (l.size() != 3 || l.get(0).seg != 6000 || l.get(1).seg != 7800 || l.get(2).peajes.cuantos != 0) return "opciones de ruta mal: " + l.size();
         return "ok";
     }
 }
